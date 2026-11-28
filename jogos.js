@@ -9,6 +9,59 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "Rubinite",
+   "versao": "",
+   "dev": "Cup Dog Games",
+   "motor": "Unity",
+   "arquitetura": "64 bits",
+   "icone": "img/rubinite-eid2-1weuv4ew0a.png",
+   "arquivo": "Rubinite.exe",
+   "imagens": [
+    "img/rubinite-eid2-1wmdcco1s2n.jpg",
+    "img/rubinite-eid2-1aifzu82w43.jpg",
+    "img/rubinite-eid2-bq6axj2bgj.jpg",
+    "img/rubinite-eid2-vprfjc14uj.jpg",
+    "img/rubinite-eid2-v3cboo2gvn.jpg",
+    "img/rubinite-eid2-1nx5qt53i6r.jpg",
+    "img/rubinite-eid2-1u5i5nq2y3v.jpg",
+    "img/rubinite-eid2-15isbag2nlz.jpg"
+   ],
+   "link": "https://uploadables.io/NYYEzq",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows 64 bits",
+    "espaco": "4,0 GB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 711585809,
+   "resumo": "Encare desafios cheios de energia e ação no eletrizante mundo de Rubinite!",
+   "descricao": "Prepare-se para uma aventura vibrante e cheia de atitude em Rubinite! Entre em ação com uma protagonista determinada e supere cada obstáculo pelo caminho.\n\nTeste seus reflexos, mergulhe nesse universo em pixel art e veja até onde suas habilidades conseguem te levar!",
+   "tags": [
+    "Ação",
+    "Pixel Art",
+    "Indie",
+    "2D",
+    "Desafio"
+   ],
+   "capa": "img/rubinite-eid2-fv14dp21oz.jpg",
+   "id": "rubinite-eid2",
+   "criado": 1795896531811,
+   "atualizado": 1795896531811
+  },
+  {
    "nome": "UNDERTALE",
    "versao": "1.0.8.0",
    "dev": "Toby Fox",
