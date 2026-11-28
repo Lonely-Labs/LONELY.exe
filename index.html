@@ -850,7 +850,9 @@ function menu(rota) {
 
 /* ===== Telas ===== */
 let slide = 0, relogio;
-const MOTIVOS = 'Direto do criador\nSem cadastro\nFeito para Windows\nVersão sempre indicada\nDesign moderno';
+const MOTIVOS = 'Direto do criador\nCadastro grátis\nFeito para fãs de jogos\nVersão sempre indicada\nDesign moderno';
+// quem salvou a lista antiga sem mudar nada passa a ver a nova
+const motivosDoSite = c => c.motivos && c.motivos.replace(/\r/g, '').trim() !== 'Direto do criador\nSem cadastro\nFeito para Windows\nVersão sempre indicada\nDesign moderno' ? c.motivos : MOTIVOS;
 function banner() {
   const l = jogos(), dest = l.filter(j => j.destaque).slice(0, 3), total = dest.length + 1;
   slide %= total;
@@ -864,7 +866,7 @@ function telaInicio() {
   const l = jogos(), dest = l.filter(j => j.destaque);
   return `${avisoExemplo()}<section class="banner" id="banner">${banner()}</section>${chips()}
   <div class="dupla"><div style="min-width:0">${titulo('estrela', 'Jogos em Destaque', '#alta')}<div class="fileira">${(dest.length ? dest : l).slice(0, 10).map(carta).join('')}</div></div>
-  <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${(dados().config.motivos || MOTIVOS).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
+  <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite(dados().config).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
   ${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>`;
 }
 function telaJogos(cat) {
@@ -1285,7 +1287,7 @@ function abaConfig() {
   <ol><li>Abra <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> e entre com sua conta Google.</li><li>Crie uma chave de API (há um plano gratuito com limites) e cole abaixo.</li></ol>
   ${campo('gemini', 'Chave do Gemini', guardado('gemini-chave'), 'password')}<small class="hash">A chave fica só neste navegador. No plano gratuito, o Google pode usar o que é enviado para melhorar os produtos dele.</small>
   <div class="acoes"><button class="btn cheio" data-acao="salvar-ia">Salvar chave</button></div></div>
-  <div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'lønely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(c.motivos || MOTIVOS)}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>
+  <div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'lønely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>
   ${PREVIA ? '' : `<div class="bloco"><h3>Publicação automática (GitHub Pages, grátis)</h3>
   <ol><li>Crie uma conta em <a class="link" href="https://github.com" target="_blank" rel="noopener">github.com</a> e um repositório <b>público</b> chamado <b>lonely</b>, marcando <b>Add a README</b>.</li>
   <li>Em <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained tokens</a>, escolha só esse repositório e dê <b>Contents: Read and write</b>.</li>
