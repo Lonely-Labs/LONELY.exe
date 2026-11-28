@@ -12,8 +12,6 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-  import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCJ7nEGad1ZIi2aqPfLVk7FouWBjrbzC3E",
@@ -27,10 +25,8 @@
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
-  const db = getFirestore(app);
-  const storage = getStorage(app);
 
-  // Entrega autenticação, perfil e arquivos ao site.
+  // Entrega o login para o script principal do site (este módulo roda depois dele, por isso o aviso)
   window.fb = {
     entrar: async (email, senha, manter) => {
       await setPersistence(auth, manter ? browserLocalPersistence : browserSessionPersistence);
@@ -42,21 +38,7 @@
     },
     sair: () => signOut(auth),
     redefinir: email => sendPasswordResetEmail(auth, email),
-    observar: f => onAuthStateChanged(auth, f),
-    lerPerfil: async uid => (await getDoc(doc(db, 'usuarios', uid))).data() || {},
-    salvarPerfil: async (uid, dados) => setDoc(doc(db, 'usuarios', uid), { ...dados, uid, atualizadoEm: serverTimestamp() }, { merge: true }),
-    enviarImagemPerfil: async (uid, tipo, arquivo) => {
-      const max = tipo === 'avatar' ? 8 * 1024 * 1024 : 10 * 1024 * 1024;
-      const permitidos = tipo === 'avatar'
-        ? ['image/png','image/jpeg','image/webp','image/gif']
-        : ['image/png','image/jpeg','image/webp'];
-      if (!arquivo || !permitidos.includes(arquivo.type) || arquivo.size > max) throw new Error('Arquivo inválido ou maior que o limite permitido.');
-      const ext = (arquivo.name.split('.').pop() || 'img').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const caminho = `usuarios/${uid}/${tipo}-${Date.now()}.${ext}`;
-      const destino = ref(storage, caminho);
-      await uploadBytes(destino, arquivo, { contentType: arquivo.type, customMetadata: { owner: uid } });
-      return await getDownloadURL(destino);
-    }
+    observar: f => onAuthStateChanged(auth, f)
   };
   dispatchEvent(new Event('fb-pronto'));
 </script>
@@ -85,6 +67,8 @@ body{margin:0}img{max-width:100%}[hidden]{display:none!important}
   --disp:"Outfit",system-ui,sans-serif; --corpo:"Figtree",system-ui,sans-serif;
   --lado:216px; color-scheme:dark;
 }
+:root[data-theme="amoled"]{--bg:#000;--bg2:#000;--painel:#09050f;--painel2:#100a1b;--linha:#2a1b4b;--brilho:rgba(139,44,255,.35)}
+:root[data-theme="cyber"]{--bg:#050510;--bg2:#0a0a1e;--painel:#101028;--painel2:#171736;--linha:#2d3a78;--txt:#eefbff;--mut:#9fc3d9;--roxo:#c4179f;--roxo2:#6a12c9;--lilas:#3fe6ff;--brilho:rgba(63,230,255,.35)}
 :root[data-theme="light"]{
   --bg:#f3effc; --bg2:#ebe4fa; --painel:#ffffff; --painel2:#f1eafd; --linha:#d6c8f3;
   --txt:#1b0f36; --mut:#5d4d85; --roxo:#7c1df0; --roxo2:#5b0fe0; --lilas:#7a1fd6;
@@ -391,11 +375,40 @@ a.baixar:hover{filter:brightness(1.12)}
   .entrar-arte h2{font-size:22px}
   .entrar-cartao{padding:24px 20px}
 }
-
-/* Perfis e edição de perfil */
-.perfil-pagina{max-width:980px;margin:0 auto 40px}.perfil-capa{height:250px;border:1px solid var(--linha);border-radius:20px;background:radial-gradient(ellipse at 30% 20%,#8b2cff88,transparent 55%),linear-gradient(120deg,#180b35,#080311 65%,#3b1268);background-size:cover;background-position:center;position:relative;overflow:hidden}.perfil-capa-ajuda{position:absolute;right:16px;bottom:14px;background:#080311aa;padding:7px 12px;border-radius:9px}.perfil-cabecalho{display:flex;gap:20px;align-items:center;padding:0 24px;margin-top:-58px;position:relative}.perfil-avatar{width:116px;height:116px;object-fit:cover;border-radius:50%;border:5px solid var(--bg);background:var(--painel);box-shadow:0 8px 30px #0008}.perfil-identidade h1{font-size:28px}.perfil-identidade p{color:var(--mut)}.perfil-bio{margin-top:8px;max-width:650px}.perfil-editor{margin:28px 0;padding:22px;border:1px solid var(--linha);border-radius:18px;background:var(--painel);display:grid;gap:15px}.perfil-editor h2{font-size:21px}.perfil-arquivos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.perfil-arquivos input{display:block;width:100%;margin-top:8px}.perfil-limites{font-size:12px;color:var(--mut)}.perfil-acoes{display:flex;gap:10px;flex-wrap:wrap}.perfil-carregando{padding:40px;text-align:center;color:var(--mut)}
-@media(max-width:620px){.perfil-capa{height:170px;border-radius:14px}.perfil-cabecalho{padding:0 12px;gap:12px;margin-top:-42px;align-items:flex-end}.perfil-avatar{width:84px;height:84px;border-width:4px}.perfil-identidade h1{font-size:21px}.perfil-editor{padding:16px}.perfil-arquivos{grid-template-columns:1fr}}
-
+/* animações de entrada (usam translate para não brigar com o efeito de passar o mouse) */
+@keyframes entra{from{opacity:0;translate:0 14px}}
+#tela.entra{animation:entra .35s ease backwards}
+#tela.entra .carta{animation:entra .45s ease backwards}
+#tela.entra .carta:nth-child(2){animation-delay:.05s}#tela.entra .carta:nth-child(3){animation-delay:.1s}#tela.entra .carta:nth-child(4){animation-delay:.15s}#tela.entra .carta:nth-child(5){animation-delay:.2s}#tela.entra .carta:nth-child(n+6){animation-delay:.25s}
+/* banner: setas, barra de tempo e troca suave */
+.banner{touch-action:pan-y pinch-zoom}
+.banner.troca .banner-txt,.banner.troca .cena{animation:entra .5s ease backwards}
+.pontos{align-items:center}
+.pontos button[aria-current="true"]{position:relative;overflow:hidden;background:#463077}
+.progresso{position:absolute;inset:0;background:#b673ff;transform-origin:left;animation:progresso 7s linear forwards}
+@keyframes progresso{from{transform:scaleX(0)}}
+.banner:has(:focus-visible) .progresso,body.aba-oculta .progresso{animation-play-state:paused}
+@media (hover:hover){.banner:hover .progresso{animation-play-state:paused}}
+.pontos button.seta{width:30px;height:30px;display:grid;place-items:center;background:rgba(15,6,40,.75);border:1px solid #4b2d8c;color:#fff;font-size:20px;line-height:1}
+/* filtros, biblioteca e etiquetas */
+.filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:-4px 0 14px;font-size:14px;color:var(--mut)}
+.filtros label{margin-left:auto}
+.filtros select{background:var(--painel);color:var(--txt);border:1px solid var(--linha);border-radius:999px;padding:8px 14px;min-height:40px}
+button.pilula:hover{border-color:var(--roxo)}
+.pilula.opcao{min-height:36px}
+.pilula.opcao[aria-pressed="true"],.btn[aria-pressed="true"]{background:var(--roxo);border-color:var(--lilas);color:#fff}
+.rasc-estado{font-size:13px;color:var(--mut);min-height:20px}
+.rasc-estado.erro{color:var(--erro)}
+/* captura ampliada */
+.luz{touch-action:pinch-zoom}
+.luz img{max-width:100%}
+.luz .redondo{position:absolute;background:#12082bdd;color:#fff;border-color:#8b2cff;font-size:26px}
+.luz-x{top:calc(12px + env(safe-area-inset-top,0px));right:12px}
+.luz-ant,.luz-prox{top:50%;translate:0 -50%}.luz-ant{left:10px}.luz-prox{right:10px}
+.luz .contador{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:50%;translate:-50% 0;color:#fff;border-color:#8b2cff;background:#12082bdd}
+/* modo leve, escolhido em Configurações */
+:root[data-efeitos="menos"] *{animation:none!important;transition:none!important}
+:root[data-efeitos="menos"] .leite{filter:none}
 </style>
 </head>
 <body>
@@ -778,6 +791,10 @@ const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
 const LIMITE_ENVIO = 25 * 1048576;
+/* valores que valem só para esta aba (rolagem, busca, campos digitados) */
+const daAba = k => { try { return sessionStorage.getItem('lonely-' + k); } catch { return null; } };
+const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeItem('lonely-' + k) : sessionStorage.setItem('lonely-' + k, v); } catch {} };
+const semAcento = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const ICONES = {
   casa: '<path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', controle: '<path d="M7 7h10a5 5 0 0 1 5 5l-1 5c-.6 2-3 2-4 .5L15.500 15h-7L7 17.500C6 19 3.600 19 3 17l-1-5a5 5 0 0 1 5-5zM7 10v4M5 12h4M16 11h.01M18 13h.01"/>',
@@ -826,7 +843,7 @@ const banco = (() => {
     apagar: async k => { ram.delete(k); try { await usar('readwrite', s => s.delete(k)); } catch {} }
   };
 })();
-const salvarPend = async () => { if (!await banco.gravar('pend', pend)) recado('O navegador não deixou salvar. Fora da janela anônima isso costuma funcionar.', true); };
+const salvarPend = async () => { const ok = await banco.gravar('pend', pend); if (!ok) recado('O navegador não deixou salvar. Fora da janela anônima isso costuma funcionar.', true); return ok; };
 
 function aplicar(base, p, soNovos) {
   const mapa = new Map(base.jogos.map(j => [j.id, j]));
@@ -860,20 +877,19 @@ const avisoExemplo = () => dados().jogos.length ? '' : `<div class="aviso"><span
 
 function menu(rota) {
   const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['favoritos', 'estrela', 'Favoritos'], ['meus-downloads', 'baixar', 'Downloads'], ['ajustes', 'engrenagem', 'Configurações']];
-  itens.push(usuario ? ['perfil', 'perfil', 'Meu perfil'] : ['entrar', 'perfil', 'Entrar']);
-  if (dono()) itens.push(['painel', 'mais', 'Painel do criador']);
-  const cfg = dados().config, claro = document.documentElement.dataset.theme === 'light', n = dados().jogos.length;
+  itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
+  const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length;
   $('#lado').innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">lønely<b>.exe</b></span></a>
   <nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${rota === r ? 'aria-current="page"' : ''}>${ic(i)}${t}</a>`).join('')}</nav>
   ${urlOk(cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
-  <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${claro}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${!claro}" aria-label="Tema escuro">${ic('lua')}</button></div>
+  <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`;
   const yt = urlOk(cfg.youtube) ? `<a class="btn" href="${h(cfg.youtube)}" target="_blank" rel="noopener">${ic('jogar')}<span>Canal</span></a>` : '';
   $('#topo-acoes').innerHTML = `<div class="acoes" style="flex-wrap:nowrap">${yt}${dono() ? `<a class="btn cheio" href="#painel" aria-label="Publicar jogo">${ic('mais')}<span>Publicar jogo</span></a>` : `<a class="btn" href="#entrar" aria-label="${usuario ? 'Minha conta' : 'Entrar ou criar conta'}">${ic('perfil')}<span>${usuario ? 'Perfil' : 'Entrar'}</span></a>`}</div>`;
 }
 
 /* ===== Telas ===== */
-let slide = 0, relogio;
+let slide = 0;
 const MOTIVOS = 'Direto do criador\nCadastro grátis\nFeito para fãs de jogos\nVersão sempre indicada\nDesign moderno';
 // quem salvou a lista antiga sem mudar nada passa a ver a nova
 const motivosDoSite = c => c.motivos && c.motivos.replace(/\r/g, '').trim() !== 'Direto do criador\nSem cadastro\nFeito para Windows\nVersão sempre indicada\nDesign moderno' ? c.motivos : MOTIVOS;
@@ -884,8 +900,16 @@ function banner() {
   const txt = j ? `<h1>${h(j.nome)}</h1><p>${h(j.resumo)}</p><div class="acoes"><a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Ver e baixar</a></div>`
     : `<h1>${cfg.titulo ? h(cfg.titulo) : 'lønely<b>.exe</b>'}</h1><h2>${cfg.chamada ? h(cfg.chamada) : 'Baixe agora, <b>jogue no seu PC!</b>'}</h2><p>${h(cfg.frase || 'Meus jogos para Windows, direto de quem criou.')}</p><div class="acoes"><a class="btn cheio" href="${l[0] ? '#jogo-' + h((dest[0] || l[0]).id) : '#jogos'}">${ic('jogar')}Jogar agora</a><a class="btn" href="#jogos">${ic('grade')}Explorar jogos</a></div>`;
   const cena = j ? `<div class="capa-grande"><img src="${imgOk(j.capa)}" alt=""></div>` : cenaSvg() + l.slice(0, 4).map(g => `<a class="flutua" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt=""></a>`).join('');
-  return `<div class="banner-txt">${txt}</div><div class="cena">${cena}</div>${total > 1 ? `<div class="pontos">${Array.from({ length: total }, (_, i) => `<button data-acao="slide" data-v="${i}" aria-current="${i === slide}" aria-label="Destaque ${i + 1}"></button>`).join('')}</div>` : ''}`;
+  return `<div class="banner-txt">${txt}</div><div class="cena">${cena}</div>${total > 1 ? `<div class="pontos"><button class="seta" data-acao="slide-passo" data-v="-1" aria-label="Destaque anterior">‹</button>${Array.from({ length: total }, (_, i) => `<button data-acao="slide" data-v="${i}" aria-current="${i === slide}" aria-label="Destaque ${i + 1}">${i === slide ? '<i class="progresso"></i>' : ''}</button>`).join('')}<button class="seta" data-acao="slide-passo" data-v="1" aria-label="Próximo destaque">›</button></div>` : ''}`;
 }
+function trocarSlide() {
+  const b = $('#banner'); if (!b) return;
+  const foco = b.contains(document.activeElement) && document.activeElement.dataset;
+  const seletor = foco && foco.acao && `[data-acao="${foco.acao}"][data-v="${foco.acao === 'slide' ? slide : foco.v}"]`;
+  b.innerHTML = banner(); b.classList.remove('troca'); void b.offsetWidth; b.classList.add('troca');
+  if (seletor) b.querySelector(seletor)?.focus({ preventScroll: true });
+}
+function passarSlide(p) { const n = jogos().filter(j => j.destaque).slice(0, 3).length + 1; slide = (slide + p + n) % n; trocarSlide(); }
 function telaInicio() {
   const l = jogos(), dest = l.filter(j => j.destaque);
   return `${avisoExemplo()}<section class="banner" id="banner">${banner()}</section>${chips()}
@@ -893,19 +917,42 @@ function telaInicio() {
   <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite(dados().config).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
   ${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>`;
 }
+const ORDENS = {
+  novos: ['Mais novos', (a, b) => (b.criado || 0) - (a.criado || 0)],
+  atualizados: ['Atualizados há pouco', (a, b) => (b.atualizado || b.criado || 0) - (a.atualizado || a.criado || 0)],
+  nome: ['Nome (A a Z)', (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')],
+  menor: ['Menor tamanho', (a, b) => (a.tamanho || 1e18) - (b.tamanho || 1e18)],
+  maior: ['Maior tamanho', (a, b) => (b.tamanho || 0) - (a.tamanho || 0)]
+};
 function telaJogos(cat) {
-  const q = slug($('#busca').value.trim() || ''), busca = $('#busca').value.trim();
-  const l = jogos().filter(j => (!cat || j.categoria === cat) && (!busca || slug([j.nome, j.categoria, ...(j.tags || [])].join(' ')).includes(q)));
-  return `${avisoExemplo()}${chips(cat)}${titulo('controle', busca ? `Busca: ${h(busca)}` : cat || 'Todos os jogos')}${grade(l, busca ? 'Nenhum jogo com esse nome. Tente outra palavra.' : 'Ainda não há jogos nesta categoria.')}`;
+  const busca = $('#busca').value.trim(), palavras = semAcento(busca).split(/\s+/).filter(Boolean);
+  const ordem = ORDENS[guardado('ordem')] ? guardado('ordem') : 'novos';
+  const l = jogos().filter(j => { if (cat && j.categoria !== cat) return false; const t = semAcento([j.nome, j.categoria, j.dev, j.resumo, ...(j.tags || [])].join(' ')); return palavras.every(p => t.includes(p)); }).sort(ORDENS[ordem][1]);
+  return `${avisoExemplo()}${chips(cat)}${titulo('controle', busca ? `Busca: ${h(busca)}` : cat || 'Todos os jogos')}
+  <div class="filtros"><span>${l.length} ${l.length === 1 ? 'jogo' : 'jogos'}</span>${busca ? '<button class="btn peq" data-acao="limpar-busca">Limpar busca</button>' : ''}<label>Ordenar: <select id="ordem">${Object.entries(ORDENS).map(([v, [n]]) => `<option value="${v}" ${v === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+  ${grade(l, busca ? 'Nenhum jogo encontrado. Tente outra palavra.' : 'Ainda não há jogos nesta categoria.')}`;
 }
 const telaCategorias = () => `${titulo('grade', 'Categorias')}<div class="grade">${CATEGORIAS.map(c => { const n = jogos().filter(j => j.categoria === c).length; return `<a class="carta caixa" href="#cat-${slug(c)}" style="gap:8px;align-items:center;text-align:center">${ic(ICONE_CAT[c])}<h3>${c}</h3><small>${n} ${n === 1 ? 'jogo' : 'jogos'}</small></a>`; }).join('')}</div>`;
 const telaAlta = () => `${avisoExemplo()}${titulo('foguete', 'Em Alta')}${grade(jogos().filter(j => j.destaque), 'Nenhum jogo em destaque por enquanto.')}`;
-const telaFav = () => { const f = lista_('favoritos'); return `${titulo('estrela', 'Favoritos')}${grade(jogos().filter(j => f.includes(j.id)), 'Abra um jogo e toque no coração para guardar aqui.')}`; };
+/* biblioteca pessoal: fica neste aparelho, separada por conta */
+const STATUS = [['quero', 'Quero jogar'], ['jogando', 'Jogando'], ['concluido', 'Concluído']];
+const chaveBiblioteca = () => 'biblioteca:' + (usuario?.uid || 'aparelho');
+const biblioteca = () => { try { return JSON.parse(guardado(chaveBiblioteca()) || '{}') || {}; } catch { return {}; } };
+function telaFav() {
+  const f = lista_('favoritos'), b = biblioteca();
+  const partes = [['jogando', 'controle', 'Jogando'], ['quero', 'relogio', 'Quero jogar'], ['concluido', 'trofeu', 'Concluídos']]
+    .map(([v, icone, nome]) => { const l = jogos().filter(j => b[j.id] === v); return l.length ? titulo(icone, nome) + grade(l, '') : ''; }).join('');
+  return `${titulo('estrela', 'Favoritos')}${grade(jogos().filter(j => f.includes(j.id)), 'Abra um jogo e toque no coração para guardar aqui.')}${partes}`;
+}
 function telaHistorico() {
   const l = lista_('historico').map(x => ({ ...x, j: acharJogo(x.id) })).filter(x => x.j);
   return `${titulo('baixar', 'Seus downloads')}${l.length ? `<div class="lista">${l.map(x => `<div class="item"><img src="${imgOk(x.j.capa)}" alt=""><div class="nome"><b>${h(x.j.nome)}</b><small>Baixado em ${dia(x.em)}</small></div><a class="btn peq" href="#jogo-${h(x.id)}">Abrir</a></div>`).join('')}</div>` : '<div class="vazio">Os jogos que você baixar neste aparelho aparecem aqui.</div>'}`;
 }
-const telaAjustes = () => `${titulo('engrenagem', 'Configurações')}<div class="bloco"><span class="rot">Aparência</span><div class="acoes"><button class="btn" data-acao="tema" data-v="dark">${ic('lua')}Escuro</button><button class="btn" data-acao="tema" data-v="light">${ic('sol')}Claro</button></div><span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos e histórico</button></div></div>`;
+const TEMAS = [['dark', 'lua', 'Escuro'], ['light', 'sol', 'Claro'], ['amoled', 'lua', 'Preto AMOLED'], ['cyber', 'chip', 'Cyberpunk']];
+const telaAjustes = () => { const atual = document.documentElement.dataset.theme || 'dark';
+  return `${titulo('engrenagem', 'Configurações')}<div class="bloco"><span class="rot">Aparência</span><div class="acoes">${TEMAS.map(([v, i, n]) => `<button class="btn" data-acao="tema" data-v="${v}" aria-pressed="${v === atual}">${ic(i)}${n}</button>`).join('')}</div>
+  <label class="marca-op"><input type="checkbox" id="a-efeitos" ${guardado('efeitos') ? 'checked' : ''}>Reduzir animações e efeitos (bom para celular mais fraco)</label>
+  <span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos, biblioteca e histórico</button></div></div>`; };
 
 function haQuanto(t) {
   const min = Math.floor((Date.now() - t) / 60000), pl = (n, um, varios) => `há ${n} ${n === 1 ? um : varios}`;
@@ -941,12 +988,13 @@ function telaJogo(id) {
   ${j.exemplo ? '' : `<div class="notas" id="notas" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando avaliações...</small></div>`}</div><div class="ficha-txt">
   <div class="ficha-titulo"><h1>${h(j.nome)}</h1><span class="ficha-botoes">
     <button class="redondo" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos favoritos' : 'Favoritar'}">${ic('coracao')}</button>
-    <button class="redondo" data-acao="compartilhar" aria-label="Copiar link">${ic('elo')}</button></span></div>
+    <button class="redondo" data-acao="compartilhar" aria-label="Compartilhar">${ic('elo')}</button></span></div>
   ${dados_.length ? `<div class="meta">${dados_.map(([i, n, v]) => `<span>${ic(i)}${n}: <b>${h(v)}</b></span>`).join('')}</div>` : ''}
   <div class="grupos"><div><span class="grupo-nome">Plataforma</span><span class="pilula forte">Windows${j.arquitetura ? ' ' + h(j.arquitetura) : ''}</span></div>
     <div><span class="grupo-nome">Gênero</span><a class="pilula" href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a></div></div>
-  ${j.tags?.length ? `<div class="tags"><span class="grupo-nome">Tags</span>${j.tags.map(t => `<span class="pilula"># ${h(t)}</span>`).join('')}</div>` : ''}
+  ${j.tags?.length ? `<div class="tags"><span class="grupo-nome">Tags</span>${j.tags.map(t => `<button class="pilula" data-acao="buscar-tag" data-v="${h(t)}"># ${h(t)}</button>`).join('')}</div>` : ''}
   <p class="resumo">${h(j.resumo)}</p>
+  ${j.exemplo ? '' : `<div class="grupos"><div role="group" aria-label="Minha biblioteca"><span class="grupo-nome">Minha biblioteca</span>${STATUS.map(([v, n]) => `<button class="pilula opcao" data-acao="status" data-v="${v}" data-jogo="${h(j.id)}" aria-pressed="${biblioteca()[j.id] === v}">${n}</button>`).join('')}</div></div>`}
   ${minimo || recomendado ? `<button class="ver-req" data-acao="ir-requisitos">${ic('mira')}<b>Meu PC roda?</b><span>Ver requisitos ›</span></button>` : ''}
   ${baixar}
   <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
@@ -958,7 +1006,13 @@ function telaJogo(id) {
   ${minimo ? `<div data-req="min">${minimo}</div>` : ''}${recomendado ? `<div data-req="rec" ${minimo ? 'hidden' : ''}>${recomendado}</div>` : ''}</section>` : ''}
   <section class="secao">${secao('controle', 'Sobre o jogo')}<p class="texto${longo ? ' curto' : ''}" id="sobre">${h(j.descricao)}</p>
   ${longo ? '<button class="btn peq" data-acao="ler-mais">Ler descrição completa</button>' : ''}
-  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}</section>`;
+  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}</section>${secaoParecidos(j)}`;
+}
+function secaoParecidos(j) {
+  const tags = new Set((j.tags || []).map(semAcento));
+  const l = jogos().filter(g => g.id !== j.id).map(g => [g, (g.categoria === j.categoria ? 2 : 0) + (g.tags || []).filter(t => tags.has(semAcento(t))).length])
+    .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+  return l.length ? `<section class="secao">${secao('grade', 'Jogos parecidos')}<div class="fileira">${l.map(carta).join('')}</div></section>` : '';
 }
 
 /* ===== Avaliações: uma nota de 1 a 5 por conta ===== */
@@ -1015,34 +1069,66 @@ const acoesFicha = {
 
 /* ===== Navegação ===== */
 const rotaAtual = () => location.hash.slice(1) || 'inicio';
+let rotaDesenhada = null, rolagemPendente = 0;
 function desenhar() {
   const r = rotaAtual(), tela = $('#tela');
   const entrando = r === 'entrar' || (r === 'painel' && !dono());
   document.body.classList.toggle('modo-entrar', entrando && !dono());
   menu(r);
-  clearInterval(relogio);
+  const nova = r !== rotaDesenhada; rotaDesenhada = r;
+  tela.classList.remove('entra'); if (nova) { void tela.offsetWidth; tela.classList.add('entra'); }
   const cat = r.startsWith('cat-') && CATEGORIAS.find(c => slug(c) === r.slice(4));
   if (entrando) { if (dono()) location.replace('#painel'); else telaEntrar(); return; }
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
-  else if (r === 'painel') { telaPainel(); return; }
-  else if (r === 'perfil' || r.startsWith('perfil-')) { telaPerfil(r === 'perfil' ? usuario?.uid : r.slice(7)); return; }
+  else if (r === 'painel') telaPainel();
   else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, 'meus-downloads': telaHistorico, ajustes: telaAjustes })[r] || (cat ? () => telaJogos(cat) : telaInicio))();
-  if ($('#banner') && jogos().some(j => j.destaque) && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    relogio = setInterval(() => { const b = $('#banner'); if (b && !b.matches(':hover, :focus-within')) { slide++; b.innerHTML = banner(); } }, 7000);
+  if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => scrollTo(0, y)); }
+}
+
+/* captura de tela ampliada */
+let luzIndice = 0, luzVoltarPara = null;
+function mostrarLuz(i) {
+  const j = acharJogo(rotaAtual().slice(5)), luz = $('.luz'); if (!j || !luz) return;
+  const n = j.imagens.length; luzIndice = (i + n) % n;
+  const img = luz.querySelector('img'), u = j.imagens[luzIndice];
+  img.src = imgOk(u) ? u : ''; img.alt = `Captura ${luzIndice + 1} de ${j.nome}`;
+  const c = luz.querySelector('.contador'); if (c) c.textContent = `${luzIndice + 1} / ${n}`;
 }
 
 const acoes = {
   menu: () => document.body.classList.add('aberto'),
   'fechar-menu': () => document.body.classList.remove('aberto'),
-  tema: v => { document.documentElement.dataset.theme = v; guardar('tema', v); menu(rotaAtual()); },
-  slide: v => { slide = +v; $('#banner').innerHTML = banner(); },
-  limpar: () => { guardar('favoritos', ''); guardar('historico', ''); recado('Favoritos e histórico limpos'); },
+  tema: v => { document.documentElement.dataset.theme = v; guardar('tema', v); if (rotaAtual() === 'ajustes') desenhar(); else menu(rotaAtual()); },
+  slide: v => { slide = +v; trocarSlide(); },
+  'slide-passo': v => passarSlide(+v),
+  limpar: (_, b) => { if (confirmar(b)) return; guardar('favoritos', ''); guardar('historico', ''); guardar(chaveBiblioteca(), ''); recado('Favoritos, biblioteca e histórico limpos'); },
+  status: (v, b) => { const l = biblioteca(), id = b.dataset.jogo; if (l[id] === v) delete l[id]; else l[id] = v; guardar(chaveBiblioteca(), Object.keys(l).length ? JSON.stringify(l) : '');
+    b.parentElement.querySelectorAll('[data-acao="status"]').forEach(x => x.setAttribute('aria-pressed', l[id] === x.dataset.v)); recado(l[id] ? 'Salvo na sua biblioteca neste aparelho' : 'Tirado da biblioteca'); },
+  'buscar-tag': v => { $('#busca').value = v; naAba('busca', v); if (rotaAtual() === 'jogos') desenhar(); else location.hash = 'jogos'; },
+  'limpar-busca': () => { $('#busca').value = ''; naAba('busca', ''); desenhar(); },
+  recarregar: () => location.reload(),
   fav: v => { let f = lista_('favoritos'); f = f.includes(v) ? f.filter(x => x !== v) : [...f, v]; guardar('favoritos', JSON.stringify(f)); desenhar(); },
   baixou: v => guardar('historico', JSON.stringify([{ id: v, em: Date.now() }, ...lista_('historico').filter(x => x.id !== v)].slice(0, 50))),
-  compartilhar: async () => { try { await navigator.clipboard.writeText(location.href); recado('Link copiado'); } catch { recado('Copie o endereço da barra do navegador'); } },
-  ampliar: v => { const j = acharJogo(rotaAtual().slice(5)), b = document.createElement('button'); b.className = 'luz'; b.dataset.acao = 'fechar-luz'; b.setAttribute('aria-label', 'Fechar imagem'); b.innerHTML = `<img src="${imgOk(j.imagens[v])}" alt="">`; document.body.append(b); b.focus(); },
-  'fechar-luz': () => $('.luz')?.remove()
+  compartilhar: async () => {
+    const j = acharJogo(rotaAtual().slice(5));
+    if (navigator.share) try { await navigator.share({ title: j?.nome || 'LØNELY.exe', url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(location.href); recado('Link copiado'); } catch { recado('Copie o endereço da barra do navegador'); }
+  },
+  ampliar: v => {
+    const j = acharJogo(rotaAtual().slice(5)); if (!j || $('.luz')) return;
+    const varias = j.imagens.length > 1, d = document.createElement('div');
+    d.className = 'luz'; d.dataset.acao = 'fechar-luz'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Capturas de tela');
+    d.innerHTML = `<img alt=""><button class="redondo luz-x" data-acao="fechar-luz" aria-label="Fechar imagem">×</button>${varias ? '<button class="redondo luz-ant" data-acao="luz-passo" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo luz-prox" data-acao="luz-passo" data-v="1" aria-label="Próxima captura">›</button><span class="contador"></span>' : ''}`;
+    luzVoltarPara = document.activeElement; document.body.append(d); mostrarLuz(+v); d.querySelector('.luz-x').focus();
+  },
+  'luz-passo': v => mostrarLuz(luzIndice + +v),
+  'fechar-luz': () => { const l = $('.luz'); if (!l) return; l.remove(); if (luzVoltarPara?.isConnected) luzVoltarPara.focus({ preventScroll: true }); }
 };
+/* primeiro toque pede confirmação; devolve true enquanto espera o segundo */
+function confirmar(b, pergunta = 'Confirmar') {
+  if (b.textContent === pergunta) return false;
+  const antes = b.innerHTML; b.textContent = pergunta; setTimeout(() => { if (b.textContent === pergunta) b.innerHTML = antes; }, 4000); return true;
+}
 Object.assign(acoes, acoesFicha);
 
 function ligar() {
@@ -1052,9 +1138,43 @@ function ligar() {
     if (a && !a.disabled) acoes[a.dataset.acao]?.(a.dataset.v, a, e);
     if (e.target.closest('.lado a')) acoes['fechar-menu']();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { acoes['fechar-luz'](); acoes['fechar-menu'](); } });
-  $('#busca').addEventListener('input', () => { const r = rotaAtual(); if (r !== 'jogos' && !r.startsWith('cat-')) location.hash = 'jogos'; else desenhar(); });
-  addEventListener('hashchange', () => { acoes['fechar-luz'](); desenhar(); scrollTo(0, 0); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { acoes['fechar-luz'](); acoes['fechar-menu'](); }
+    if ($('.luz') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); mostrarLuz(luzIndice + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.target.closest?.('input, textarea, select, [contenteditable]') && !$('.luz') && $('#busca').offsetParent) { e.preventDefault(); $('#busca').focus(); }
+  });
+  // deslizar o dedo no banner e nas capturas
+  let toque = null;
+  document.addEventListener('touchstart', e => { const area = e.target.closest?.('.luz, #banner'); toque = area && e.touches.length === 1 ? { area, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!toque) return;
+    const dx = e.changedTouches[0].clientX - toque.x, dy = e.changedTouches[0].clientY - toque.y, area = toque.area; toque = null;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const p = dx < 0 ? 1 : -1; if (area.matches('.luz')) mostrarLuz(luzIndice + p); else passarSlide(p);
+  }, { passive: true });
+  document.addEventListener('animationend', e => { if (e.animationName === 'progresso' && e.target.closest('#banner') && !$('.luz')) passarSlide(1); });
+  $('#busca').addEventListener('input', () => { naAba('busca', $('#busca').value); const r = rotaAtual(); if (r !== 'jogos' && !r.startsWith('cat-')) location.hash = 'jogos'; else desenhar(); });
+  document.addEventListener('change', e => {
+    if (e.target.id === 'ordem') { guardar('ordem', e.target.value); desenhar(); $('#ordem')?.focus({ preventScroll: true }); }
+    if (e.target.id === 'a-efeitos') { guardar('efeitos', e.target.checked ? 'menos' : ''); document.documentElement.dataset.efeitos = e.target.checked ? 'menos' : ''; }
+  });
+  document.addEventListener('input', e => { if (CAMPOS_GUARDADOS.includes(e.target.id)) naAba('campo:' + e.target.id, e.target.value); });
+  // lembra a posição da página para quando você voltar
+  let esperaPosicao;
+  addEventListener('scroll', () => { clearTimeout(esperaPosicao); const r = rotaAtual(); esperaPosicao = setTimeout(() => { if (!rolagemPendente && r === rotaAtual()) naAba('rolagem:' + r, Math.round(scrollY)); }, 150); }, { passive: true });
+  addEventListener('hashchange', () => {
+    const voltou = !!history.state?.visto;
+    clearTimeout(esperaPosicao); rolagemPendente = 0; acoes['fechar-luz'](); acoes['fechar-menu']();
+    const y = voltou ? +daAba('rolagem:' + rotaAtual()) || 0 : 0;
+    desenhar(); scrollTo(0, y); history.replaceState({ visto: 1 }, '');
+  });
+  // ao sair do app ou trocar de aba, grava o que ainda falta
+  const guardarAoSair = () => { naAba('rolagem:' + rotaAtual(), Math.round(scrollY)); salvarRascunhoPendente(); };
+  document.addEventListener('visibilitychange', () => { const oculta = document.visibilityState === 'hidden'; document.body.classList.toggle('aba-oculta', oculta); if (oculta) guardarAoSair(); });
+  addEventListener('pagehide', guardarAoSair);
+  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('offline', () => recado('Você está sem internet. Dá para continuar preenchendo; publique quando a conexão voltar.', true));
+  addEventListener('online', () => recado('A internet voltou'));
 }
 
 async function criarExemplos() {
@@ -1066,6 +1186,10 @@ async function criarExemplos() {
 
 async function iniciar() {
   const t = guardado('tema'); if (t) document.documentElement.dataset.theme = t;
+  if (guardado('efeitos')) document.documentElement.dataset.efeitos = 'menos';
+  $('#busca').value = daAba('busca') || '';
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  rolagemPendente = +daAba('rolagem:' + rotaAtual()) || 0;
   const d = window.LONELY_DADOS; if (d && Array.isArray(d.jogos)) publicado = { config: d.config || {}, jogos: d.jogos };
   pend = (await banco.ler('pend')) || pend;
   for (const [id, e] of Object.entries(pend.jogos)) if (e.enviado && publicado.jogos.some(j => j.id === id && j.atualizado >= e.j.atualizado)) delete pend.jogos[id];
@@ -1075,6 +1199,7 @@ async function iniciar() {
   if (!publicado.jogos.length || !aplicar(publicado, pend).jogos.length) exemplos = await criarExemplos();
   pronto = true;
   desenhar();
+  history.replaceState({ visto: 1 }, '');
   await prepararIA();
   if (rotaAtual() === 'painel') desenhar();
 }
@@ -1086,9 +1211,61 @@ function partida() {
 }
 
 /* ===== Painel: publicar, editar e enviar para a internet ===== */
-let aba = 'publicar', rascunho = null, ocupado = false;
+let aba = ['meus', 'configurar'].includes(guardado('aba')) ? guardado('aba') : 'publicar', rascunho = null, ocupado = false;
+const CAMPOS_GUARDADOS = ['c-titulo', 'c-chamada', 'c-frase', 'c-motivos', 'c-youtube', 'c-apoio', 'c-usuario', 'c-repo']; // chaves e token ficam de fora
+
+/* ===== Rascunho: gravado neste aparelho (IndexedDB), preso à conta que criou ===== */
+let relogioRascunho, mudancas = 0, salvas = 0, falhouRascunho = false, arquivoGravado = 0, restaurando = false;
+const chaveRascunho = uid => 'rascunho:' + uid;
+const temConteudo = d => !!d?.j && !!(d.mexido || (!d.editando && (d.j.nome || d.j.imagens?.length || d.envio)));
+function mostrarEstadoRascunho() {
+  const e = $('#rasc-estado'); if (!e) return;
+  e.classList.toggle('erro', falhouRascunho);
+  e.textContent = falhouRascunho ? 'Não consegui salvar o rascunho neste aparelho. Publique antes de fechar a página.'
+    : mudancas !== salvas ? 'Salvando rascunho...'
+    : rascunho?.salvoEm ? `Rascunho salvo neste aparelho às ${new Date(rascunho.salvoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
+}
+function marcarRascunho(agora) {
+  if (!rascunho?.uid) return;
+  mudancas++; clearTimeout(relogioRascunho);
+  if (agora) return gravarRascunho();
+  relogioRascunho = setTimeout(gravarRascunho, 600); mostrarEstadoRascunho();
+}
+async function gravarRascunho() {
+  clearTimeout(relogioRascunho);
+  const d = rascunho; if (!d?.uid) return;
+  const chave = chaveRascunho(d.uid), versao = mudancas, quando = Date.now(), { sel, envio, ...resto } = d; // sel tem funções e não pode ser gravado
+  const tarefas = [banco.gravar(chave, { ...resto, processando: !d.j, temArquivo: !!envio, salvoEm: quando })];
+  if (envio !== arquivoGravado) { arquivoGravado = envio; tarefas.push(envio ? banco.gravar(chave + ':arq', envio) : banco.apagar(chave + ':arq').then(() => true)); }
+  const ok = (await Promise.all(tarefas)).every(Boolean);
+  if (rascunho !== d) return;
+  falhouRascunho = !ok; salvas = Math.max(salvas, versao);
+  if (ok) { d.salvoEm = quando; guardar('rascunho', '1'); } else arquivoGravado = 0;
+  mostrarEstadoRascunho();
+}
+function salvarRascunhoPendente() { if (rascunho?.uid && mudancas !== salvas) { recolher(); gravarRascunho(); } }
+function apagarRascunho(uid = rascunho?.uid) {
+  clearTimeout(relogioRascunho); salvas = mudancas; falhouRascunho = false; arquivoGravado = 0;
+  if (!uid) return;
+  guardar('rascunho', '');
+  banco.apagar(chaveRascunho(uid)); banco.apagar(chaveRascunho(uid) + ':arq');
+}
+async function restaurarRascunho() {
+  const uid = criador?.uid; if (!uid || rascunho?.uid === uid) return;
+  rascunho = null; restaurando = true;
+  const d = await banco.ler(chaveRascunho(uid)), arq = d?.temArquivo ? await banco.ler(chaveRascunho(uid) + ':arq') : null;
+  restaurando = false;
+  if (criador?.uid !== uid) return;
+  if (!rascunho && d) {
+    if (d.processando || !d.j) { apagarRascunho(uid); recado('A leitura dos arquivos foi interrompida. Escolha os arquivos de novo.', true); }
+    else { rascunho = { ...d, envio: arq || null }; delete rascunho.processando; delete rascunho.temArquivo; arquivoGravado = rascunho.envio; mudancas = salvas = 0; falhouRascunho = false;
+      recado(d.temArquivo && !arq ? 'Rascunho recuperado, mas o arquivo anexado não voltou. Anexe de novo.' : 'Rascunho recuperado', d.temArquivo && !arq); }
+  }
+  if (pronto && rotaAtual() === 'painel') desenhar();
+}
 
 function telaPainel() {
+  guardar('aba', aba);
   const naoEnviados = Object.values(pend.jogos).filter(e => !e.enviado).length + Object.values(pend.apagados).filter(e => !e.enviado).length + (pend.config && !pend.config.enviado ? 1 : 0);
   $('#tela').innerHTML = `${titulo('mais', 'Painel do criador')}
   ${PREVIA ? '<div class="aviso">Esta é a prévia de teste. O que você publicar aqui fica só neste navegador. Para o público ver, use os arquivos do site que você recebeu.</div>'
@@ -1096,9 +1273,11 @@ function telaPainel() {
   <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
   const c = $('#aba');
   if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
+  CAMPOS_GUARDADOS.forEach(id => { const v = daAba('campo:' + id), e = $('#' + id); if (e && v != null) e.value = v; });
 }
 
 function abaPublicar(c) {
+  if (restaurando) { c.innerHTML = '<div class="vazio">Recuperando seu rascunho...</div>'; return; }
   c.innerHTML = `${rascunho ? '' : `<div class="solta" id="solta">${ic('baixar')}<h2>Solte seu jogo aqui</h2>
   <p>Pode ser o <b>.exe</b>, um <b>.zip</b> ou a pasta do jogo. O nome, ícone, versão, tamanho, capa e texto são preenchidos sozinhos. Coloque junto prints ou um vídeo de gameplay para ganhar as imagens.</p>
   <div class="acoes" style="justify-content:center"><label class="btn cheio" for="f-arq">Escolher arquivos</label><label class="btn" for="f-pasta">Escolher pasta</label></div>
@@ -1136,7 +1315,7 @@ const nomeDeArquivo = c => c.split('/').pop().replace(/\.(exe|zip)$/i, '').repla
 
 async function processar(entradas) {
   if (!entradas.length || ocupado) return;
-  ocupado = true; rascunho = { passos: [] }; aba = 'publicar'; desenhar();
+  ocupado = true; rascunho = { uid: criador?.uid, passos: [] }; aba = 'publicar'; desenhar(); marcarRascunho(true);
   try {
     let pasta = '';
     const raiz = entradas[0].caminho.includes('/') ? entradas[0].caminho.split('/')[0] : '';
@@ -1146,8 +1325,8 @@ async function processar(entradas) {
     if (!s.exes.length) throw new Error('Não achei nenhum .exe de jogo no que você soltou.');
     rascunho.sel = s; rascunho.pasta = pasta;
     await montar(0);
-  } catch (e) { rascunho = null; ocupado = false; desenhar(); recado(e.message || 'Não consegui ler os arquivos.', true); return; }
-  ocupado = false; if (rotaAtual() === 'painel') desenhar();
+  } catch (e) { apagarRascunho(); rascunho = null; ocupado = false; desenhar(); recado(e.message || 'Não consegui ler os arquivos.', true); return; }
+  ocupado = false; marcarRascunho(true); if (rotaAtual() === 'painel') desenhar();
 }
 
 async function montar(indice) {
@@ -1208,6 +1387,7 @@ async function montar(indice) {
 }
 
 function editor() {
+  if (!$('#editor') || !rascunho?.j) return;
   const j = rascunho.j, r = j.requisitos || {}, s = rascunho.sel;
   const campo = (id, rot, val, extra = '', ajuda = '') => `<div class="campo ${extra}"><label for="e-${id}">${rot}</label><input id="e-${id}" value="${h(val)}">${ajuda ? `<small>${ajuda}</small>` : ''}</div>`;
   $('#editor').innerHTML = `<form class="editor" id="form" novalidate><div class="col-capa"><img class="capa" src="${imgOk(j.capa)}" alt="Prévia da capa">
@@ -1218,7 +1398,7 @@ function editor() {
   ${temIA() ? `<div class="campo todo"><label for="e-dica">Dica para a IA: conte sobre o jogo</label><textarea id="e-dica" placeholder="Ex.: o que o jogador faz, qual é o objetivo e o que tem de diferente">${h(rascunho.dica || '')}</textarea><small>Não aparece no site. Escreva e toque em Gerar bio com IA.</small></div>` : ''}
   ${campo('nome', 'Nome do jogo', j.nome)}<div class="campo"><label for="e-categoria">Categoria</label><select id="e-categoria">${CATEGORIAS.map(c => `<option ${c === j.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
   ${campo('resumo', 'Frase curta', j.resumo, 'todo')}<div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
-  ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" checked>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
+  ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
   <div class="campo todo"><span class="rot">Arquivo para download (até 25 MB)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
@@ -1228,30 +1408,32 @@ function editor() {
   <div class="campo todo"><span class="rot">Capturas de tela (até 8)</span><div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
-  <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande">${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div></div></div></form>`;
-  $('#form').oninput = recolher;
+  <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande">${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div><p class="rasc-estado" id="rasc-estado" role="status"></p></div></div></form>`;
+  mostrarEstadoRascunho();
+  $('#form').oninput = e => { if (e.target.type === 'file') return; rascunho.mexido = true; recolher(); marcarRascunho(); };
   $('#form').onchange = async e => {
     if (!['e-nome', 'e-categoria'].includes(e.target.id) || rascunho.capaManual) return;
-    recolher(); await novaCapa(rascunho.variante || 0);
+    recolher(); await novaCapa(rascunho.variante || 0); marcarRascunho();
     const img = $('.col-capa img'); if (img) img.src = j.capa;
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa de 25 MB. Suba no Google Drive, MediaFire ou itch.io e cole o link.', true);
-    recolher(); rascunho.envio = f; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor();
+    recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
   $('#form').onsubmit = e => { e.preventDefault(); publicarJogo(); };
-  $('#f-capa').onchange = async e => { if (!e.target.files[0]) return; recolher(); try { j.capa = await reduzir(e.target.files[0], 900); rascunho.capaManual = true; editor(); } catch { recado('Essa imagem não abriu. Use PNG ou JPG.', true); } };
+  $('#f-capa').onchange = async e => { if (!e.target.files[0]) return; recolher(); try { j.capa = await reduzir(e.target.files[0], 900); if (rascunho?.j !== j) return; rascunho.capaManual = true; rascunho.mexido = true; editor(); marcarRascunho(); } catch { recado('Essa imagem não abriu. Use PNG ou JPG.', true); } };
   $('#f-prints').onchange = async e => {
     recolher();
     for (const f of e.target.files) try { if (j.imagens.length >= 8) break; f.type.startsWith('video') ? j.imagens.push(...(await quadrosDoVideo(f, Math.min(5, 8 - j.imagens.length)))) : j.imagens.push(await reduzir(f)); } catch { recado('Não consegui abrir ' + f.name, true); }
-    if (!rascunho.capaManual && j.imagens.length) await novaCapa(0); editor();
+    if (rascunho?.j !== j) return; if (!rascunho.capaManual && j.imagens.length) await novaCapa(0); rascunho.mexido = true; editor(); marcarRascunho();
   };
-  const sel = $('#e-exe'); if (sel) sel.onchange = async () => { ocupado = true; const i = +sel.value; $('#editor').innerHTML = ''; try { await montar(i); } finally { ocupado = false; editor(); } };
+  const sel = $('#e-exe'); if (sel) sel.onchange = async () => { ocupado = true; const i = +sel.value; $('#editor').innerHTML = ''; try { await montar(i); } finally { ocupado = false; editor(); marcarRascunho(true); } };
 }
 function recolher() {
+  if (!rascunho?.j || !$('#form')) return;
   const j = rascunho.j, v = id => $('#e-' + id)?.value.trim() ?? '';
-  if (!$('#form')) return;
+  if ($('#e-enviar')) rascunho.enviar = $('#e-enviar').checked;
   if ($('#e-dica')) rascunho.dica = v('dica');
   const tam = v('tamanho'), medida = tam.match(/^(\d+(?:[.,]\d+)?)\s*([kmg])b$/i);
   if (!tam) delete j.tamanho; else if (medida && tam !== mb(j.tamanho)) j.tamanho = Math.round(parseFloat(medida[1].replace(',', '.')) * 1024 ** ('kmg'.indexOf(medida[2].toLowerCase()) + 1));
@@ -1278,12 +1460,14 @@ async function completar(j) {
 let salvando = false;
 async function publicarJogo() {
   if (salvando || !dono()) return;
-  recolher(); const j = rascunho.j;
+  recolher(); marcarRascunho(true); const j = rascunho.j;
   if (!j.nome) return recado('Escreva o nome do jogo.', true);
   if (j.link && !/^https?:\/\//i.test(j.link) && !j.link.startsWith('arquivos/')) return recado('O link de download precisa começar com https://', true);
   const enviar = $('#e-enviar')?.checked && !(j.link && !j.link.startsWith('arquivos/'));
   salvando = true;
   try { await completar(j); } finally { salvando = false; }
+  if (rascunho?.j !== j) return;
+  if (!dono()) return recado('Sua sessão terminou antes de publicar. O rascunho está salvo: entre de novo.', true);
   j.id ||= slug(j.nome) + '-' + Math.random().toString(36).slice(2, 6);
   j.criado ||= Date.now(); j.atualizado = Date.now();
   if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; await banco.gravar('arq:' + j.id, rascunho.envio); }
@@ -1291,7 +1475,7 @@ async function publicarJogo() {
   if (j.envio && j.link !== 'arquivos/' + j.envio) delete j.envio;
   const salvo = { ...j };
   pend.jogos[j.id] = { j: salvo, enviado: false }; delete pend.apagados[j.id];
-  await salvarPend(); rascunho = null;
+  if (await salvarPend()) apagarRascunho(); rascunho = null;
   if (!PREVIA && ghPronto()) { aba = 'meus'; desenhar(); await enviarGitHub(); return; }
   location.hash = 'jogo-' + j.id;
   recado(PREVIA ? 'Jogo salvo na prévia' : 'Jogo salvo. Para o público ver, abra Painel > Configurar.');
@@ -1325,25 +1509,33 @@ function abaConfig() {
 }
 
 Object.assign(acoes, {
-  aba: v => { if (ocupado) return; aba = v; desenhar(); },
-  descartar: () => { rascunho = null; desenhar(); },
+  aba: v => { if (ocupado) return; recolher(); aba = v; desenhar(); },
+  descartar: (_, b) => { if (salvando || (temConteudo(rascunho) && confirmar(b, 'Apagar rascunho?'))) return; apagarRascunho(); rascunho = null; desenhar(); },
   'ligar-ia': () => { recolher(); aba = 'configurar'; desenhar(); },
   manual: () => {
-    rascunho = { passos: [], variante: 0, capaManual: false, j: { nome: '', categoria: CATEGORIAS[0], resumo: '', descricao: '', tags: [], imagens: [], link: '', video: '', versao: '', dev: '', destaque: true, requisitos: { so: 'Windows' } } };
-    desenhar();
+    if (restaurando) return;
+    rascunho = { uid: criador.uid, passos: [], variante: 0, capaManual: false, j: { nome: '', categoria: CATEGORIAS[0], resumo: '', descricao: '', tags: [], imagens: [], link: '', video: '', versao: '', dev: '', destaque: true, requisitos: { so: 'Windows' } } };
+    desenhar(); marcarRascunho(true);
   },
-  tirar: v => { recolher(); rascunho.j.imagens.splice(+v, 1); editor(); },
-  'outra-capa': async () => { recolher(); await novaCapa(++rascunho.variante || (rascunho.variante = 1)); editor(); },
+  tirar: v => { recolher(); rascunho.j.imagens.splice(+v, 1); rascunho.mexido = true; editor(); marcarRascunho(); },
+  'outra-capa': async () => { recolher(); await novaCapa(++rascunho.variante || (rascunho.variante = 1)); if (!rascunho) return; rascunho.mexido = true; editor(); marcarRascunho(); },
   reescrever: async (_, b) => {
     recolher();
     if (!rascunho.j.nome) return recado('Escreva o nome do jogo primeiro.', true);
-    if (!temIA()) { Object.assign(rascunho.j, textoSimples(rascunho.j)); editor(); return recado('Bio criada'); }
+    if (!temIA()) { Object.assign(rascunho.j, textoSimples(rascunho.j)); rascunho.mexido = true; editor(); marcarRascunho(); return recado('Bio criada'); }
     b.disabled = true; b.textContent = 'Escrevendo...';
-    try { const antes = rascunho.j, r = await pedirIA(antes, { ...(rascunho.extra || { descricaoAtual: antes.descricao }), dicaDoCriador: rascunho.dica }); delete r.nome; /* o nome é o que você escreveu */ Object.assign(antes, r); if (!rascunho.capaManual) await novaCapa(rascunho.variante || 0); recado('Texto atualizado pela IA'); }
+    try { const antes = rascunho.j, r = await pedirIA(antes, { ...(rascunho.extra || { descricaoAtual: antes.descricao }), dicaDoCriador: rascunho.dica }); delete r.nome; /* o nome é o que você escreveu */ if (rascunho?.j !== antes) return; Object.assign(antes, r); rascunho.mexido = true; if (!rascunho.capaManual) await novaCapa(rascunho.variante || 0); recado('Texto atualizado pela IA'); }
     catch (e) { recado(e.message, true); }
-    editor();
+    editor(); marcarRascunho();
   },
-  editar: v => { const j = acharJogo(v); rascunho = { j: structuredClone(j), editando: true, passos: [], variante: 0, capaManual: true }; aba = 'publicar'; location.hash === '#painel' ? desenhar() : (location.hash = 'painel'); },
+  editar: (v, b) => {
+    if (restaurando || ocupado || salvando) return;
+    const abrir = () => { aba = 'publicar'; location.hash === '#painel' ? desenhar() : (location.hash = 'painel'); };
+    if (rascunho?.editando && rascunho.j?.id === v) return abrir(); // continua de onde parou
+    if (temConteudo(rascunho) && confirmar(b, 'Substituir rascunho?')) return;
+    const j = acharJogo(v); if (!j) return;
+    rascunho = { uid: criador.uid, j: structuredClone(j), editando: true, passos: [], variante: 0, capaManual: true }; marcarRascunho(true); abrir();
+  },
   apagar: async (v, b) => {
     if (b.textContent !== 'Confirmar') { b.textContent = 'Confirmar'; setTimeout(() => b.textContent = 'Apagar', 4000); return; }
     const naRede = publicado.jogos.some(j => j.id === v) || pend.jogos[v]?.enviado; delete pend.jogos[v]; if (naRede) pend.apagados[v] = { enviado: false };
@@ -1353,12 +1545,12 @@ Object.assign(acoes, {
   'salvar-site': async () => {
     const v = { titulo: $('#c-titulo').value.trim(), chamada: $('#c-chamada').value.trim(), motivos: $('#c-motivos').value.trim(), frase: $('#c-frase').value.trim(), youtube: $('#c-youtube').value.trim(), apoio: $('#c-apoio').value.trim() };
     if ([v.youtube, v.apoio].some(u => u && !/^https?:\/\//i.test(u))) return recado('Os links precisam começar com https://', true);
-    pend.config = { v, enviado: false }; await salvarPend(); desenhar(); recado('Salvo');
+    pend.config = { v, enviado: false }; if (await salvarPend()) { CAMPOS_GUARDADOS.slice(0, 6).forEach(id => naAba('campo:' + id, '')); recado('Salvo'); } desenhar();
   },
   'salvar-gh': () => {
     const g = { usuario: $('#c-usuario').value.trim().replace(/^@/, ''), repo: $('#c-repo').value.trim(), token: $('#c-token').value.trim() };
     if (!g.usuario || !g.repo || !g.token) return recado('Preencha usuário, repositório e token.', true);
-    guardar('github', JSON.stringify(g)); enviarGitHub();
+    guardar('github', JSON.stringify(g)); naAba('campo:c-usuario', ''); naAba('campo:c-repo', ''); enviarGitHub();
   },
   enviar: () => { if (ghPronto()) enviarGitHub(); else { aba = 'configurar'; desenhar(); recado('Configure o GitHub ou baixe o .zip.'); } },
   exportar: () => exportarZip()
@@ -1421,7 +1613,9 @@ async function enviarGitHub() {
     if (existentes.has('jogos.js')) { const t = await api('/contents/jogos.js?ref=' + ramo, {}, true); remoto = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }
     const enviados = structuredClone({ jogos: pend.jogos, apagados: pend.apagados, config: pend.config });
     const { dados: novo, arquivos } = await separarArquivos(aplicar(remoto, enviados, true));
-    arquivos.push(['index.html', new Blob([FONTE])], ['jogos.js', new Blob([arquivoDados(novo)])], ['.nojekyll', new Blob([''])]);
+    // o index.html só vai na primeira publicação: assim uma aba antiga não desfaz uma atualização do site
+    if (!existentes.has('index.html')) arquivos.push(['index.html', new Blob([FONTE])]);
+    arquivos.push(['jogos.js', new Blob([arquivoDados(novo)])], ['.nojekyll', new Blob([''])]);
     const entradas = [];
     for (let i = 0; i < arquivos.length; i++) {
       status(`Enviando arquivo ${i + 1} de ${arquivos.length}...`);
@@ -1465,74 +1659,28 @@ async function exportarZip() {
   } catch (e) { console.error(e); recado('Não consegui criar o .zip.', true); }
 }
 
-/* ===== PERFIS PÚBLICOS (Firebase Firestore + Storage) ===== */
-async function telaPerfil(uid) {
-  const tela = $('#tela');
-  if (!uid) { tela.innerHTML = `<div class="vazio">Entre na sua conta para criar seu perfil. <a class="btn cheio" href="#entrar">Entrar</a></div>`; return; }
-  tela.innerHTML = `<div class="perfil-carregando">Carregando perfil...</div>`;
-  try {
-    const p = await window.fb.lerPerfil(uid);
-    const proprio = usuario?.uid === uid;
-    const nome = p.nome || (proprio ? (usuario.displayName || usuario.email?.split('@')[0]) : 'Jogador');
-    const avatar = p.avatar || '';
-    const capa = p.capa || '';
-    tela.innerHTML = `<section class="perfil-pagina">
-      <div class="perfil-capa" style="${capa ? `background-image:linear-gradient(0deg,#09031399,#09031322),url('${h(capa)}')` : ''}">
-        ${proprio ? '<span class="perfil-capa-ajuda">Capa do perfil</span>' : ''}
-      </div>
-      <div class="perfil-cabecalho">
-        <img class="perfil-avatar" src="${h(avatar || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2250%22 fill=%22%235b0fe0%22/%3E%3Ctext x=%2250%22 y=%2265%22 text-anchor=%22middle%22 font-size=%2250%22 fill=%22white%22%3E?%3C/text%3E%3C/svg%3E')}" alt="Avatar de ${h(nome)}">
-        <div class="perfil-identidade"><h1>${h(nome)}</h1><p>@${h(p.usuario || uid.slice(0,8))}</p>${p.bio ? `<p class="perfil-bio">${h(p.bio)}</p>` : '<p class="perfil-bio">Ainda não adicionou uma biografia.</p>'}</div>
-      </div>
-      ${proprio ? `<form id="form-perfil" class="perfil-editor">
-        <h2>Personalizar meu perfil</h2>
-        <div class="campo"><label for="pf-nome">Nome de exibição</label><input id="pf-nome" maxlength="40" value="${h(p.nome || '')}" placeholder="Como quer ser chamado?"></div>
-        <div class="campo"><label for="pf-user">Nome de usuário</label><input id="pf-user" maxlength="20" pattern="[A-Za-z0-9_]+" value="${h(p.usuario || '')}" placeholder="seu_usuario"></div>
-        <div class="campo"><label for="pf-bio">Biografia</label><textarea id="pf-bio" maxlength="240" rows="3" placeholder="Fale um pouco sobre você...">${h(p.bio || '')}</textarea></div>
-        <div class="perfil-arquivos">
-          <label class="campo"><span>Foto de perfil (PNG, JPG, WEBP ou GIF)</span><input id="pf-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-          <label class="campo"><span>Capa do perfil (PNG, JPG ou WEBP)</span><input id="pf-capa" type="file" accept="image/png,image/jpeg,image/webp"></label>
-        </div>
-        <p class="perfil-limites">Avatar: até 8 MB. Capa: até 10 MB. GIF animado é aceito no avatar.</p>
-        <button class="btn cheio grande" type="submit" id="pf-salvar">Salvar perfil</button>
-      </form>` : ''}
-      <div class="perfil-acoes"><a class="btn" href="#inicio">Voltar ao início</a>${proprio ? '' : `<button class="btn" data-acao="compartilhar">Compartilhar perfil</button>`}</div>
-    </section>`;
-    if (proprio) $('#form-perfil').onsubmit = async e => {
-      e.preventDefault();
-      const b = $('#pf-salvar'); b.disabled = true; b.textContent = 'Salvando...';
-      try {
-        let avatarUrl = p.avatar || '', capaUrl = p.capa || '';
-        const fa = $('#pf-avatar').files[0], fc = $('#pf-capa').files[0];
-        if (fa) avatarUrl = await window.fb.enviarImagemPerfil(uid, 'avatar', fa);
-        if (fc) capaUrl = await window.fb.enviarImagemPerfil(uid, 'capa', fc);
-        const usuarioTag = $('#pf-user').value.trim().replace(/^@/,'');
-        if (usuarioTag && !/^[a-zA-Z0-9_]{3,20}$/.test(usuarioTag)) throw new Error('O @usuário deve ter de 3 a 20 caracteres (letras, números e _).');
-        await window.fb.salvarPerfil(uid, { nome: $('#pf-nome').value.trim().slice(0,40), usuario: usuarioTag.toLowerCase(), bio: $('#pf-bio').value.trim().slice(0,240), avatar: avatarUrl, capa: capaUrl, emailPublico: false });
-        recado('Perfil salvo com sucesso!'); telaPerfil(uid);
-      } catch (err) { console.error(err); recado(err.message?.includes('permission') ? 'O Firebase bloqueou. É necessário configurar as regras do Firestore e Storage.' : (err.message || 'Não foi possível salvar o perfil.'), true); }
-      finally { if (b.isConnected) { b.disabled = false; b.textContent = 'Salvar perfil'; } }
-    };
-  } catch (e) {
-    console.error(e);
-    tela.innerHTML = `<div class="vazio">Não consegui carregar este perfil. Verifique as regras do Firestore e a conexão com o Firebase.</div>`;
-  }
-}
-
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
 const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar'];
-let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false;
+let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
   if ($('#form-entrar') && !verificando) return; // não apaga o que está sendo digitado
   const arte = `<div class="entrar-arte"><div class="entrar-leite">${leite()}</div><h2>Bem-vindo ao <b>lønely.exe</b></h2><p>Entre na sua conta ou crie uma nova.</p></div>`;
+  // 'sessao' é só uma lembrança visual de que havia login; quem libera o acesso continua sendo o Firebase
+  if (!usuario && guardado('sessao') && (verificando || falhaFirebase)) {
+    $('#tela').innerHTML = `<section class="entrar">${arte}<div class="entrar-cartao" role="status">
+    <span class="marca">lønely<b>.exe</b></span><h1>${verificando ? 'Restaurando sua sessão...' : 'Não consegui falar com o login'}</h1>
+    <p class="conta-email">${verificando ? 'Só um instante.' : 'Confira a internet. O que você salvou continua neste aparelho.'}</p>
+    ${verificando ? '' : '<button class="btn cheio grande" data-acao="recarregar">Tentar de novo</button>'}
+    <a class="elo voltar" href="#inicio">← Voltar para o site</a></div></section>`;
+    return;
+  }
   if (usuario) {
     $('#tela').innerHTML = `<section class="entrar">${arte}<div class="entrar-cartao">
     <span class="marca">lønely<b>.exe</b></span><h1>Minha conta</h1><p class="conta-email">${h(usuario.email)}</p>
-    <a class="btn cheio grande" href="#perfil">Abrir meu perfil</a>
-    <button class="btn grande" data-acao="sair">Sair da conta</button>
+    <button class="btn cheio grande" data-acao="sair">Sair da conta</button>
     <a class="elo voltar" href="#inicio">← Voltar para o site</a></div></section>`;
     return;
   }
@@ -1543,7 +1691,7 @@ function telaEntrar() {
     <div class="campo"><label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" placeholder="voce@email.com"></div>
     ${criandoConta ? senha('l-senha', 'Senha', 'Pelo menos 6 caracteres', 'new-password') + senha('l-senha2', 'Repita a senha', 'A mesma senha', 'new-password') : senha('l-senha', 'Senha', 'Sua senha', 'current-password')}
     <div class="entrar-linha"><label class="marca-op"><input type="checkbox" id="l-manter" checked>Manter conectado</label>${criandoConta ? '' : '<button type="button" class="elo" data-acao="esqueci">Esqueci a senha</button>'}</div>
-    <p class="entrar-msg" id="l-msg" role="alert">${h(erroLogin || (falhaFirebase ? 'Não consegui carregar o login. Confira a internet e recarregue a página.' : ''))}</p>
+    <p class="entrar-msg" id="l-msg" role="alert">${h(erroLogin || (falhaFirebase ? 'Não consegui carregar o login. Confira a internet e recarregue a página.' : sessaoCaiu ? 'Sua sessão terminou. Entre de novo.' + (guardado('rascunho') ? ' Seu rascunho está salvo neste aparelho.' : '') : ''))}</p>
     <button type="submit" class="btn cheio grande" id="l-entrar" ${verificando || falhaFirebase ? 'disabled' : ''}>${verificando ? 'Conectando...' : rotuloEntrar()}</button>
     <p class="entrar-troca">${criandoConta ? 'Já tem conta?' : 'Não tem conta?'} <button type="button" class="elo" data-acao="trocar-modo">${criandoConta ? 'Entrar' : 'Criar conta'}</button></p>
     <a class="elo voltar" href="#inicio">← Voltar para o site</a>
@@ -1600,8 +1748,13 @@ Object.assign(acoes, {
     catch (e) { avisoLogin(mensagemDoErro(e)); }
   },
   sair: async () => {
-    try { await window.fb.sair(); } catch { return recado('Não consegui sair. Tente de novo.', true); }
-    rascunho = null; aba = 'publicar'; location.hash = 'inicio'; recado('Você saiu da conta');
+    if (ocupado || salvando || enviando) return recado('Espere terminar o que está em andamento.', true);
+    const temRascunho = !!rascunho?.j && dono();
+    if (temRascunho) { recolher(); await gravarRascunho(); }
+    saindo = true;
+    try { await window.fb.sair(); } catch { saindo = false; return recado('Não consegui sair. Tente de novo.', true); }
+    guardar('sessao', ''); sessaoCaiu = false; rascunho = null; aba = 'publicar'; location.hash = 'inicio';
+    recado(temRascunho ? 'Você saiu. O rascunho fica guardado nesta conta, neste aparelho.' : 'Você saiu da conta');
   }
 });
 
@@ -1610,10 +1763,16 @@ function ligarLogin() {
   if (loginLigado || !window.fb) return;
   loginLigado = true; falhaFirebase = false;
   window.fb.observar(u => {
-    verificando = false;
+    const mesmaConta = jaObservou && (usuario?.uid || null) === (u?.uid || null);
+    if (criador && !ehCriador(u)) salvarRascunhoPendente(); // grava antes de trocar de tela
+    jaObservou = true; verificando = false;
     usuario = u || null;
     criador = ehCriador(u) ? u : null;
-    if (!criador) rascunho = null;
+    if (u) { guardar('sessao', '1'); sessaoCaiu = false; }
+    else { sessaoCaiu = !!guardado('sessao') && !saindo; guardar('sessao', ''); }
+    saindo = false;
+    if (mesmaConta) return; // nada mudou: não redesenha por cima do que está sendo digitado
+    if (criador) restaurarRascunho();
     if (!pronto) return;
     if (rotaAtual() === 'entrar' && criador) { location.hash = 'painel'; return; }
     const f = $('#form-entrar'), email = $('#l-email')?.value || ''; if (f) f.remove();
@@ -1625,7 +1784,7 @@ addEventListener('fb-pronto', ligarLogin);
 setTimeout(() => {
   if (window.fb) return;
   verificando = false; falhaFirebase = true;
-  if (pronto && $('#form-entrar')) { $('#form-entrar').remove(); desenhar(); }
+  if (pronto && (rotaAtual() === 'entrar' || rotaAtual() === 'painel')) { $('#form-entrar')?.remove(); desenhar(); }
 }, 10000);
 
 partida();
