@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07030f">
+<title>Minha Biblioteca | lønely store</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Outfit:wght@600;800&display=swap">
+<style>
+:root{--bg:#07030f;--painel:#120a29;--painel2:#1a1038;--linha:#33205f;--txt:#f5f1ff;--mut:#b4a6d9;--roxo:#8b2cff;--roxo2:#5b0fe0;--neon:#c084fc;--erro:#ff7b9c;--ok:#5ef2b0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(900px 500px at 70% -10%,#2a0f63 0,transparent 70%),var(--bg);min-height:100vh;color:var(--txt);font:16px/1.5 Figtree,system-ui,sans-serif;padding:0 16px calc(96px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3,.marca{font-family:Outfit,system-ui,sans-serif;line-height:1.15}
+a{color:var(--neon)}
+.palco{max-width:1040px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:18px 0}
+.marca{font-size:24px;font-weight:800}.marca b{color:var(--neon)}
+header a{text-decoration:none;font-weight:600}
+h1{font-size:32px;margin-top:8px}
+.sub{color:var(--mut);margin-bottom:20px}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
+.carta{background:var(--painel);border:1px solid var(--linha);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;transition:border-color .2s,box-shadow .2s}
+.carta[data-estado="baixando"],.carta[data-estado="conectando"]{border-color:var(--roxo);box-shadow:0 0 28px rgba(139,44,255,.35)}
+.capa{aspect-ratio:16/9;background:linear-gradient(135deg,#3b0a8f,#8b2cff 55%,#ff4fd8);display:grid;place-items:center;overflow:hidden}
+.capa img{width:100%;height:100%;object-fit:cover}
+.capa svg{width:34%;fill:none;stroke:#fff;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 12px rgba(255,255,255,.6))}
+.corpo{padding:16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.corpo h3{font-size:20px;overflow-wrap:anywhere}
+.info{color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.progresso{display:none;flex-direction:column;gap:6px}
+.progresso.ver{display:flex}
+.linha-num{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
+.pct{font-family:Outfit,sans-serif;font-weight:800;font-size:20px;color:var(--neon)}
+.trilho{height:12px;background:#0a0519;border:1px solid var(--linha);border-radius:99px;overflow:hidden}
+.barra{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--roxo2),var(--roxo),var(--neon));box-shadow:0 0 14px var(--roxo);transition:width .15s linear}
+.trilho.indefinido .barra{width:35%!important;animation:vai 1.2s ease-in-out infinite}
+@keyframes vai{from{translate:-100% 0}to{translate:290% 0}}
+.concluido .barra{background:var(--ok);box-shadow:0 0 14px var(--ok)}
+.velocidade{color:var(--mut);font-size:13px;min-height:20px}
+.msg{font-size:14px;color:var(--erro)}
+.msg.aviso{color:var(--mut)}
+.acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}
+button,.botao{font:700 15px Figtree,system-ui,sans-serif;color:var(--txt);background:var(--painel2);border:1px solid var(--linha);border-radius:99px;min-height:46px;padding:0 20px;cursor:pointer;flex:1;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}
+button.principal{background:linear-gradient(135deg,var(--roxo),var(--roxo2));border-color:var(--neon);box-shadow:0 0 18px rgba(139,44,255,.45)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
+.teste{margin-top:28px;background:var(--painel);border:1px dashed var(--linha);border-radius:20px;padding:16px}
+.teste h2{font-size:19px;margin-bottom:4px}
+.teste form{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.teste input{flex:1 1 220px;min-width:0;background:#0a0519;color:var(--txt);border:1px solid var(--linha);border-radius:99px;min-height:46px;padding:0 18px;font:16px Figtree,sans-serif}
+.teste button{flex:0 0 auto}
+.disco{color:var(--mut);font-size:13px;margin-top:18px}
+.rodape{position:fixed;left:0;right:0;bottom:0;background:#0d0720f2;border-top:1px solid var(--roxo);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));display:none;font-size:14px;text-align:center}
+.rodape.ver{display:block}
+.rodape b{color:var(--neon)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="palco">
+  <header>
+    <span class="marca">lønely<b>.store</b></span>
+    <a href="index.html">← Voltar para o site</a>
+  </header>
+  <main>
+    <h1>Minha Biblioteca</h1>
+    <p class="sub">Baixe seus jogos e acompanhe o progresso. Mantenha esta página aberta enquanto baixa.</p>
+    <div class="grade" id="grade"></div>
+
+    <section class="teste">
+      <h2>Testar outro link</h2>
+      <p class="info">Use apenas arquivos seus, jogos open-source, demos oficiais ou autorizados pelo criador.</p>
+      <form id="form-link">
+        <input id="link" type="url" placeholder="https://.../arquivo.zip" aria-label="Link direto do arquivo" required>
+        <button class="principal">Adicionar</button>
+      </form>
+    </section>
+    <p class="disco" id="disco"></p>
+  </main>
+</div>
+<div class="rodape" id="rodape" role="status"></div>
+
+<script>
+'use strict';
+
+/* =========================================================
+   SEUS JOGOS: troque o link de teste pela URL do arquivo
+   - url: link DIRETO do arquivo (o servidor precisa permitir CORS)
+   - arquivo: nome com que o arquivo é salvo
+   - capa: endereço de uma imagem (opcional)
+   - tamanho: em bytes, só se o servidor não informar (opcional)
+   ========================================================= */
+const JOGOS = [
+  {
+    id: 'demo',
+    titulo: 'Jogo de teste',
+    info: 'Baixa uma imagem pública de cerca de 10 MB para validar a barra',
+    url: 'https://upload.wikimedia.org/wikipedia/commons/f/ff/Pizigani_1367_Chart_10MB.jpg',
+    arquivo: 'teste-lonely.jpg',
+    capa: ''
+  }
+];
+
+const LIMITE_MEMORIA = 300 * 1048576; // sem armazenamento em disco, não passa disso
+const $ = (s, r = document) => r.querySelector(s);
+
+/* ---------- onde os bytes ficam enquanto baixam ---------- */
+// OPFS: disco privado do navegador. Não enche a RAM e permite continuar depois.
+// O arquivo é guardado em pedaços: cada pedaço fechado sobrevive mesmo se a página for encerrada.
+const PEDACO = 8 * 1048576;
+const armazemDisco = {
+  disco: true,
+  async raiz() { return (await navigator.storage.getDirectory()).getDirectoryHandle('lonely-pedacos', { create: true }); },
+  async partes(id) {
+    try {
+      const pasta = await (await this.raiz()).getDirectoryHandle(id), nomes = [];
+      for await (const nome of pasta.keys()) nomes.push(nome);
+      return Promise.all(nomes.filter(n => /^\d+$/.test(n)).sort().map(async n => (await pasta.getFileHandle(n)).getFile()));
+    } catch { return []; }
+  },
+  async abrir(id, posicao) {
+    if (!posicao) await this.apagar(id);
+    const pasta = await (await this.raiz()).getDirectoryHandle(id, { create: true });
+    let numero = (await this.partes(id)).length, w = null, cheio = 0;
+    const fechar = async () => { if (w) { const atual = w; w = null; await atual.close(); } };
+    return {
+      async escrever(bytes) {
+        if (!w) { w = await (await pasta.getFileHandle(String(numero++).padStart(6, '0'), { create: true })).createWritable(); cheio = 0; }
+        await w.write(bytes); cheio += bytes.byteLength;
+        if (cheio >= PEDACO) await fechar();
+      },
+      fechar
+    };
+  },
+  async arquivo(id) {
+    const p = await this.partes(id); if (!p.length) throw new Error('sem arquivo');
+    return new Blob(p, { type: 'application/octet-stream' }); // junta os pedaços sem copiar tudo para a memória
+  },
+  async tamanho(id) { return (await this.partes(id)).reduce((n, p) => n + p.size, 0); },
+  async apagar(id) { try { await (await this.raiz()).removeEntry(id, { recursive: true }); } catch {} }
+};
+// Reserva para navegadores sem OPFS: guarda na memória (some ao fechar a página).
+const armazemMemoria = {
+  disco: false,
+  mapa: new Map(),
+  async abrir(id, posicao) {
+    if (!posicao) this.mapa.set(id, []);
+    const partes = this.mapa.get(id);
+    return { escrever: async p => { partes.push(p); }, fechar: async () => {} };
+  },
+  async arquivo(id) { if (!this.mapa.has(id)) throw new Error('sem arquivo'); return new Blob(this.mapa.get(id), { type: 'application/octet-stream' }); },
+  async tamanho(id) { return (this.mapa.get(id) || []).reduce((n, p) => n + p.byteLength, 0); },
+  async apagar(id) { this.mapa.delete(id); }
+};
+let armazem = armazemMemoria;
+async function escolherArmazem() {
+  try {
+    if (navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable) {
+      await armazemDisco.raiz(); armazem = armazemDisco;
+    }
+  } catch { /* janela anônima e afins: fica na memória */ }
+}
+
+/* ---------- formatação ---------- */
+const num = n => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const tam = b => b >= 1073741824 ? num(b / 1073741824) + ' GB' : num(b / 1048576) + ' MB';
+const tempo = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s` : `${Math.max(1, Math.ceil(s))} s`;
+
+/* ---------- estado ---------- */
+const jogos = new Map();    // id -> jogo
+const estados = new Map();  // id -> andamento
+const novoEstado = () => ({ fase: 'parado', recebido: 0, total: 0, velocidade: 0, erro: '', aviso: '', controle: null, pedido: '', amostras: [], link: '' });
+const ativo = s => ['conectando', 'baixando', 'pausando'].includes(s.fase);
+const ler = (k, padrao) => { try { return JSON.parse(localStorage.getItem(k)) ?? padrao; } catch { return padrao; } };
+const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+function lembrar(id) {
+  const todos = ler('lonely-downloads', {}), s = estados.get(id);
+  if (s && (s.recebido > 0 || ativo(s))) todos[id] = { url: jogos.get(id).url, recebido: s.recebido, total: s.total, completo: s.fase === 'concluido' };
+  else delete todos[id];
+  gravar('lonely-downloads', todos);
+}
+
+/* ---------- o download ---------- */
+class Falha extends Error {}
+
+async function baixar(id) {
+  const jogo = jogos.get(id), s = estados.get(id);
+  if (ativo(s)) return;
+  Object.assign(s, { fase: 'conectando', erro: '', aviso: '', pedido: '', velocidade: 0, amostras: [], controle: new AbortController() });
+  desenhar(id);
+  let escritor = null;
+  try {
+    let inicio = await armazem.tamanho(id);
+    let resposta, retomou;
+    for (;;) {
+      // Range pede só o que falta; o servidor responde 206 se souber continuar
+      resposta = await fetch(jogo.url, { signal: s.controle.signal, cache: 'no-store', headers: inicio ? { Range: `bytes=${inicio}-` } : {} });
+      if (inicio && resposta.status === 416) { inicio = 0; continue; }
+      if (!resposta.ok) throw new Falha(`O servidor respondeu com o erro ${resposta.status}.`);
+      retomou = inicio > 0 && resposta.status === 206;
+      const resto = Number(resposta.headers.get('content-length')) || 0;
+      if (retomou && s.total && resto && inicio + resto !== s.total) { resposta.body?.cancel(); inicio = 0; s.total = 0; s.aviso = 'O arquivo mudou no servidor. Recomeçando.'; continue; }
+      break;
+    }
+    if (inicio && !retomou) { inicio = 0; s.aviso = 'O servidor não permite continuar de onde parou. Recomeçando do zero.'; }
+    let anunciado = Number(resposta.headers.get('content-length')) || 0;
+    s.recebido = inicio;
+    s.total = anunciado ? inicio + anunciado : (jogo.tamanho || 0);
+
+    if (s.total) {
+      if (!armazem.disco && s.total > LIMITE_MEMORIA) throw new Falha('Este navegador não guarda arquivos tão grandes nesta página. Use "Baixar pelo navegador".');
+      const e = await navigator.storage?.estimate?.().catch(() => null);
+      if (armazem.disco && e?.quota && s.total - inicio > e.quota - e.usage) throw new Falha('Não há espaço suficiente no aparelho para este arquivo.');
+    }
+    if (!resposta.body) throw new Falha('Este navegador não consegue mostrar o progresso. Use "Baixar pelo navegador".');
+
+    escritor = await armazem.abrir(id, inicio);
+    s.fase = 'baixando'; s.amostras = [[performance.now(), s.recebido]];
+    lembrar(id); // permite recuperar se a página for fechada no meio
+    const leitor = resposta.body.getReader();
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      await escritor.escrever(value);
+      s.recebido += value.byteLength;
+      // servidor com compressão informa um tamanho menor: melhor não mostrar porcentagem errada
+      if (s.total && s.recebido > s.total) { s.total = 0; anunciado = 0; }
+      if (!armazem.disco && s.recebido > LIMITE_MEMORIA) throw new Falha('Arquivo grande demais para este navegador. Use "Baixar pelo navegador".');
+      medir(s); pedirDesenho(id);
+    }
+    await escritor.fechar(); escritor = null;
+    if (anunciado && s.recebido < s.total) throw new Falha('O download veio incompleto.');
+    s.total = s.recebido; s.fase = 'concluido'; s.aviso = '';
+    lembrar(id); desenhar(id);
+    await salvar(id);
+  } catch (e) {
+    if (escritor) { try { await escritor.fechar(); } catch {} } // guarda o que já chegou
+    if (s.pedido === 'cancelar') { await descartar(id); return; }
+    s.recebido = await armazem.tamanho(id);
+    if (s.pedido === 'pausar') s.fase = 'pausado';
+    else {
+      s.fase = 'erro';
+      s.erro = e instanceof Falha ? e.message
+        : e.name === 'QuotaExceededError' ? 'O armazenamento do aparelho encheu.'
+        : e instanceof TypeError ? 'Falha de conexão, ou o servidor não permite download por esta página (CORS).'
+        : 'Não consegui baixar o arquivo.';
+    }
+    lembrar(id); desenhar(id);
+  }
+}
+
+function medir(s) {
+  const agora = performance.now(), a = s.amostras;
+  if (agora - a[a.length - 1][0] < 200) return;
+  a.push([agora, s.recebido]);
+  while (a.length > 2 && agora - a[0][0] > 3000) a.shift();
+  s.velocidade = (s.recebido - a[0][1]) / ((agora - a[0][0]) / 1000);
+}
+
+function pausar(id) {
+  const s = estados.get(id); if (!['conectando', 'baixando'].includes(s.fase)) return;
+  s.pedido = 'pausar'; s.fase = 'pausando'; s.controle.abort(); desenhar(id);
+}
+function cancelar(id) {
+  const s = estados.get(id);
+  if (!ativo(s)) return descartar(id);
+  s.pedido = 'cancelar'; s.fase = 'pausando'; s.controle.abort(); desenhar(id);
+}
+const enderecos = new Map(); // links temporários usados para salvar
+async function descartar(id) {
+  if (enderecos.has(id)) { URL.revokeObjectURL(enderecos.get(id)); enderecos.delete(id); }
+  await armazem.apagar(id);
+  estados.set(id, novoEstado()); lembrar(id); desenhar(id); mostrarDisco();
+}
+
+/* Entrega o arquivo para a pasta Download do aparelho */
+async function salvar(id) {
+  try {
+    if (enderecos.has(id)) URL.revokeObjectURL(enderecos.get(id));
+    const u = URL.createObjectURL(await armazem.arquivo(id)); enderecos.set(id, u);
+    const a = document.createElement('a'); a.href = u; a.download = jogos.get(id).arquivo; document.body.append(a); a.click(); a.remove();
+  } catch { const s = estados.get(id); s.erro = 'Não achei o arquivo guardado. Baixe de novo.'; s.fase = 'erro'; s.recebido = 0; lembrar(id); desenhar(id); }
+  mostrarDisco();
+}
+
+/* ---------- tela ---------- */
+const CONTROLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 5 5l.6 4.5a2.3 2.3 0 0 1-4 1.9L16 16H8l-2.600 2.400a2.300 2.300 0 0 1-4-1.900L2 12a5 5 0 0 1 5-5Z"/><path d="M8 10v4M6 12h4M15.500 11h.01M18 13h.01"/></svg>';
+
+function criarCarta(jogo) {
+  jogos.set(jogo.id, jogo);
+  if (!estados.has(jogo.id)) estados.set(jogo.id, novoEstado());
+  const c = document.createElement('article');
+  c.className = 'carta'; c.dataset.id = jogo.id;
+  c.innerHTML = `<div class="capa">${CONTROLE}</div>
+    <div class="corpo"><h3></h3><p class="info"></p>
+      <div class="progresso">
+        <div class="linha-num"><span class="pct"></span><span class="mb"></span></div>
+        <div class="trilho" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="barra"></div></div>
+        <div class="velocidade"></div>
+      </div>
+      <p class="msg" role="status"></p>
+      <div class="acoes">
+        <button class="principal" data-acao="principal"></button>
+        <button data-acao="cancelar">Cancelar</button>
+        <a class="botao" data-direto target="_blank" rel="noopener">Baixar pelo navegador</a>
+      </div>
+    </div>`;
+  $('h3', c).textContent = jogo.titulo;
+  $('.info', c).textContent = jogo.info || jogo.arquivo;
+  $('[data-direto]', c).href = jogo.url;
+  if (jogo.capa) { const img = new Image(); img.alt = ''; img.onload = () => $('.capa', c).replaceChildren(img); img.src = jogo.capa; }
+  $('#grade').append(c);
+  desenhar(jogo.id);
+}
+
+const pendentes = new Set();
+function pedirDesenho(id) {
+  if (pendentes.has(id)) return;
+  pendentes.add(id); requestAnimationFrame(() => { pendentes.delete(id); desenhar(id); });
+}
+
+function desenhar(id) {
+  const c = document.querySelector(`.carta[data-id="${CSS.escape(id)}"]`), s = estados.get(id); if (!c) return;
+  c.dataset.estado = s.fase;
+  const mostra = s.fase !== 'parado' && !(s.fase === 'erro' && !s.recebido);
+  $('.progresso', c).classList.toggle('ver', mostra);
+  $('.progresso', c).classList.toggle('concluido', s.fase === 'concluido');
+  const p = s.total ? Math.min(100, s.recebido / s.total * 100) : 0;
+  const trilho = $('.trilho', c), semTotal = !s.total && ativo(s);
+  trilho.classList.toggle('indefinido', semTotal);
+  if (s.total) trilho.setAttribute('aria-valuenow', Math.floor(p)); else trilho.removeAttribute('aria-valuenow');
+  trilho.setAttribute('aria-label', `Progresso de ${jogos.get(id).titulo}`);
+  $('.barra', c).style.width = p + '%';
+  $('.pct', c).textContent = s.total ? Math.floor(p) + '%' : '...';
+  $('.mb', c).textContent = s.total ? `${tam(s.recebido)} de ${tam(s.total)}` : `${tam(s.recebido)} baixados`;
+  $('.velocidade', c).textContent = {
+    conectando: 'Conectando...',
+    baixando: s.velocidade ? `${tam(s.velocidade)}/s${s.total ? ' · faltam ' + tempo((s.total - s.recebido) / s.velocidade) : ''}` : 'Baixando...',
+    pausando: 'Parando...', pausado: 'Pausado', concluido: 'Concluído. Não achou na pasta Download? Toque em Salvar de novo.', erro: 'Parado'
+  }[s.fase] || '';
+  const msg = $('.msg', c); msg.textContent = s.erro || s.aviso; msg.classList.toggle('aviso', !s.erro); msg.hidden = !msg.textContent;
+  const principal = $('[data-acao="principal"]', c), cancela = $('[data-acao="cancelar"]', c);
+  const rotulo = { parado: 'Baixar', conectando: 'Pausar', baixando: 'Pausar', pausando: 'Aguarde...', pausado: 'Continuar', concluido: 'Salvar de novo', erro: s.recebido ? 'Continuar' : 'Tentar de novo' }[s.fase];
+  if (principal.textContent !== rotulo) principal.textContent = rotulo;
+  principal.disabled = s.fase === 'pausando';
+  const textoCancela = s.fase === 'concluido' ? 'Liberar espaço' : 'Cancelar';
+  if (cancela.dataset.confirmar !== '1') cancela.textContent = textoCancela;
+  cancela.hidden = s.fase === 'parado' || (s.fase === 'erro' && !s.recebido);
+  cancela.disabled = s.fase === 'pausando';
+  $('[data-direto]', c).hidden = s.fase !== 'erro';
+  rodape();
+}
+
+function rodape() {
+  const l = [...estados.values()].filter(ativo), r = $('#rodape');
+  r.classList.toggle('ver', l.length > 0);
+  if (!l.length) return;
+  const v = l.reduce((n, s) => n + (s.fase === 'baixando' ? s.velocidade : 0), 0);
+  r.innerHTML = `<b>${l.length}</b> ${l.length === 1 ? 'download em andamento' : 'downloads em andamento'}${v ? ` · <b>${tam(v)}/s</b>` : ''}`;
+}
+
+async function mostrarDisco() {
+  const e = await navigator.storage?.estimate?.().catch(() => null);
+  $('#disco').textContent = !armazem.disco ? 'Neste navegador o progresso se perde se a página for fechada.'
+    : e?.quota ? `Espaço que o navegador oferece a esta página: cerca de ${tam(Math.max(0, e.quota - e.usage))} livres.` : '';
+}
+
+$('#grade').addEventListener('click', e => {
+  const b = e.target.closest('button[data-acao]'); if (!b) return;
+  const id = b.closest('.carta').dataset.id, s = estados.get(id);
+  if (b.dataset.acao === 'principal') {
+    if (['conectando', 'baixando'].includes(s.fase)) pausar(id);
+    else if (s.fase === 'concluido') salvar(id);
+    else baixar(id);
+    return;
+  }
+  // cancelar e liberar espaço pedem um segundo toque
+  if (b.dataset.confirmar !== '1') {
+    b.dataset.confirmar = '1'; b.textContent = s.fase === 'concluido' ? 'Já salvou? Confirmar' : 'Confirmar';
+    setTimeout(() => { delete b.dataset.confirmar; desenhar(id); }, 4000);
+    return;
+  }
+  delete b.dataset.confirmar; cancelar(id);
+});
+
+/* ---------- links adicionados na própria tela ---------- */
+function jogoDeLink(url) {
+  const u = new URL(url);
+  let nome = 'arquivo';
+  try { nome = decodeURIComponent(u.pathname.split('/').pop()) || nome; } catch {}
+  let n = 0; for (const ch of u.href) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return { id: 'link-' + n.toString(36), titulo: nome, info: u.hostname, url: u.href, arquivo: nome.replace(/[^\p{L}\p{N}._-]+/gu, '_') };
+}
+$('#form-link').addEventListener('submit', e => {
+  e.preventDefault();
+  const campo = $('#link');
+  let jogo; try { jogo = jogoDeLink(campo.value.trim()); } catch { return; }
+  if (!/^https?:/.test(jogo.url)) return campo.setCustomValidity('Use um link que comece com https://'), campo.reportValidity();
+  if (!jogos.has(jogo.id)) { criarCarta(jogo); gravar('lonely-links', [...ler('lonely-links', []), jogo.url]); }
+  campo.value = '';
+  document.querySelector(`.carta[data-id="${jogo.id}"]`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('#link').addEventListener('input', e => e.target.setCustomValidity(''));
+
+addEventListener('beforeunload', e => { if ([...estados.values()].some(ativo)) { e.preventDefault(); e.returnValue = ''; } });
+
+(async function iniciar() {
+  await escolherArmazem();
+  const lista = [...JOGOS];
+  for (const url of ler('lonely-links', [])) { try { lista.push(jogoDeLink(url)); } catch {} }
+  // recupera o que ficou pausado ou concluído em outra visita
+  const salvos = ler('lonely-downloads', {});
+  for (const jogo of lista) {
+    const g = salvos[jogo.id], s = novoEstado();
+    if (g) {
+      const noDisco = g.url === jogo.url ? await armazem.tamanho(jogo.id) : 0;
+      if (noDisco) {
+        s.recebido = noDisco; s.total = g.total;
+        s.fase = noDisco === g.total ? 'concluido' : 'pausado';
+      } else await armazem.apagar(jogo.id);
+    }
+    estados.set(jogo.id, s); criarCarta(jogo); lembrar(jogo.id);
+  }
+  mostrarDisco();
+})();
+</script>
+</body>
+</html>
