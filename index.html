@@ -11,7 +11,7 @@
 <!-- SDK DO FIREBASE VIA CDN -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCJ7nEGad1ZIi2aqPfLVk7FouWBjrbzC3E",
@@ -32,11 +32,29 @@
       await setPersistence(auth, manter ? browserLocalPersistence : browserSessionPersistence);
       return signInWithEmailAndPassword(auth, email, senha);
     },
+    criar: async (email, senha, manter) => {
+      await setPersistence(auth, manter ? browserLocalPersistence : browserSessionPersistence);
+      return createUserWithEmailAndPassword(auth, email, senha);
+    },
     sair: () => signOut(auth),
     redefinir: email => sendPasswordResetEmail(auth, email),
     observar: f => onAuthStateChanged(auth, f)
   };
   dispatchEvent(new Event('fb-pronto'));
+</script>
+
+<!-- AVALIAÇÕES (banco de dados Firestore). Fica separado para o login funcionar mesmo se isto falhar -->
+<script type="module">
+  import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, doc, getDoc, setDoc, getAggregateFromServer, count, average } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const db = getFirestore(getApp());
+  window.fbNotas = {
+    resumo: async jogo => (await getAggregateFromServer(collection(db, 'jogos', jogo, 'notas'), { total: count(), media: average('nota') })).data(),
+    minha: async (jogo, uid) => (await getDoc(doc(db, 'jogos', jogo, 'notas', uid))).data()?.nota || 0,
+    salvar: (jogo, uid, nota) => setDoc(doc(db, 'jogos', jogo, 'notas', uid), { nota })
+  };
+  dispatchEvent(new Event('notas-prontas'));
 </script>
 
 <style>
@@ -166,21 +184,69 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
 /* página do jogo */
 .migalha{color:var(--mut);font-size:13px;margin-bottom:14px}
-.ficha{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:28px;align-items:start}
+.ficha{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:32px;align-items:start;padding-bottom:28px}
 .ficha .capa{width:100%;border-radius:18px;border:2px solid var(--roxo);box-shadow:0 0 30px var(--brilho);aspect-ratio:3/4;object-fit:cover}
-.ficha-txt{display:grid;gap:14px;justify-items:start;min-width:0}
-.ficha h1{font-size:clamp(28px,4vw,44px);overflow-wrap:anywhere}
-.meta{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--mut);font-size:14px}
+.ficha-txt{display:grid;gap:16px;justify-items:start;min-width:0}
+.col-ficha{display:grid;gap:14px;min-width:0;align-content:start}
+.notas{display:grid;gap:12px;justify-items:center;text-align:center;border:1px solid var(--linha);border-radius:16px;background:var(--painel);padding:14px}
+.notas small{color:var(--mut)}
+.notas-resumo{display:flex;align-items:center;gap:14px}
+.notas-resumo>b{font-family:var(--disp);font-size:36px;line-height:1}
+.notas-resumo>div{display:grid}
+.estrelas{position:relative;display:inline-block;color:var(--linha);font-size:20px;letter-spacing:2px;line-height:1.2;white-space:nowrap}
+.estrelas i{position:absolute;left:0;top:0;overflow:hidden;color:var(--aviso);font-style:normal}
+.votar{display:grid;gap:4px;border-top:1px solid var(--linha);padding-top:10px;width:100%}
+.votar button{width:40px;height:40px;font-size:28px;line-height:1;color:var(--linha)}
+.votar button.on,.votar div:hover button{color:var(--aviso)}
+.votar button:hover~button{color:var(--linha)}
+.ficha h1{font-size:clamp(28px,4vw,44px);overflow-wrap:anywhere;min-width:0}
+.ficha-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ficha-botoes{display:flex;gap:10px}
+.redondo{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;border:1px solid var(--linha);background:var(--painel);font-size:22px;line-height:1}
+.redondo:hover{border-color:var(--roxo)}
+.redondo[aria-pressed="true"]{background:var(--roxo);border-color:var(--lilas);color:#fff}
+.redondo[aria-pressed="true"] svg{fill:currentColor}
+.meta{display:flex;flex-wrap:wrap;gap:8px 22px;color:var(--mut);font-size:14px}
+.meta span{display:flex;align-items:center;gap:7px}
+.meta svg{color:var(--lilas);width:17px;height:17px}
 .meta b{color:var(--txt);font-weight:600}
-.tags{display:flex;flex-wrap:wrap;gap:8px}
-.tags span{border:1px solid var(--linha);background:var(--painel);border-radius:999px;padding:3px 12px;font-size:13px}
-.galeria{display:grid;grid-auto-flow:column;grid-auto-columns:min(380px,82%);gap:14px;overflow-x:auto;padding-bottom:10px}
-.galeria button{display:block}
+.grupos{display:flex;flex-wrap:wrap;gap:10px 24px}
+.grupos>div,.tags{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.grupo-nome{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-right:2px}
+.pilula{border:1px solid var(--linha);background:var(--painel);border-radius:999px;padding:4px 13px;font-size:13px}
+.pilula.forte{border-color:var(--roxo);background:color-mix(in srgb,var(--roxo) 22%,var(--painel));font-weight:600}
+.resumo{max-width:68ch;font-size:16px}
+.ver-req{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;border:1px solid var(--linha);background:var(--painel);font-size:14px;text-align:left}
+.ver-req span{color:var(--mut)}.ver-req svg{color:var(--lilas)}
+.baixar{display:flex;align-items:center;gap:14px;width:100%;max-width:460px;padding:14px 18px;border-radius:16px;border:1px solid var(--lilas);background:linear-gradient(135deg,var(--roxo),var(--roxo2));color:#fff;box-shadow:0 0 26px var(--brilho);text-align:left}
+a.baixar:hover{filter:brightness(1.12)}
+.baixar-ic{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.17)}
+.baixar-txt{display:grid;flex:1;min-width:0}
+.baixar-txt b{font-family:var(--disp);font-size:19px;line-height:1.2}
+.baixar-txt small{opacity:.85;font-size:12px}
+.baixar-tam{flex:none;border-radius:999px;background:rgba(255,255,255,.17);padding:4px 12px;font-weight:700;font-size:13px}
+.secao{border-top:1px solid var(--linha);padding:28px 0}
+.secao-topo{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:16px}
+.secao-topo h2{font-size:22px}
+.selo-ic{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--roxo) 25%,transparent);color:var(--lilas)}
+.carrossel-ctl{margin-left:auto;display:flex;align-items:center;gap:8px}
+.contador{font-size:13px;font-weight:700;color:var(--mut);padding:4px 12px;border:1px solid var(--linha);border-radius:999px}
+.galeria{display:grid;grid-auto-flow:column;grid-auto-columns:min(440px,86%);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.galeria button{display:block;scroll-snap-align:start}
 .galeria img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;border:1px solid var(--linha);display:block}
+.bolinhas{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bolinhas button{width:10px;height:10px;border-radius:99px;background:var(--linha)}
+.bolinhas button[aria-current="true"]{width:28px;background:var(--lilas)}
+.req-abas{display:flex;gap:24px;border-bottom:1px solid var(--linha);margin-bottom:6px}
+.req-abas button{padding:10px 0;font-weight:700;text-transform:uppercase;font-size:13px;letter-spacing:.06em;color:var(--mut);border-bottom:2px solid transparent}
+.req-abas button[aria-selected="true"]{color:var(--lilas);border-color:var(--lilas)}
 .tabela{border-collapse:collapse;width:100%}
-.tabela th,.tabela td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--linha);vertical-align:top}
-.tabela th{width:170px;color:var(--mut);font-weight:500}
-.texto{max-width:68ch;white-space:pre-line;overflow-wrap:anywhere}
+.tabela th,.tabela td{text-align:left;padding:13px 8px;border-bottom:1px solid var(--linha);vertical-align:top;overflow-wrap:anywhere}
+.tabela th{width:230px;color:var(--mut);font-weight:500}
+.tabela th svg{width:16px;height:16px;vertical-align:-3px;margin-right:9px;color:var(--lilas)}
+.texto{max-width:80ch;white-space:pre-line;overflow-wrap:anywhere}
+.texto.curto{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.texto.curto+.btn{margin-top:14px}
 .hash{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere;color:var(--mut)}
 .luz{position:fixed;inset:0;background:#030108ee;z-index:60;display:grid;place-items:center;padding:20px;border:0;width:100%}
 .luz img{max-height:90vh;border-radius:12px}
@@ -244,10 +310,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 }
 @media (max-width:620px){
   .ficha,.editor{grid-template-columns:minmax(0,1fr)}
-  .ficha .capa,.col-capa{max-width:260px;width:100%;justify-self:center}
+  .ficha .capa,.col-capa,.col-ficha{max-width:260px;width:100%;justify-self:center}
   .campos{grid-template-columns:minmax(0,1fr)}
   .grade{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .tabela th{width:110px}
+  .tabela th{width:132px;font-size:13px}
+  .tabela th svg{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .leite{position:absolute;left:var(--x,50%);top:var(--y,50%);width:0;height:0;perspective:calc(var(--u)*900);filter:drop-shadow(0 0 2px #b026ff) drop-shadow(0 0 14px rgba(160,50,255,.75));pointer-events:none}
@@ -294,6 +361,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .entrar-msg{color:var(--erro);font-size:14px;min-height:21px}.entrar-msg.bom{color:var(--ok)}
 .quem{display:grid;gap:6px;justify-items:center;text-align:center;font-size:13px;overflow-wrap:anywhere}
 .quem small{color:var(--mut)}
+.entrar-troca{text-align:center;color:var(--mut);font-size:14px}
+.conta-email{color:var(--mut);overflow-wrap:anywhere}
 .manual{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin-top:16px;color:var(--mut)}
 @media (max-width:760px){
   .modo-entrar .palco{padding-inline:16px;align-items:start}
@@ -691,7 +760,10 @@ const ICONES = {
   bandeira: '<path d="M5 21V4h14l-3 5 3 5H5"/>', trofeu: '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 4 2 5 4 5M16 6h4c0 4-2 5-4 5M12 14v4M8 21h8"/>',
   peca: '<path d="M4 8h5c-2-5 6-5 4 0h6v5c5-2 5 6 0 4v4H4z"/>', mira: '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>', caveira: '<path d="M12 3a8 8 0 0 0-5 14v4h10v-4a8 8 0 0 0-5-14zM9 11h.01M15 11h.01M10 21v-2M14 21v-2"/>',
   salto: '<path d="M3 20h6v-5h6v-5h6V4"/>', volante: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/><path d="M3.500 10 9.500 12M20.500 10l-6 2M12 14.500V21"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+  chip: '<path d="M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', memoria: '<path d="M3 8h18v9H3zM7 11v3M12 11v3M17 11v3M7 17v2M17 17v2"/>',
   jogar: '<path d="M7 4v16l13-8z"/>',
+  perfil: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/>',
   cadeado: '<path d="M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V8a4 4 0 0 1 8 0v3M12 15v2"/>',
   olho: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'
 };
@@ -734,7 +806,7 @@ function aplicar(base, p, soNovos) {
 const dados = () => aplicar(publicado, dono() ? pend : { jogos: {}, apagados: {}, config: null });
 const jogos = () => { const l = dados().jogos; return l.length ? l : exemplos; };
 const acharJogo = id => jogos().find(j => j.id === id);
-let criador = null, verificando = true; // preenchidos pelo login
+let usuario = null, criador = null, verificando = true; // preenchidos pelo login
 const dono = () => !!criador;
 
 let tempoRecado;
@@ -757,15 +829,15 @@ const avisoExemplo = () => dados().jogos.length ? '' : `<div class="aviso"><span
 
 function menu(rota) {
   const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['favoritos', 'estrela', 'Favoritos'], ['meus-downloads', 'baixar', 'Downloads'], ['ajustes', 'engrenagem', 'Configurações']];
-  itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'cadeado', 'Entrar como criador']);
+  itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
   const cfg = dados().config, claro = document.documentElement.dataset.theme === 'light', n = dados().jogos.length;
   $('#lado').innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">lønely<b>.exe</b></span></a>
   <nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${rota === r ? 'aria-current="page"' : ''}>${ic(i)}${t}</a>`).join('')}</nav>
   ${urlOk(cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
-  <div class="rodape-lado">${dono() ? `<div class="quem"><small>Conectado como criador</small><b>${h(criador.email)}</b><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${claro}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${!claro}" aria-label="Tema escuro">${ic('lua')}</button></div>
+  <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${claro}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${!claro}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`;
   const yt = urlOk(cfg.youtube) ? `<a class="btn" href="${h(cfg.youtube)}" target="_blank" rel="noopener">${ic('jogar')}<span>Canal</span></a>` : '';
-  $('#topo-acoes').innerHTML = `<div class="acoes" style="flex-wrap:nowrap">${yt}${dono() ? `<a class="btn cheio" href="#painel" aria-label="Publicar jogo">${ic('mais')}<span>Publicar jogo</span></a>` : `<a class="btn" href="#entrar" aria-label="Entrar como criador">${ic('cadeado')}<span>Criador</span></a>`}</div>`;
+  $('#topo-acoes').innerHTML = `<div class="acoes" style="flex-wrap:nowrap">${yt}${dono() ? `<a class="btn cheio" href="#painel" aria-label="Publicar jogo">${ic('mais')}<span>Publicar jogo</span></a>` : `<a class="btn" href="#entrar" aria-label="${usuario ? 'Minha conta' : 'Entrar ou criar conta'}">${ic('perfil')}<span>${usuario ? 'Perfil' : 'Entrar'}</span></a>`}</div>`;
 }
 
 /* ===== Telas ===== */
@@ -801,27 +873,111 @@ function telaHistorico() {
 }
 const telaAjustes = () => `${titulo('engrenagem', 'Configurações')}<div class="bloco"><span class="rot">Aparência</span><div class="acoes"><button class="btn" data-acao="tema" data-v="dark">${ic('lua')}Escuro</button><button class="btn" data-acao="tema" data-v="light">${ic('sol')}Claro</button></div><span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos e histórico</button></div></div>`;
 
+function haQuanto(t) {
+  const min = Math.floor((Date.now() - t) / 60000), pl = (n, um, varios) => `há ${n} ${n === 1 ? um : varios}`;
+  if (min < 1) return 'agora mesmo';
+  if (min < 60) return pl(min, 'minuto', 'minutos');
+  if (min < 1440) return pl(Math.floor(min / 60), 'hora', 'horas');
+  return min < 43200 ? pl(Math.floor(min / 1440), 'dia', 'dias') : 'em ' + dia(t);
+}
+const secao = (icone, t, extra = '') => `<div class="secao-topo"><span class="selo-ic">${ic(icone)}</span><h2>${t}</h2>${extra}</div>`;
+const tabelaReq = r => {
+  const l = [['casa', 'Sistema operacional', r.so], ['chip', 'Processador (CPU)', r.cpu], ['memoria', 'Memória (RAM)', r.ram], ['controle', 'Placa de vídeo (GPU)', r.gpu], ['baixar', 'Espaço em disco', r.espaco], ['info', 'Notas', r.notas]].filter(x => x[2]);
+  return l.length ? `<table class="tabela">${l.map(([i, n, v]) => `<tr><th>${ic(i)}<span>${n}</span></th><td>${h(v)}</td></tr>`).join('')}</table>` : '';
+};
+
 function telaJogo(id) {
   const j = acharJogo(id);
   if (!j) return '<div class="vazio">Este jogo não existe mais.<a class="btn" href="#jogos">Ver todos os jogos</a></div>';
-  const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {};
-  const linhas = [['Sistema', req.so], ['Processador', req.cpu], ['Memória RAM', req.ram], ['Placa de vídeo', req.gpu], ['Espaço em disco', req.espaco]].filter(x => x[1]);
-  const rotulo = `${ic('baixar')}<span>Baixar jogo${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</span>`;
+  const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = j.imagens || [];
+  const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
   const espera = j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado;
-  const baixar = j.exemplo ? '<button class="btn cheio grande" disabled>Exemplo, sem arquivo</button>'
-    : espera ? '<button class="btn cheio grande" disabled>O download liga quando publicar na internet</button>'
-    : urlOk(j.link) ? `<a class="btn cheio grande" data-acao="baixou" data-v="${h(j.id)}" href="${h(j.link)}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${rotulo}</a>`
-    : '<button class="btn cheio grande" disabled>Download em breve</button>';
-  return `<div class="migalha"><a href="#jogos">Jogos</a> / <a href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a> / ${h(j.nome)}</div>
-  <div class="ficha"><img class="capa" src="${imgOk(j.capa)}" alt="Capa de ${h(j.nome)}"><div class="ficha-txt"><h1>${h(j.nome)}</h1>
-  <div class="meta">${[['Criador', j.dev], ['Versão', j.versao], ['Publicado', j.exemplo ? '' : dia(j.criado)], ['Sistema', 'Windows ' + (j.arquitetura || '')], ['Motor', j.motor]].filter(x => x[1]).map(x => `<span>${x[0]}: <b>${h(x[1])}</b></span>`).join('')}</div>
-  <div class="tags">${(j.tags || []).map(t => `<span>${h(t)}</span>`).join('')}</div><p>${h(j.resumo)}</p>
-  <div class="acoes">${baixar}<button class="btn" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}">${ic('coracao')}${fav ? 'Nos favoritos' : 'Favoritar'}</button><button class="btn" data-acao="compartilhar">${ic('elo')}Copiar link</button>${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
-  ${j.imagens?.length ? titulo('grade', 'Capturas de tela') + `<div class="galeria">${j.imagens.map((u, i) => `<button data-acao="ampliar" data-v="${i}" aria-label="Ampliar captura ${i + 1}"><img src="${imgOk(u)}" alt="Captura ${i + 1} de ${h(j.nome)}"></button>`).join('')}</div>` : ''}
-  ${titulo('controle', 'Sobre o jogo')}<p class="texto">${h(j.descricao)}</p>
-  ${linhas.length ? titulo('engrenagem', 'Requisitos do sistema') + `<table class="tabela">${linhas.map(x => `<tr><th>${x[0]}</th><td>${h(x[1])}</td></tr>`).join('')}</table>` : ''}
-  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}`;
+  const miolo = (t, sub) => `<span class="baixar-ic">${ic('baixar')}</span><span class="baixar-txt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${j.tamanho ? `<span class="baixar-tam">${mb(j.tamanho)}</span>` : ''}`;
+  const detalhes = h([j.versao && 'v' + j.versao, 'Windows', j.arquitetura].filter(Boolean).join(' • '));
+  const parado = t => `<button class="baixar" disabled>${miolo(t, detalhes)}</button>`;
+  const baixar = j.exemplo ? parado('Exemplo, sem arquivo')
+    : espera ? parado('Publique para liberar o download')
+    : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(j.link)}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
+    : parado('Download em breve');
+  const dados_ = [['escudo', 'Criador', j.dev], ['bandeira', 'Publicado em', j.exemplo ? '' : dia(j.criado)], ['relogio', 'Atualizado', j.exemplo || !j.atualizado ? '' : haQuanto(j.atualizado)], ['engrenagem', 'Motor', j.motor]].filter(x => x[2]);
+  const longo = (j.descricao || '').length > 320;
+  if (!j.exemplo) setTimeout(mostrarNotas); // preenche as estrelas depois que a página aparece
+  return `<div class="migalha"><a href="#jogos">Jogos</a> / <a href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a> / <b>${h(j.nome)}</b></div>
+  <div class="ficha"><div class="col-ficha"><img class="capa" src="${imgOk(j.capa)}" alt="Capa de ${h(j.nome)}">
+  ${j.exemplo ? '' : `<div class="notas" id="notas" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando avaliações...</small></div>`}</div><div class="ficha-txt">
+  <div class="ficha-titulo"><h1>${h(j.nome)}</h1><span class="ficha-botoes">
+    <button class="redondo" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos favoritos' : 'Favoritar'}">${ic('coracao')}</button>
+    <button class="redondo" data-acao="compartilhar" aria-label="Copiar link">${ic('elo')}</button></span></div>
+  ${dados_.length ? `<div class="meta">${dados_.map(([i, n, v]) => `<span>${ic(i)}${n}: <b>${h(v)}</b></span>`).join('')}</div>` : ''}
+  <div class="grupos"><div><span class="grupo-nome">Plataforma</span><span class="pilula forte">Windows${j.arquitetura ? ' ' + h(j.arquitetura) : ''}</span></div>
+    <div><span class="grupo-nome">Gênero</span><a class="pilula" href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a></div></div>
+  ${j.tags?.length ? `<div class="tags"><span class="grupo-nome">Tags</span>${j.tags.map(t => `<span class="pilula"># ${h(t)}</span>`).join('')}</div>` : ''}
+  <p class="resumo">${h(j.resumo)}</p>
+  ${minimo || recomendado ? `<button class="ver-req" data-acao="ir-requisitos">${ic('mira')}<b>Meu PC roda?</b><span>Ver requisitos ›</span></button>` : ''}
+  ${baixar}
+  <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
+  ${fotos.length ? `<section class="secao">${secao('grade', 'Capturas de tela', `<div class="carrossel-ctl"><span class="contador" id="contador">1 / ${fotos.length}</span><button class="redondo" data-acao="rolar" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo" data-acao="rolar" data-v="1" aria-label="Próxima captura">›</button></div>`)}
+  <div class="galeria" id="galeria">${fotos.map((u, i) => `<button data-acao="ampliar" data-v="${i}" aria-label="Ampliar captura ${i + 1}"><img src="${imgOk(u)}" alt="Captura ${i + 1} de ${h(j.nome)}"></button>`).join('')}</div>
+  <div class="bolinhas">${fotos.map((_, i) => `<button data-acao="foto" data-v="${i}" aria-current="${i === 0}" aria-label="Ir para a captura ${i + 1}"></button>`).join('')}</div></section>` : ''}
+  ${minimo || recomendado ? `<section class="secao" id="requisitos">${secao('chip', 'Requisitos do sistema')}
+  <div class="req-abas">${minimo ? '<button data-acao="req" data-v="min" aria-selected="true">Mínimo</button>' : ''}${recomendado ? `<button data-acao="req" data-v="rec" aria-selected="${!minimo}">Recomendado</button>` : ''}</div>
+  ${minimo ? `<div data-req="min">${minimo}</div>` : ''}${recomendado ? `<div data-req="rec" ${minimo ? 'hidden' : ''}>${recomendado}</div>` : ''}</section>` : ''}
+  <section class="secao">${secao('controle', 'Sobre o jogo')}<p class="texto${longo ? ' curto' : ''}" id="sobre">${h(j.descricao)}</p>
+  ${longo ? '<button class="btn peq" data-acao="ler-mais">Ler descrição completa</button>' : ''}
+  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}</section>`;
 }
+
+/* ===== Avaliações: uma nota de 1 a 5 por conta ===== */
+const estrelas = n => `<span class="estrelas" aria-hidden="true">★★★★★<i style="width:${n * 20}%">★★★★★</i></span>`;
+const erroNotas = e => e?.code === 'permission-denied' ? 'As avaliações ainda não foram ativadas.' : 'Não consegui carregar as avaliações.';
+async function mostrarNotas() {
+  const caixa = $('#notas'); if (!caixa || !window.fbNotas) return;
+  const jogo = caixa.dataset.jogo, conta = usuario, pedido = caixa.pedido = (caixa.pedido || 0) + 1;
+  try {
+    const [r, minha] = await Promise.all([window.fbNotas.resumo(jogo), conta ? window.fbNotas.minha(jogo, conta.uid) : 0]);
+    if (!caixa.isConnected || caixa.pedido !== pedido) return;
+    const media = r.total ? r.media : 0;
+    caixa.innerHTML = `${r.total ? `<div class="notas-resumo"><b>${media.toFixed(1).replace('.', ',')}</b><div>${estrelas(media)}<small>${r.total} ${r.total === 1 ? 'avaliação' : 'avaliações'}</small></div></div>`
+      : `<div class="notas-resumo"><div>${estrelas(0)}<small>Ainda sem avaliações</small></div></div>`}
+    ${conta ? `<div class="votar"><small>${minha ? 'Sua nota (toque para mudar)' : 'Dê sua nota'}</small><div>${[1, 2, 3, 4, 5].map(n => `<button data-acao="avaliar" data-v="${n}" class="${n <= minha ? 'on' : ''}" aria-pressed="${n === minha}" aria-label="${n} ${n === 1 ? 'estrela' : 'estrelas'}">★</button>`).join('')}</div></div>`
+      : '<a class="btn peq" href="#entrar">Entre para avaliar</a>'}`;
+  } catch (e) { console.warn(e); if (caixa.isConnected && caixa.pedido === pedido) caixa.innerHTML = `<small>${erroNotas(e)}</small>`; }
+}
+addEventListener('notas-prontas', mostrarNotas);
+setTimeout(() => { const c = $('#notas'); if (c && !window.fbNotas) c.innerHTML = '<small>Não consegui carregar as avaliações.</small>'; }, 10000);
+
+/* controles da página do jogo */
+const fotoAtual = g => {
+  if (g.scrollLeft + g.clientWidth >= g.scrollWidth - 4 && g.scrollLeft > 0) return g.children.length - 1;
+  let melhor = 0; [...g.children].forEach((c, i) => { if (Math.abs(c.offsetLeft - g.offsetLeft - g.scrollLeft) < Math.abs(g.children[melhor].offsetLeft - g.offsetLeft - g.scrollLeft)) melhor = i; });
+  return melhor;
+};
+function marcarFoto(i) {
+  const c = $('#contador'); if (c) c.textContent = `${i + 1} / ${$('#galeria').children.length}`;
+  document.querySelectorAll('.bolinhas button').forEach((b, k) => b.setAttribute('aria-current', k === i));
+}
+function irParaFoto(i) {
+  const g = $('#galeria'), n = g.children.length, k = (i + n) % n;
+  g.scrollTo({ left: g.children[k].offsetLeft - g.offsetLeft, behavior: 'smooth' }); marcarFoto(k);
+}
+let esperaRolagem;
+document.addEventListener('scroll', e => {
+  if (e.target.id !== 'galeria') return;
+  clearTimeout(esperaRolagem); esperaRolagem = setTimeout(() => { if (e.target.isConnected) marcarFoto(fotoAtual(e.target)); }, 120);
+}, true);
+const acoesFicha = {
+  avaliar: async v => {
+    const caixa = $('#notas'); if (!usuario || !window.fbNotas || !caixa) return;
+    const botoes = caixa.querySelectorAll('.votar button'); botoes.forEach(b => b.disabled = true);
+    try { await window.fbNotas.salvar(caixa.dataset.jogo, usuario.uid, +v); recado('Avaliação salva'); await mostrarNotas(); }
+    catch (e) { console.warn(e); botoes.forEach(b => b.disabled = false); recado(e?.code === 'permission-denied' ? 'As avaliações ainda não foram ativadas.' : 'Não consegui salvar sua nota.', true); }
+  },
+  rolar: v => { const n = parseInt($('#contador').textContent) - 1; irParaFoto(n + +v); },
+  foto: v => irParaFoto(+v),
+  'ir-requisitos': () => $('#requisitos')?.scrollIntoView({ behavior: 'smooth' }),
+  req: v => { document.querySelectorAll('[data-req]').forEach(d => d.hidden = d.dataset.req !== v); document.querySelectorAll('.req-abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); },
+  'ler-mais': (_, b) => { $('#sobre').classList.remove('curto'); b.remove(); }
+};
 
 /* ===== Navegação ===== */
 const rotaAtual = () => location.hash.slice(1) || 'inicio';
@@ -852,6 +1008,7 @@ const acoes = {
   ampliar: v => { const j = acharJogo(rotaAtual().slice(5)), b = document.createElement('button'); b.className = 'luz'; b.dataset.acao = 'fechar-luz'; b.setAttribute('aria-label', 'Fechar imagem'); b.innerHTML = `<img src="${imgOk(j.imagens[v])}" alt="">`; document.body.append(b); b.focus(); },
   'fechar-luz': () => $('.luz')?.remove()
 };
+Object.assign(acoes, acoesFicha);
 
 function ligar() {
   document.addEventListener('click', e => {
@@ -1028,8 +1185,10 @@ function editor() {
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" checked>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
   <div class="campo todo"><span class="rot">Arquivo para download (até 25 MB)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
-  ${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
-  ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}
+  ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
+  ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
+  <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
+  ${campo('rec-so', 'Sistema', r.rec?.so)}${campo('rec-espaco', 'Espaço em disco', r.rec?.espaco)}${campo('rec-cpu', 'Processador', r.rec?.cpu)}${campo('rec-ram', 'Memória RAM', r.rec?.ram)}${campo('rec-gpu', 'Placa de vídeo', r.rec?.gpu)}${campo('rec-notas', 'Notas', r.rec?.notas)}
   <div class="campo todo"><span class="rot">Capturas de tela (até 8)</span><div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
@@ -1057,9 +1216,11 @@ function editor() {
 function recolher() {
   const j = rascunho.j, v = id => $('#e-' + id)?.value.trim() ?? '';
   if (!$('#form')) return;
+  const tam = v('tamanho'), medida = tam.match(/^(\d+(?:[.,]\d+)?)\s*([kmg])b$/i);
+  if (!tam) delete j.tamanho; else if (medida && tam !== mb(j.tamanho)) j.tamanho = Math.round(parseFloat(medida[1].replace(',', '.')) * 1024 ** ('kmg'.indexOf(medida[2].toLowerCase()) + 1));
   Object.assign(j, { nome: v('nome'), categoria: v('categoria'), resumo: v('resumo'), descricao: v('descricao'), link: v('link'), versao: v('versao'), dev: v('dev'), video: v('video'),
     tags: v('tags').split(',').map(t => t.trim()).filter(Boolean).slice(0, 8), destaque: $('#e-destaque').checked,
-    requisitos: { so: v('so'), espaco: v('espaco'), cpu: v('cpu'), ram: v('ram'), gpu: v('gpu') } });
+    requisitos: { so: v('so'), espaco: v('espaco'), cpu: v('cpu'), ram: v('ram'), gpu: v('gpu'), notas: v('notas'), rec: Object.fromEntries(['so', 'espaco', 'cpu', 'ram', 'gpu', 'notas'].map(k => [k, v('rec-' + k)])) } });
 }
 async function novaCapa(variante) {
   const j = rascunho.j;
@@ -1268,24 +1429,31 @@ async function exportarZip() {
 }
 
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
-// Coloque aqui o seu e-mail para que SÓ ele entre como criador. Exemplo: ['voce@gmail.com']
-// Vazio = qualquer conta cadastrada no seu projeto do Firebase entra.
-const EMAILS_DO_CRIADOR = [];
+// Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
+const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
 const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar'];
-let pronto = false, erroLogin = '', falhaFirebase = false;
+let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false;
 
 function telaEntrar() {
   if ($('#form-entrar') && !verificando) return; // não apaga o que está sendo digitado
-  const espera = verificando ? 'Conectando...' : 'Entrar no estúdio';
-  $('#tela').innerHTML = `<section class="entrar">
-  <div class="entrar-arte"><div class="entrar-leite">${leite()}</div><h2>Estúdio do <b>criador</b></h2><p>Publique jogos, troque capas, escreva bios e deixe o site com a sua cara.</p></div>
+  const arte = `<div class="entrar-arte"><div class="entrar-leite">${leite()}</div><h2>Bem-vindo ao <b>lønely.exe</b></h2><p>Entre na sua conta ou crie uma nova.</p></div>`;
+  if (usuario) {
+    $('#tela').innerHTML = `<section class="entrar">${arte}<div class="entrar-cartao">
+    <span class="marca">lønely<b>.exe</b></span><h1>Minha conta</h1><p class="conta-email">${h(usuario.email)}</p>
+    <button class="btn cheio grande" data-acao="sair">Sair da conta</button>
+    <a class="elo voltar" href="#inicio">← Voltar para o site</a></div></section>`;
+    return;
+  }
+  const senha = (id, rotulo, dica, auto) => `<div class="campo"><label for="${id}">${rotulo}</label><div class="senha"><input id="${id}" type="password" autocomplete="${auto}" placeholder="${dica}"><button type="button" data-acao="ver-senha" data-v="${id}" aria-label="Mostrar senha" aria-pressed="false">${ic('olho')}</button></div></div>`;
+  $('#tela').innerHTML = `<section class="entrar">${arte}
   <form class="entrar-cartao" id="form-entrar" novalidate>
-    <span class="marca">lønely<b>.exe</b></span><h1>Entrar como criador</h1>
+    <span class="marca">lønely<b>.exe</b></span><h1>${criandoConta ? 'Criar conta' : 'Entrar'}</h1>
     <div class="campo"><label for="l-email">E-mail</label><input id="l-email" type="email" autocomplete="username" placeholder="voce@email.com"></div>
-    <div class="campo"><label for="l-senha">Senha</label><div class="senha"><input id="l-senha" type="password" autocomplete="current-password" placeholder="Sua senha"><button type="button" data-acao="ver-senha" aria-label="Mostrar senha" aria-pressed="false">${ic('olho')}</button></div></div>
-    <div class="entrar-linha"><label class="marca-op"><input type="checkbox" id="l-manter" checked>Manter conectado</label><button type="button" class="elo" data-acao="esqueci">Esqueci a senha</button></div>
+    ${criandoConta ? senha('l-senha', 'Senha', 'Pelo menos 6 caracteres', 'new-password') + senha('l-senha2', 'Repita a senha', 'A mesma senha', 'new-password') : senha('l-senha', 'Senha', 'Sua senha', 'current-password')}
+    <div class="entrar-linha"><label class="marca-op"><input type="checkbox" id="l-manter" checked>Manter conectado</label>${criandoConta ? '' : '<button type="button" class="elo" data-acao="esqueci">Esqueci a senha</button>'}</div>
     <p class="entrar-msg" id="l-msg" role="alert">${h(erroLogin || (falhaFirebase ? 'Não consegui carregar o login. Confira a internet e recarregue a página.' : ''))}</p>
-    <button type="submit" class="btn cheio grande" id="l-entrar" ${verificando || falhaFirebase ? 'disabled' : ''}>${ic('cadeado')}${espera}</button>
+    <button type="submit" class="btn cheio grande" id="l-entrar" ${verificando || falhaFirebase ? 'disabled' : ''}>${verificando ? 'Conectando...' : rotuloEntrar()}</button>
+    <p class="entrar-troca">${criandoConta ? 'Já tem conta?' : 'Não tem conta?'} <button type="button" class="elo" data-acao="trocar-modo">${criandoConta ? 'Entrar' : 'Criar conta'}</button></p>
     <a class="elo voltar" href="#inicio">← Voltar para o site</a>
   </form></section>`;
   $('#form-entrar').onsubmit = e => { e.preventDefault(); entrar(); };
@@ -1301,23 +1469,37 @@ function mensagemDoErro(e) {
   if (c === 'auth/invalid-email') return 'Esse e-mail não está no formato certo.';
   if (c === 'auth/too-many-requests') return 'Muitas tentativas. Espere alguns minutos e tente de novo.';
   if (c === 'auth/network-request-failed') return 'Sem conexão. Confira a internet.';
+  if (c === 'auth/email-already-in-use') return 'Esse e-mail já tem conta. Toque em "Entrar".';
+  if (['auth/weak-password', 'auth/password-does-not-meet-requirements'].includes(c)) return 'Senha fraca. Use uma senha maior, com letras e números.';
+  if (c === 'auth/admin-restricted-operation') return 'A criação de contas está desativada no momento.';
   if (c === 'auth/operation-not-allowed') return 'Ative o método E-mail/senha em Authentication, no Firebase.';
-  return 'Não consegui entrar' + (c ? ` (${c}).` : '.');
+  return (criandoConta ? 'Não consegui criar a conta' : 'Não consegui entrar') + (c ? ` (${c}).` : '.');
 }
-const podeCriar = u => !EMAILS_DO_CRIADOR.length || EMAILS_DO_CRIADOR.some(e => e.toLowerCase() === (u.email || '').toLowerCase());
+const ehCriador = u => EMAILS_DO_CRIADOR.includes((u?.email || '').toLowerCase());
+const rotuloEntrar = () => ic('perfil') + (criandoConta ? 'Criar conta' : 'Entrar');
 
 async function entrar() {
   const email = $('#l-email').value.trim(), senha = $('#l-senha').value, b = $('#l-entrar');
   if (!email || !senha) return avisoLogin('Preencha o e-mail e a senha.');
   if (!window.fb) return avisoLogin('O login ainda está carregando. Tente de novo.');
-  avisoLogin(''); b.disabled = true; b.textContent = 'Entrando...';
-  try { await window.fb.entrar(email, senha, $('#l-manter').checked); }
-  catch (e) { console.warn(e); avisoLogin(mensagemDoErro(e)); }
-  if (b.isConnected) { b.disabled = false; b.innerHTML = ic('cadeado') + 'Entrar no estúdio'; }
+  const criar = criandoConta;
+  if (criar && senha.length < 6) return avisoLogin('A senha precisa ter pelo menos 6 caracteres.');
+  if (criar && senha !== $('#l-senha2').value) return avisoLogin('As duas senhas não são iguais.');
+  avisoLogin(''); b.disabled = true; b.textContent = criar ? 'Criando...' : 'Entrando...';
+  try {
+    await window.fb[criar ? 'criar' : 'entrar'](email, senha, $('#l-manter').checked);
+    criandoConta = false;
+    if (!ehCriador({ email })) { location.hash = 'inicio'; recado(criar ? 'Conta criada!' : 'Você entrou na sua conta'); }
+  } catch (e) { console.warn(e); avisoLogin(mensagemDoErro(e)); }
+  if (b.isConnected) { b.disabled = false; b.innerHTML = rotuloEntrar(); }
 }
 
 Object.assign(acoes, {
-  'ver-senha': (_, b) => { const i = $('#l-senha'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); },
+  'trocar-modo': () => {
+    const email = $('#l-email').value; criandoConta = !criandoConta; erroLogin = '';
+    $('#form-entrar').remove(); telaEntrar(); $('#l-email').value = email;
+  },
+  'ver-senha': (id, b) => { const i = $('#' + id), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); },
   esqueci: async () => {
     const email = $('#l-email').value.trim();
     if (!email) return avisoLogin('Escreva seu e-mail acima e toque de novo.');
@@ -1337,8 +1519,9 @@ function ligarLogin() {
   loginLigado = true; falhaFirebase = false;
   window.fb.observar(u => {
     verificando = false;
-    if (u && !podeCriar(u)) { criador = null; avisoLogin('Essa conta não tem acesso de criador.'); window.fb.sair(); }
-    else criador = u || null;
+    usuario = u || null;
+    criador = ehCriador(u) ? u : null;
+    if (!criador) rascunho = null;
     if (!pronto) return;
     if (rotaAtual() === 'entrar' && criador) { location.hash = 'painel'; return; }
     const f = $('#form-entrar'), email = $('#l-email')?.value || ''; if (f) f.remove();
