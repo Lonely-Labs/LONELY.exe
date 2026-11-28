@@ -302,6 +302,32 @@ a.baixar:hover{filter:brightness(1.12)}
 .bloco a.link{color:var(--lilas);text-decoration:underline}
 .recado{position:fixed;left:50%;translate:-50% 0;bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--painel);border:1px solid var(--roxo);box-shadow:0 0 24px var(--brilho);border-radius:14px;padding:12px 18px;z-index:70;width:max-content;max-width:calc(100% - 32px)}
 .recado.erro{border-color:var(--erro)}
+/* biblioteca com gerenciador de downloads */
+.dl-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-bottom:22px}
+.dl{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:var(--painel);border:1px solid var(--linha);min-width:0}
+.dl[data-estado="conectando"],.dl[data-estado="baixando"]{border-color:var(--roxo);box-shadow:0 0 24px var(--brilho)}
+.dl-topo{display:flex;gap:12px;align-items:center;min-width:0}
+.dl-topo img{width:66px;height:88px;object-fit:cover;border-radius:10px;flex:none;background:var(--painel2)}
+.dl-topo div{display:grid;gap:4px;min-width:0}
+.dl-topo h3{font-size:17px;overflow-wrap:anywhere}
+.dl small{color:var(--mut);font-size:13px}
+.dl-andamento{display:grid;gap:6px}
+.dl-num{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
+.dl-num b{font-family:var(--disp);font-size:20px;color:var(--lilas)}
+.dl-trilho{height:12px;border-radius:99px;overflow:hidden;background:var(--painel2);border:1px solid var(--linha)}
+.dl-trilho i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--roxo2),var(--roxo),var(--lilas));transition:width .15s linear}
+.dl-trilho.indefinido i{width:35%!important;animation:dl-vai 1.2s ease-in-out infinite}
+@keyframes dl-vai{from{translate:-100% 0}to{translate:290% 0}}
+.dl-msg{font-size:13px;color:var(--erro)}.dl-msg.aviso-leve{color:var(--mut)}
+.dl .acoes{margin-top:auto}.dl .acoes .btn{flex:1}
+.dl [hidden],.dl-barra[hidden]{display:none!important}
+.dl-barra{position:fixed;z-index:24;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin:0 auto;max-width:520px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 18px;border-radius:99px;background:var(--painel);color:var(--txt);border:1px solid var(--roxo);box-shadow:0 0 24px var(--brilho);font-weight:600;font-size:14px}
+body.com-barra .recado{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+body.com-barra{padding-bottom:70px}
+.atalho-bib{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:0 0 18px;border-radius:16px;border:1px solid var(--roxo);background:linear-gradient(135deg,color-mix(in srgb,var(--roxo) 26%,var(--painel)),var(--painel));box-shadow:0 0 18px var(--brilho)}
+.atalho-bib>svg{width:28px;height:28px;flex:none;color:var(--lilas)}
+.atalho-bib span{display:grid;flex:1}.atalho-bib b{font-family:var(--disp);font-size:18px}.atalho-bib small{color:var(--mut);font-size:13px}
+button.baixar{cursor:pointer;font:inherit;color:#fff}button.baixar:hover{filter:brightness(1.12)}
 .veu{display:none}
 
 @media (max-width:1180px){.dupla{grid-template-columns:minmax(0,1fr)}.porque{margin-top:0;order:3}.porque ul{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
@@ -883,7 +909,7 @@ const chips = atual => `<nav class="chips" aria-label="Categorias"><a href="#jog
 const avisoExemplo = () => dados().jogos.length ? '' : `<div class="aviso"><span>${dono() ? 'Estes jogos são exemplos. Eles somem quando você publicar o primeiro.' : 'Estes jogos são exemplos. Os jogos de verdade chegam em breve.'}</span>${dono() ? '<a class="btn cheio peq" href="#painel">Publicar meu jogo</a>' : ''}</div>`;
 
 function menu(rota) {
-  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['favoritos', 'estrela', 'Favoritos'], ['meus-downloads', 'baixar', 'Downloads'], ['ajustes', 'engrenagem', 'Configurações']];
+  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['ajustes', 'engrenagem', 'Configurações']];
   itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
   const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length;
   $('#lado').innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">lønely<b>.exe</b></span></a>
@@ -919,7 +945,7 @@ function trocarSlide() {
 function passarSlide(p) { const n = jogos().filter(j => j.destaque).slice(0, 3).length + 1; slide = (slide + p + n) % n; trocarSlide(); }
 function telaInicio() {
   const l = jogos(), dest = l.filter(j => j.destaque);
-  return `${avisoExemplo()}<section class="banner" id="banner">${banner()}</section>${chips()}
+  return `${avisoExemplo()}<section class="banner" id="banner">${banner()}</section>${atalhoBiblioteca()}${chips()}
   <div class="dupla"><div style="min-width:0">${titulo('estrela', 'Jogos em Destaque', '#alta')}<div class="fileira">${(dest.length ? dest : l).slice(0, 10).map(carta).join('')}</div></div>
   <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite(dados().config).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
   ${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>`;
@@ -951,15 +977,11 @@ function telaFav() {
     .map(([v, icone, nome]) => { const l = jogos().filter(j => b[j.id] === v); return l.length ? titulo(icone, nome) + grade(l, '') : ''; }).join('');
   return `${titulo('estrela', 'Favoritos')}${grade(jogos().filter(j => f.includes(j.id)), 'Abra um jogo e toque no coração para guardar aqui.')}${partes}`;
 }
-function telaHistorico() {
-  const l = lista_('historico').map(x => ({ ...x, j: acharJogo(x.id) })).filter(x => x.j);
-  return `${titulo('baixar', 'Seus downloads')}${l.length ? `<div class="lista">${l.map(x => `<div class="item"><img src="${imgOk(x.j.capa)}" alt=""><div class="nome"><b>${h(x.j.nome)}</b><small>Baixado em ${dia(x.em)}</small></div><a class="btn peq" href="#jogo-${h(x.id)}">Abrir</a></div>`).join('')}</div>` : '<div class="vazio">Os jogos que você baixar neste aparelho aparecem aqui.</div>'}`;
-}
 const TEMAS = [['dark', 'lua', 'Escuro'], ['light', 'sol', 'Claro'], ['amoled', 'lua', 'Preto AMOLED'], ['cyber', 'chip', 'Cyberpunk']];
 const telaAjustes = () => { const atual = document.documentElement.dataset.theme || 'dark';
   return `${titulo('engrenagem', 'Configurações')}<div class="bloco"><span class="rot">Aparência</span><div class="acoes">${TEMAS.map(([v, i, n]) => `<button class="btn" data-acao="tema" data-v="${v}" aria-pressed="${v === atual}">${ic(i)}${n}</button>`).join('')}</div>
   <label class="marca-op"><input type="checkbox" id="a-efeitos" ${guardado('efeitos') ? 'checked' : ''}>Reduzir animações e efeitos (bom para celular mais fraco)</label>
-  <span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos, biblioteca e histórico</button></div></div>`; };
+  <span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos, histórico e downloads</button></div></div>`; };
 
 function haQuanto(t) {
   const min = Math.floor((Date.now() - t) / 60000), pl = (n, um, varios) => `há ${n} ${n === 1 ? um : varios}`;
@@ -985,6 +1007,7 @@ function telaJogo(id) {
   const parado = t => `<button class="baixar" disabled>${miolo(t, detalhes)}</button>`;
   const baixar = j.exemplo ? parado('Exemplo, sem arquivo')
     : espera ? parado('Publique para liberar o download')
+    : tipoLink(j) === 'direto' ? `<button class="baixar" data-acao="dl-ficha" data-v="${h(j.id)}" data-dl-ficha="${h(j.id)}">${miolo(rotuloNaFicha(baixando(j.id)), detalhes)}</button>`
     : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(j.link)}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
     : parado('Download em breve');
   const dados_ = [['escudo', 'Criador', j.dev], ['bandeira', 'Publicado em', j.exemplo ? '' : dia(j.criado)], ['relogio', 'Atualizado', j.exemplo || !j.atualizado ? '' : haQuanto(j.atualizado)], ['engrenagem', 'Motor', j.motor]].filter(x => x[2]);
@@ -1074,6 +1097,283 @@ const acoesFicha = {
   'ler-mais': (_, b) => { $('#sobre').classList.remove('curto'); b.remove(); }
 };
 
+/* ===== Biblioteca: gerenciador de downloads ===== */
+const PEDACO = 8 * 1048576, LIMITE_MEMORIA = 300 * 1048576;
+// O arquivo fica no disco privado do navegador, em pedaços: cada pedaço pronto sobrevive se a página for fechada.
+const armazemDisco = {
+  disco: true,
+  async raiz() { return (await navigator.storage.getDirectory()).getDirectoryHandle('lonely-jogos', { create: true }); },
+  async partes(id) {
+    try {
+      const pasta = await (await this.raiz()).getDirectoryHandle(id), nomes = [];
+      for await (const nome of pasta.keys()) nomes.push(nome);
+      return await Promise.all(nomes.filter(n => /^\d+$/.test(n)).sort().map(async n => (await pasta.getFileHandle(n)).getFile()));
+    } catch { return []; }
+  },
+  async abrir(id, posicao) {
+    if (!posicao) await this.apagar(id);
+    const pasta = await (await this.raiz()).getDirectoryHandle(id, { create: true });
+    let numero = (await this.partes(id)).length, w = null, cheio = 0;
+    const fechar = async () => { if (w) { const atual = w; w = null; await atual.close(); } };
+    return {
+      async escrever(bytes) {
+        if (!w) { w = await (await pasta.getFileHandle(String(numero++).padStart(6, '0'), { create: true })).createWritable(); cheio = 0; }
+        await w.write(bytes); cheio += bytes.byteLength;
+        if (cheio >= PEDACO) await fechar();
+      },
+      fechar
+    };
+  },
+  async arquivo(id) {
+    const p = await this.partes(id); if (!p.length) throw new Error('sem arquivo');
+    return new Blob(p, { type: 'application/octet-stream' });
+  },
+  async tamanho(id) { return (await this.partes(id)).reduce((n, p) => n + p.size, 0); },
+  async apagar(id) { try { await (await this.raiz()).removeEntry(id, { recursive: true }); } catch {} }
+};
+// Reserva para navegadores sem esse disco: fica na memória e some ao fechar a página.
+const armazemMemoria = {
+  disco: false,
+  mapa: new Map(),
+  async abrir(id, posicao) {
+    if (!posicao) this.mapa.set(id, []);
+    const partes = this.mapa.get(id);
+    return { escrever: async p => { partes.push(p); }, fechar: async () => {} };
+  },
+  async arquivo(id) { if (!this.mapa.has(id)) throw new Error('sem arquivo'); return new Blob(this.mapa.get(id), { type: 'application/octet-stream' }); },
+  async tamanho(id) { return (this.mapa.get(id) || []).reduce((n, p) => n + p.byteLength, 0); },
+  async apagar(id) { this.mapa.delete(id); }
+};
+let armazem = armazemMemoria, bibliotecaPronta = Promise.resolve(), focoBaixar = '';
+const downloads = new Map(), enderecos = new Map();
+const novoDownload = () => ({ fase: 'parado', recebido: 0, total: 0, velocidade: 0, erro: '', aviso: '', pedido: '', controle: null, amostras: [], chave: '', url: '', nome: '' });
+const baixando = id => downloads.get(id) || (downloads.set(id, novoDownload()), downloads.get(id));
+const dlAtivo = s => ['conectando', 'baixando', 'pausando'].includes(s.fase);
+
+/* links de sites como Drive e MediaFire abrem uma página: esses continuam abrindo fora */
+function tipoLink(j) {
+  if (j.exemplo) return 'nenhum';
+  if (j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado) return 'espera';
+  if (!urlOk(j.link)) return 'nenhum';
+  if (j.link.startsWith('arquivos/')) return 'direto';
+  try {
+    const u = new URL(j.link, location.href);
+    if (u.origin === location.origin || u.hostname === 'raw.githubusercontent.com') return 'direto';
+    if (/(^|\.)(google\.com|mediafire\.com|itch\.io|mega\.nz|dropbox\.com|github\.com|1drv\.ms|live\.com)$/i.test(u.hostname)) return 'externo';
+    return /\.(zip|rar|7z|exe|msi|apk|iso|jar|tar|gz)$/i.test(u.pathname) ? 'direto' : 'externo';
+  } catch { return 'externo'; }
+}
+const chaveDownload = j => [j.link, j.versao || '', j.tamanho || ''].join('|');
+function nomeArquivo(j) {
+  let n = ''; try { n = decodeURIComponent(new URL(j.link, location.href).pathname.split('/').pop()); } catch {}
+  if (n.startsWith(j.id + '-')) n = n.slice(j.id.length + 1);
+  return (n || slug(j.nome) + '.zip').replace(/[^\p{L}\p{N}._ -]+/gu, '_');
+}
+function lembrarDownload(id) {
+  let todos = {}; try { todos = JSON.parse(guardado('baixando') || '{}') || {}; } catch {}
+  const s = downloads.get(id);
+  if (s && (s.recebido > 0 || dlAtivo(s))) todos[id] = { chave: s.chave, url: s.url, nome: s.nome, total: s.total };
+  else delete todos[id];
+  guardar('baixando', Object.keys(todos).length ? JSON.stringify(todos) : '');
+}
+async function prepararBiblioteca() {
+  try {
+    if (navigator.storage?.getDirectory && window.FileSystemFileHandle?.prototype.createWritable) { await armazemDisco.raiz(); armazem = armazemDisco; }
+  } catch { /* janela anônima e afins */ }
+  let salvos = {}; try { salvos = JSON.parse(guardado('baixando') || '{}') || {}; } catch {}
+  for (const [id, g] of Object.entries(salvos)) {
+    const j = acharJogo(id), no = await armazem.tamanho(id);
+    // jogo apagado ou com arquivo novo: a cópia antiga não serve mais
+    const velho = j ? chaveDownload(j) !== g.chave : !!window.LONELY_DADOS?.jogos?.length;
+    const s = baixando(id);
+    if (no && !velho) Object.assign(s, { chave: g.chave, url: g.url, nome: g.nome, total: g.total, recebido: no, fase: no === g.total ? 'concluido' : 'pausado' });
+    else { await armazem.apagar(id); lembrarDownload(id); }
+  }
+  if (Object.keys(salvos).length && (rotaAtual() === 'biblioteca' || rotaAtual().startsWith('jogo-'))) desenhar();
+}
+
+class Falha extends Error {}
+async function baixarJogo(id) {
+  await bibliotecaPronta;
+  const j = acharJogo(id), s = baixando(id);
+  if (!j || dlAtivo(s) || tipoLink(j) !== 'direto') return;
+  const chave = chaveDownload(j);
+  Object.assign(s, { fase: 'conectando', erro: '', aviso: '', pedido: '', velocidade: 0, amostras: [], controle: new AbortController() });
+  pintar(id);
+  let escritor = null;
+  try {
+    if (s.chave && s.chave !== chave) { await armazem.apagar(id); s.recebido = s.total = 0; }
+    Object.assign(s, { chave, url: new URL(j.link, location.href).href, nome: nomeArquivo(j) });
+    let inicio = await armazem.tamanho(id), resposta, retomou;
+    for (;;) {
+      // Range pede só o que falta; o servidor responde 206 quando sabe continuar
+      resposta = await fetch(s.url, { signal: s.controle.signal, cache: 'no-store', headers: inicio ? { Range: `bytes=${inicio}-` } : {} });
+      if (inicio && resposta.status === 416) { inicio = 0; continue; }
+      if (!resposta.ok) throw new Falha(resposta.status === 404 ? 'Arquivo não encontrado (erro 404). Se acabou de publicar, espere alguns minutos.' : `O servidor respondeu com o erro ${resposta.status}.`);
+      retomou = inicio > 0 && resposta.status === 206;
+      const resto = Number(resposta.headers.get('content-length')) || 0;
+      if (retomou && s.total && resto && inicio + resto !== s.total) { resposta.body?.cancel(); inicio = 0; s.total = 0; s.aviso = 'O arquivo mudou no servidor. Recomeçando.'; continue; }
+      break;
+    }
+    if (/text\/html/i.test(resposta.headers.get('content-type') || '') && !/\.html?$/i.test(s.nome)) { resposta.body?.cancel(); throw new Falha('Este link abre uma página, e não o arquivo do jogo.'); }
+    if (inicio && !retomou) { inicio = 0; s.aviso = 'O servidor não permite continuar de onde parou. Recomeçando do zero.'; }
+    let anunciado = Number(resposta.headers.get('content-length')) || 0;
+    s.recebido = inicio;
+    s.total = anunciado ? inicio + anunciado : (j.tamanho || 0);
+    if (s.total) {
+      if (!armazem.disco && s.total > LIMITE_MEMORIA) throw new Falha('Este navegador não aguenta um arquivo tão grande aqui.');
+      const e = await navigator.storage?.estimate?.().catch(() => null);
+      if (armazem.disco && e?.quota && s.total - inicio > e.quota - e.usage) throw new Falha('Não há espaço suficiente no aparelho.');
+    }
+    if (!resposta.body) throw new Falha('Este navegador não consegue mostrar o progresso.');
+    escritor = await armazem.abrir(id, inicio);
+    s.fase = 'baixando'; s.amostras = [[performance.now(), s.recebido]];
+    lembrarDownload(id);
+    const leitor = resposta.body.getReader();
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      await escritor.escrever(value);
+      s.recebido += value.byteLength;
+      if (s.total && s.recebido > s.total) { s.total = 0; anunciado = 0; } // tamanho informado estava errado
+      if (!armazem.disco && s.recebido > LIMITE_MEMORIA) throw new Falha('Arquivo grande demais para este navegador.');
+      medir(s); pedirPintura(id);
+    }
+    await escritor.fechar(); escritor = null;
+    if (anunciado && s.recebido < s.total) throw new Falha('O download veio incompleto.');
+    s.total = s.recebido; s.fase = 'concluido'; s.aviso = '';
+    lembrarDownload(id); acoes.baixou(id); pintar(id);
+    recado(`${j.nome}: download concluído`);
+    await salvarArquivo(id);
+  } catch (e) {
+    if (escritor) { try { await escritor.fechar(); } catch {} } // guarda o que já chegou
+    if (s.pedido === 'cancelar') { await descartar(id); return; }
+    s.recebido = await armazem.tamanho(id);
+    if (s.pedido === 'pausar') s.fase = 'pausado';
+    else {
+      console.warn(e); s.fase = 'erro';
+      s.erro = e instanceof Falha ? e.message
+        : e.name === 'QuotaExceededError' ? 'O armazenamento do aparelho encheu.'
+        : e instanceof TypeError ? 'Falha de conexão, ou o servidor não deixa baixar por aqui.'
+        : 'Não consegui baixar o arquivo.';
+    }
+    lembrarDownload(id); pintar(id);
+  }
+}
+function medir(s) {
+  const agora = performance.now(), a = s.amostras;
+  if (agora - a[a.length - 1][0] < 200) return;
+  a.push([agora, s.recebido]);
+  while (a.length > 2 && agora - a[0][0] > 3000) a.shift();
+  s.velocidade = (s.recebido - a[0][1]) / ((agora - a[0][0]) / 1000);
+}
+function pausar(id) {
+  const s = baixando(id); if (!['conectando', 'baixando'].includes(s.fase)) return;
+  s.pedido = 'pausar'; s.fase = 'pausando'; s.controle.abort(); pintar(id);
+}
+async function descartar(id) {
+  if (enderecos.has(id)) { URL.revokeObjectURL(enderecos.get(id)); enderecos.delete(id); }
+  await armazem.apagar(id);
+  downloads.set(id, novoDownload()); lembrarDownload(id); pintar(id);
+}
+/* entrega o arquivo para a pasta Download do aparelho */
+async function salvarArquivo(id) {
+  const s = baixando(id);
+  try {
+    if (enderecos.has(id)) URL.revokeObjectURL(enderecos.get(id));
+    const u = URL.createObjectURL(await armazem.arquivo(id)); enderecos.set(id, u);
+    const a = document.createElement('a'); a.href = u; a.download = s.nome; document.body.append(a); a.click(); a.remove();
+  } catch { Object.assign(s, { fase: 'erro', recebido: 0, erro: 'Não achei o arquivo guardado. Baixe de novo.' }); lembrarDownload(id); pintar(id); }
+}
+
+/* ----- tela ----- */
+const medida = b => !b ? '0 MB' : b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',') + ' GB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+const falta = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s` : `${Math.max(1, Math.ceil(s))} s`;
+function cartaBaixar(j, em) {
+  const tipo = tipoLink(j), marca = STATUS.find(x => x[0] === biblioteca()[j.id])?.[1];
+  const info = [em ? 'Baixado em ' + dia(em) : j.categoria, j.versao && 'v' + j.versao, mb(j.tamanho), marca].filter(Boolean).join(' · ');
+  const externo = `href="${h(j.link)}" target="_blank" rel="noopener" data-acao="baixou" data-v="${h(j.id)}"`;
+  return `<article class="dl" data-dl="${h(j.id)}" data-estado="parado">
+    <div class="dl-topo"><a href="#jogo-${h(j.id)}"><img src="${imgOk(j.capa)}" alt="Capa de ${h(j.nome)}" loading="lazy"></a><div><a href="#jogo-${h(j.id)}"><h3>${h(j.nome)}</h3></a><small>${h(info)}</small></div></div>
+    ${tipo === 'direto' ? `<div class="dl-andamento" hidden><div class="dl-num"><b></b><span></span></div><div class="dl-trilho" role="progressbar" aria-label="Progresso de ${h(j.nome)}" aria-valuemin="0" aria-valuemax="100"><i></i></div><small></small></div>
+    <p class="dl-msg" role="status" hidden></p>
+    <div class="acoes"><button class="btn cheio" data-acao="dl-principal" data-v="${h(j.id)}">Baixar</button><button class="btn" data-acao="dl-cancelar" data-v="${h(j.id)}" hidden>Cancelar</button><a class="btn" data-direto ${externo} hidden>Baixar pelo navegador</a></div>`
+    : tipo === 'externo' ? `<small>Este jogo é baixado em outro site, sem a barra de progresso.</small><div class="acoes"><a class="btn cheio" ${externo}>${ic('baixar')}Abrir download</a></div>`
+    : `<div class="acoes"><button class="btn" disabled>${j.exemplo ? 'Exemplo, sem arquivo' : tipo === 'espera' ? 'Publique para liberar' : 'Download em breve'}</button></div>`}
+  </article>`;
+}
+function telaBiblioteca() {
+  const em = Object.fromEntries(lista_('historico').map(x => [x.id, x.em])), marcas = biblioteca();
+  const peso = j => { const s = downloads.get(j.id); return s && dlAtivo(s) ? 3 : s && s.fase !== 'parado' ? 2 : em[j.id] || marcas[j.id] ? 1 : 0; };
+  const todos = jogos(), meus = todos.filter(peso).sort((a, b) => peso(b) - peso(a) || (em[b.id] || 0) - (em[a.id] || 0)), outros = todos.filter(j => !peso(j));
+  const lista = l => `<div class="dl-grade">${l.map(j => cartaBaixar(j, em[j.id])).join('')}</div>`;
+  queueMicrotask(() => {
+    todos.forEach(j => pintar(j.id));
+    const id = focoBaixar; focoBaixar = '';
+    if (id) requestAnimationFrame(() => document.querySelector(`.dl[data-dl="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }));
+  });
+  return `${avisoExemplo()}${titulo('baixar', 'Minha Biblioteca')}
+  ${meus.length ? lista(meus) : '<div class="vazio" style="margin-bottom:22px">Os jogos que você baixar aparecem aqui.</div>'}
+  ${outros.length ? titulo('controle', 'Disponíveis para baixar') + lista(outros) : ''}`;
+}
+const atalhoBiblioteca = () => `<a class="atalho-bib" href="#biblioteca">${ic('baixar')}<span><b>Minha Biblioteca</b><small>Baixe os jogos e acompanhe o progresso</small></span><span style="flex:none">›</span></a>`;
+
+const pinturas = new Set();
+function pedirPintura(id) {
+  if (pinturas.has(id)) return;
+  pinturas.add(id); requestAnimationFrame(() => { pinturas.delete(id); pintar(id); });
+}
+const rotuloNaFicha = s => dlAtivo(s) ? 'Baixando... ver progresso' : s.fase === 'pausado' ? 'Continuar download' : s.fase === 'concluido' ? 'Baixado: ver na Biblioteca' : 'Baixar jogo';
+function pintar(id) {
+  const s = baixando(id), alvo = CSS.escape(id);
+  pintarBarra();
+  const ficha = document.querySelector(`[data-dl-ficha="${alvo}"] b`);
+  if (ficha && ficha.textContent !== rotuloNaFicha(s)) ficha.textContent = rotuloNaFicha(s);
+  const c = document.querySelector(`.dl[data-dl="${alvo}"]`); if (!c || !c.querySelector('.dl-andamento')) return;
+  const q = x => c.querySelector(x);
+  c.dataset.estado = s.fase;
+  q('.dl-andamento').hidden = s.fase === 'parado' || (s.fase === 'erro' && !s.recebido);
+  const p = s.total ? Math.min(100, s.recebido / s.total * 100) : 0, trilho = q('.dl-trilho');
+  trilho.classList.toggle('indefinido', !s.total && dlAtivo(s));
+  if (s.total) trilho.setAttribute('aria-valuenow', Math.floor(p)); else trilho.removeAttribute('aria-valuenow');
+  trilho.firstElementChild.style.width = p + '%';
+  q('.dl-num b').textContent = s.total ? Math.floor(p) + '%' : '...';
+  q('.dl-num span').textContent = s.total ? `${medida(s.recebido)} de ${medida(s.total)}` : `${medida(s.recebido)} baixados`;
+  q('.dl-andamento small').textContent = {
+    conectando: 'Conectando...',
+    baixando: s.velocidade ? `${medida(s.velocidade)}/s${s.total ? ' · faltam ' + falta((s.total - s.recebido) / s.velocidade) : ''}` : 'Baixando...',
+    pausando: 'Parando...', pausado: 'Pausado', concluido: 'Concluído. Não achou na pasta Download? Toque em Salvar de novo.', erro: 'Parado'
+  }[s.fase] || '';
+  const msg = q('.dl-msg'); msg.textContent = s.erro || s.aviso; msg.hidden = !msg.textContent; msg.classList.toggle('aviso-leve', !s.erro);
+  const principal = q('[data-acao="dl-principal"]'), cancela = q('[data-acao="dl-cancelar"]');
+  const rotulo = { parado: 'Baixar', conectando: 'Pausar', baixando: 'Pausar', pausando: 'Aguarde...', pausado: 'Continuar', concluido: 'Salvar de novo', erro: s.recebido ? 'Continuar' : 'Tentar de novo' }[s.fase];
+  if (principal.textContent !== rotulo) principal.textContent = rotulo;
+  principal.disabled = cancela.disabled = s.fase === 'pausando';
+  if (!cancela.textContent.endsWith('Confirmar')) cancela.textContent = s.fase === 'concluido' ? 'Liberar espaço' : 'Cancelar';
+  cancela.hidden = s.fase === 'parado' || (s.fase === 'erro' && !s.recebido);
+  q('[data-direto]').hidden = s.fase !== 'erro';
+}
+/* aviso fixo no rodapé enquanto algo baixa e você está em outra tela */
+function pintarBarra() {
+  const l = [...downloads].filter(([, s]) => dlAtivo(s)), mostra = l.length > 0 && rotaAtual() !== 'biblioteca' && rotaAtual() !== 'meus-downloads';
+  let b = $('.dl-barra');
+  if (!b) { if (!mostra) return; b = document.createElement('a'); b.className = 'dl-barra'; b.href = '#biblioteca'; document.body.append(b); }
+  b.hidden = !mostra; document.body.classList.toggle('com-barra', mostra);
+  if (!mostra) return;
+  const [id, s] = l[0];
+  b.textContent = l.length > 1 ? `${l.length} downloads em andamento ›` : `Baixando ${acharJogo(id)?.nome || 'jogo'}${s.total ? ' · ' + Math.floor(s.recebido / s.total * 100) + '%' : ''} ›`;
+}
+const acoesBiblioteca = {
+  'dl-principal': v => { const s = baixando(v); if (['conectando', 'baixando'].includes(s.fase)) pausar(v); else if (s.fase === 'concluido') salvarArquivo(v); else baixarJogo(v); },
+  'dl-cancelar': (v, b) => {
+    const s = baixando(v);
+    if (confirmar(b, s.fase === 'concluido' ? 'Já salvou? Confirmar' : 'Confirmar')) return;
+    b.textContent = ''; // sai do modo de confirmação
+    if (dlAtivo(s)) { s.pedido = 'cancelar'; s.fase = 'pausando'; s.controle.abort(); pintar(v); } else descartar(v);
+  },
+  'dl-ficha': v => { const s = baixando(v); if (['parado', 'erro', 'pausado'].includes(s.fase)) baixarJogo(v); focoBaixar = v; location.hash = 'biblioteca'; }
+};
+
 /* ===== Navegação ===== */
 const rotaAtual = () => location.hash.slice(1) || 'inicio';
 let rotaDesenhada = null, rolagemPendente = 0;
@@ -1083,12 +1383,13 @@ function desenhar() {
   document.body.classList.toggle('modo-entrar', entrando && !dono());
   menu(r);
   const nova = r !== rotaDesenhada; rotaDesenhada = r;
+  pintarBarra();
   tela.classList.remove('entra'); if (nova) { void tela.offsetWidth; tela.classList.add('entra'); }
   const cat = r.startsWith('cat-') && CATEGORIAS.find(c => slug(c) === r.slice(4));
   if (entrando) { if (dono()) location.replace('#painel'); else telaEntrar(); return; }
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
   else if (r === 'painel') telaPainel();
-  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, 'meus-downloads': telaHistorico, ajustes: telaAjustes })[r] || (cat ? () => telaJogos(cat) : telaInicio))();
+  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes })[r] || (cat ? () => telaJogos(cat) : telaInicio))();
   if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => scrollTo(0, y)); }
 }
 
@@ -1108,7 +1409,7 @@ const acoes = {
   tema: v => { document.documentElement.dataset.theme = v; guardar('tema', v); if (rotaAtual() === 'ajustes') desenhar(); else menu(rotaAtual()); },
   slide: v => { slide = +v; trocarSlide(); },
   'slide-passo': v => passarSlide(+v),
-  limpar: (_, b) => { if (confirmar(b)) return; guardar('favoritos', ''); guardar('historico', ''); guardar(chaveBiblioteca(), ''); recado('Favoritos, biblioteca e histórico limpos'); },
+  limpar: (_, b) => { if (confirmar(b)) return; guardar('favoritos', ''); guardar('historico', ''); guardar(chaveBiblioteca(), ''); downloads.forEach((d, id) => { if (dlAtivo(d)) { d.pedido = 'cancelar'; d.controle.abort(); } else descartar(id); }); recado('Favoritos, biblioteca, histórico e downloads limpos'); },
   status: (v, b) => { const l = biblioteca(), id = b.dataset.jogo; if (l[id] === v) delete l[id]; else l[id] = v; guardar(chaveBiblioteca(), Object.keys(l).length ? JSON.stringify(l) : '');
     b.parentElement.querySelectorAll('[data-acao="status"]').forEach(x => x.setAttribute('aria-pressed', l[id] === x.dataset.v)); recado(l[id] ? 'Salvo na sua biblioteca neste aparelho' : 'Tirado da biblioteca'); },
   'buscar-tag': v => { $('#busca').value = v; naAba('busca', v); if (rotaAtual() === 'jogos') desenhar(); else location.hash = 'jogos'; },
@@ -1136,7 +1437,7 @@ function confirmar(b, pergunta = 'Confirmar') {
   if (b.textContent === pergunta) return false;
   const antes = b.innerHTML; b.textContent = pergunta; setTimeout(() => { if (b.textContent === pergunta) b.innerHTML = antes; }, 4000); return true;
 }
-Object.assign(acoes, acoesFicha);
+Object.assign(acoes, acoesFicha, acoesBiblioteca);
 
 function ligar() {
   document.addEventListener('click', e => {
@@ -1179,7 +1480,7 @@ function ligar() {
   const guardarAoSair = () => { naAba('rolagem:' + rotaAtual(), Math.round(scrollY)); salvarRascunhoPendente(); };
   document.addEventListener('visibilitychange', () => { const oculta = document.visibilityState === 'hidden'; document.body.classList.toggle('aba-oculta', oculta); if (oculta) guardarAoSair(); });
   addEventListener('pagehide', guardarAoSair);
-  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || [...downloads.values()].some(dlAtivo) || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('offline', () => recado('Você está sem internet. Dá para continuar preenchendo; publique quando a conexão voltar.', true));
   addEventListener('online', () => recado('A internet voltou'));
 }
@@ -1205,6 +1506,7 @@ async function iniciar() {
   ligar();
   if (!publicado.jogos.length || !aplicar(publicado, pend).jogos.length) exemplos = await criarExemplos();
   pronto = true;
+  bibliotecaPronta = prepararBiblioteca().catch(e => console.warn(e));
   desenhar();
   history.replaceState({ visto: 1 }, '');
   await prepararIA();
