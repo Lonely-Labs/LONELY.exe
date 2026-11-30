@@ -1,0 +1,47 @@
+LONELY.EXE - LØNELY LABS
+Como publicar esta versão
+
+Arquivos: index.html e firestore.rules. O storage.rules que você mandou não mudou.
+
+ANTES
+Baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
+Se você tiver uma versão do site que JÁ tem a página de perfil, não publique por cima:
+mande essa versão primeiro. O index.html enviado em 30/11 não tinha o perfil.
+
+PUBLICAR
+1. Firebase Console (projeto lonelyexe) > Firestore Database > Regras.
+   Apague o texto atual, cole todo o firestore.rules e publique.
+2. Fotos do perfil: ative o Storage e publique o seu storage.rules.
+   O Storage exige o plano Blaze (cobrança por uso, com cota sem custo).
+   Sem o Storage, nome, @usuário e bio são salvos, mas as fotos não.
+3. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes.
+   O botão de publicar do site não troca o index.html. Não apague o jogos.js.
+4. Teste com duas contas, no celular e no PC.
+
+JOGOS POR ASSINATURA
+- Os jogos que já existem continuam grátis.
+- Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes".
+  Para entrar no Plus, marque "Indicar este jogo no Plus". Depois publique na internet.
+- Jogo de assinante usa link externo. Se o link já foi público, use um link novo.
+- O site não recebe pagamentos. Depois de confirmar o pagamento, peça o código da conta
+  (aparece em Minha conta) e ative em Painel do criador > Assinaturas.
+- Premium (R$ 500 por mês): a pessoa escolhe 8 jogos. As escolhas confirmadas ficam
+  travadas até o plano vencer. Ativar de novo libera as vagas.
+- Plus: o preço ainda não foi definido.
+
+O QUE AINDA NÃO EXISTE
+- Lonely Launcher: há só a página de apresentação. Um jogo já baixado continua abrindo
+  depois que a assinatura acaba. O site bloqueia apenas o acesso ao link, e quem já
+  recebeu o link consegue repassar.
+- App de celular (nome ainda em escolha).
+- Pagamento automático.
+- IA administradora completa. Há só a fase 1: analisa os jogos, completa campos vazios,
+  tem modo supervisionado e automático, histórico, desfazer e pausa. Ela não edita
+  código, não trabalha com o site fechado e não publica sozinha. Isso exige um servidor.
+- A Lonely AI dos jogadores procura no catálogo dentro do próprio aparelho.
+  Não é um chat de conversa livre.
+- O @usuário pode se repetir entre contas.
+
+TESTES
+Fluxos testados em navegador (tamanho de PC e de celular emulado) com um Firebase
+simulado. As regras e o envio de fotos NÃO foram testados no seu projeto real.
