@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Dono do site. Não apague essa conta no Firebase Authentication.
+    function criador() {
+      return request.auth != null && request.auth.token.email == 'kaiquecaldeira600@gmail.com';
+    }
+
+    // Perfis públicos: cada pessoa só edita o próprio.
+    match /usuarios/{uid} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'nome', 'usuario', 'bio', 'avatar', 'capa', 'emailPublico', 'atualizadoEm'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() <= 40
+        && request.resource.data.usuario is string
+        && request.resource.data.usuario.size() <= 20
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 240
+        && request.resource.data.avatar is string
+        && request.resource.data.avatar.size() <= 2048
+        && request.resource.data.capa is string
+        && request.resource.data.capa.size() <= 2048
+        && request.resource.data.emailPublico == false;
+      allow delete: if false;
+    }
+
+    // Avaliações: uma nota de 1 a 5 por conta.
+    match /jogos/{jogo}/notas/{conta} {
+      allow read: if true;
+      allow create, update: if request.auth != null && request.auth.uid == conta
+        && request.resource.data.keys().hasOnly(['nota'])
+        && request.resource.data.nota is int
+        && request.resource.data.nota >= 1 && request.resource.data.nota <= 5;
+    }
+
+    // Assinaturas: só o dono ativa; o assinante Premium só acrescenta jogos, até o limite.
+    match /assinaturas/{conta} {
+      allow get: if criador() || (request.auth != null && request.auth.uid == conta);
+      allow list, create, delete: if criador();
+      allow update: if criador() || (
+        request.auth != null && request.auth.uid == conta
+        && resource.data.plano == 'premium'
+        && resource.data.validade > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jogos'])
+        && request.resource.data.jogos is list
+        && request.resource.data.jogos.size() <= 8
+        && request.resource.data.jogos.hasAll(resource.data.jogos));
+    }
+
+    // Links dos jogos para assinantes.
+    match /protegidos/{jogo} {
+      function plano() {
+        return get(/databases/$(database)/documents/assinaturas/$(request.auth.uid)).data;
+      }
+      allow write: if criador();
+      allow get: if criador() || (request.auth != null
+        && exists(/databases/$(database)/documents/assinaturas/$(request.auth.uid))
+        && plano().validade > request.time
+        && ((plano().plano == 'plus' && resource.data.plus == true)
+          || (plano().plano == 'premium' && jogo in plano().jogos)));
+    }
+  }
+}
