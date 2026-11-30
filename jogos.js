@@ -59,7 +59,9 @@ window.LONELY_DADOS = {
    "capa": "img/rubinite-eid2-fv14dp21oz.jpg",
    "id": "rubinite-eid2",
    "criado": 1795896531811,
-   "atualizado": 1795896531811
+   "atualizado": 1796049646217,
+   "acesso": "",
+   "plus": false
   },
   {
    "nome": "UNDERTALE",
