@@ -741,11 +741,6 @@ html{-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-  <symbol id="i-fogo" viewBox="0 0 24 24"><path d="M12 3s4 4 4 8a4 4 0 1 1-8 0c0-4 4-8 4-8z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
-</svg>
 <canvas id="ceu" aria-hidden="true"></canvas>
 <button class="veu" data-acao="fechar-menu" aria-label="Fechar menu"></button>
 <aside class="lado" id="lado"></aside>
@@ -3327,8 +3322,19 @@ document.addEventListener('submit', e => {
 
 partida();
 </script>
-<script type="module">
-import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+</body>
+</html>
+
+
+</script>
+</body>
+</html>
+
+
+/html>
+
+
+www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, getDocs, query, orderBy, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged }
@@ -3476,6 +3482,30 @@ function player(url) {
   const a = document.getElementById("game-player");
   a.innerHTML = `
     <div style="aspect-ratio:16/10;max-height:75vh;border:1px solid var(--linha);border-radius:16px;overflow:hidden;background:#000">
+      <iframe src="${url}" style="width:100%;height:100%;border:0" allowfullscreen allow="fullscreen; gamepad"></iframe>
+    </div>
+    <button class="btn peq" style="margin-top:10px">Fechar</button>`;
+  a.querySelector("button").onclick = () => a.innerHTML = "";
+  a.scrollIntoView({ behavior: "smooth" });
+}
+
+onAuthStateChanged(auth, u => {
+  user = u;
+  ehAdmin = !!(u && ADMINS.includes(u.uid));
+  const antigo = document.getElementById("jogos-colados");
+  if (antigo) antigo.remove();
+  carregar();
+});
+window.addEventListener("load", carregar);
+</script>
+</body>
+</html>
+
+
+/html>
+
+
+16px;overflow:hidden;background:#000">
       <iframe src="${url}" style="width:100%;height:100%;border:0" allowfullscreen allow="fullscreen; gamepad"></iframe>
     </div>
     <button class="btn peq" style="margin-top:10px">Fechar</button>`;
