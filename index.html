@@ -741,6 +741,11 @@ html{-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-fogo" viewBox="0 0 24 24"><path d="M12 3s4 4 4 8a4 4 0 1 1-8 0c0-4 4-8 4-8z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</svg>
 <canvas id="ceu" aria-hidden="true"></canvas>
 <button class="veu" data-acao="fechar-menu" aria-label="Fechar menu"></button>
 <aside class="lado" id="lado"></aside>
@@ -3322,9 +3327,175 @@ document.addEventListener('submit', e => {
 
 partida();
 </script>
+<script type="module">
+import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const db = getFirestore(getApp());
+const auth = getAuth(getApp());
+
+const ADMINS = ["bIYTi76qfqM78fJln5EKzdK6uyg2"]; /* 👈 COLOQUE TEU UID AQUI */
+
+const ALLOWED = [
+  "wavedash.com","gx.games","itch.io",
+  "html5.gamedistribution.com","gamedistribution.com",
+  "poki.com","crazygames.com","construct.net",
+  "scratch.mit.edu","turbowarp.org",
+  "newgrounds.com","kongregate.com","gamepix.com","y8.com"
+];
+
+function extrair(codigo) {
+  const txt = String(codigo || "").trim();
+  if (!txt) throw new Error("Cole o código do jogo.");
+  let src;
+  if (/^https?:\/\//i.test(txt)) src = txt;
+  else {
+    const dom = new DOMParser().parseFromString(txt, "text/html");
+    const f = dom.querySelector("iframe");
+    if (!f) throw new Error("Código inválido: falta <iframe>.");
+    src = f.getAttribute("src");
+    if (!src) throw new Error("Iframe sem src.");
+  }
+  let u;
+  try { u = new URL(src, location.href); } catch { throw new Error("URL inválida."); }
+  if (u.protocol !== "https:") throw new Error("Só HTTPS.");
+  const host = u.hostname.toLowerCase();
+  const ok = ALLOWED.some(d => host === d || host.endsWith("." + d));
+  if (!ok) throw new Error("Domínio não liberado: " + host);
+  return u.href;
+}
+
+let user = null, ehAdmin = false;
+
+function modal(titulo, html) {
+  const m = document.createElement("div");
+  m.className = "luz";
+  m.style.cssText = "align-items:start;overflow:auto";
+  m.innerHTML = `<div class="bloco" style="max-width:640px;width:100%;margin:40px auto;position:relative">
+    <button data-x style="position:absolute;top:8px;right:12px;font-size:22px">✕</button>
+    <h2>${titulo}</h2><div data-c>${html}</div></div>`;
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-x]")) m.remove(); });
+  document.body.appendChild(m);
+  return m;
+}
+
+function abrirImport() {
+  if (!ehAdmin) return;
+  const m = modal("Publicar jogo", `
+    <form class="campos">
+      <div class="campo todo"><label>Nome do jogo</label>
+        <input name="nome" required maxlength="80"></div>
+      <div class="campo todo"><label>Código do jogo (iframe ou link)</label>
+        <textarea name="embed" required placeholder='<iframe src="https://..."></iframe>'></textarea></div>
+      <div class="campo todo"><label>Imagem de capa (opcional)</label>
+        <input name="capa" type="url"></div>
+      <div class="campo todo" style="display:flex;gap:10px">
+        <button type="button" class="btn peq" id="btn-testar">▶ Testar</button>
+        <button class="btn cheio grande" style="flex:1">PUBLICAR</button>
+      </div>
+    </form>`);
+  const f = m.querySelector("form");
+
+  m.querySelector("#btn-testar").onclick = () => {
+    try {
+      const url = extrair(f.embed.value);
+      const w = window.open("", "_blank", "width=900,height=600");
+      w.document.write(`<body style="margin:0"><iframe src="${url}" style="border:0;width:100vw;height:100vh"></iframe></body>`);
+    } catch (err) { alert(err.message); }
+  };
+
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const d = new FormData(f);
+    let url;
+    try { url = extrair(d.get("embed")); } catch (err) { return alert(err.message); }
+    const btn = f.querySelector("button.cheio");
+    btn.disabled = true; btn.textContent = "Publicando...";
+    try {
+      await addDoc(collection(db, "jogosIncorporados"), {
+        nome: d.get("nome").trim(),
+        embedUrl: url,
+        capa: d.get("capa") || "",
+        criadoPor: user.uid,
+        criadoEm: serverTimestamp()
+      });
+      m.remove();
+      carregar();
+    } catch (err) {
+      alert("Erro: " + err.message);
+      btn.disabled = false; btn.textContent = "PUBLICAR";
+    }
+  });
+}
+
+async function carregar() {
+  const palco = document.querySelector(".palco");
+  if (!palco) return;
+  let sec = document.getElementById("jogos-colados");
+  if (!sec) {
+    sec = document.createElement("section");
+    sec.id = "jogos-colados";
+    sec.className = "secao";
+    sec.innerHTML = `
+      <div class="titulo">
+        <h2>Jogos</h2>
+        ${ehAdmin ? `<button class="btn cheio peq" id="btn-colar" style="margin-left:auto">+ Publicar</button>` : ""}
+      </div>
+      <div class="grade" data-lista></div>
+      <div id="game-player" style="margin-top:20px"></div>`;
+    palco.appendChild(sec);
+  }
+  const btn = sec.querySelector("#btn-colar");
+  if (btn) btn.onclick = abrirImport;
+  const lista = sec.querySelector("[data-lista]");
+  lista.innerHTML = "<p style='color:var(--mut)'>Carregando…</p>";
+  try {
+    const snap = await getDocs(query(collection(db, "jogosIncorporados"), orderBy("criadoEm", "desc")));
+    if (snap.empty) { lista.innerHTML = `<div class="vazio"><p>Nenhum jogo ainda.</p></div>`; return; }
+    lista.innerHTML = "";
+    snap.forEach(d => {
+      const j = d.data();
+      const card = document.createElement("article");
+      card.className = "carta";
+      card.innerHTML = `
+        ${j.capa ? `<img class="capa" src="${j.capa}">` : `<div class="capa"></div>`}
+        <div class="info"><h3>${j.nome}</h3>
+          <button class="ver">▶ Jogar</button></div>`;
+      card.querySelector(".ver").onclick = () => player(j.embedUrl);
+      lista.appendChild(card);
+    });
+  } catch (e) {
+    lista.innerHTML = `<p style="color:var(--erro)">Erro: ${e.message}</p>`;
+  }
+}
+
+function player(url) {
+  const a = document.getElementById("game-player");
+  a.innerHTML = `
+    <div style="aspect-ratio:16/10;max-height:75vh;border:1px solid var(--linha);border-radius:16px;overflow:hidden;background:#000">
+      <iframe src="${url}" style="width:100%;height:100%;border:0" allowfullscreen allow="fullscreen; gamepad"></iframe>
+    </div>
+    <button class="btn peq" style="margin-top:10px">Fechar</button>`;
+  a.querySelector("button").onclick = () => a.innerHTML = "";
+  a.scrollIntoView({ behavior: "smooth" });
+}
+
+onAuthStateChanged(auth, u => {
+  user = u;
+  ehAdmin = !!(u && ADMINS.includes(u.uid));
+  const antigo = document.getElementById("jogos-colados");
+  if (antigo) antigo.remove();
+  carregar();
+});
+window.addEventListener("load", carregar);
+</script>
 </body>
 </html>
 
-</html>
+
+/html>
 
 
