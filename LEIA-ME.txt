@@ -16,7 +16,15 @@ PUBLICAR (nesta ordem)
 3. Crie um alerta de orçamento no Google Cloud (Faturamento > Orçamentos e alertas), por exemplo R$ 50 por mês.
 4. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes.
    Não apague o jogos.js.
-5. Teste com duas contas (uma comum e a sua), no celular e no PC.
+5. Entre com a sua conta, abra Painel do criador > Aprovações e toque em "Testar o sistema de envios".
+   Ele cria um jogo de teste, envia um arquivo de 16 bytes, aprova, tira do ar e apaga tudo, e mostra cada etapa com ✔ ou ✘.
+   Se alguma etapa mostrar ✘, o texto ao lado traz o código do erro do Firebase (por exemplo permission-denied):
+   - permission-denied em etapa do Firestore: as regras do Firestore não foram publicadas ou não foram aceitas (o console mostra o erro em vermelho no editor).
+   - storage/unauthorized: faltou publicar as regras do Storage ou aceitar a permissão do Storage consultar o Firestore.
+   - storage/... em outra etapa: o Storage não está ativado (plano Blaze).
+6. Depois teste com uma conta comum (não a sua): envie um jogo, aprove com a sua conta e baixe com uma terceira conta ou sem entrar.
+   O teste do passo 5 usa a sua conta, que sempre pode ler os arquivos; só a conta comum prova que o público baixa só o aprovado.
+Quem envia também vê, na mensagem de erro, em qual etapa o Firebase recusou.
 Sem o Blaze, o site funciona e as pessoas ainda podem enviar jogos por LINK (Drive, MediaFire, itch.io). Só o envio de arquivos exige o Storage.
 
 COMO FUNCIONA O ENVIO
@@ -30,6 +38,7 @@ COMO FUNCIONA O ENVIO
 RISCOS QUE CONTINUAM
 - Vírus: o site não analisa os arquivos. A sua conferência (e o VirusTotal) é a única barreira. Se tiver dúvida, recuse. Cada jogo da comunidade mostra um aviso para passar o antivírus.
 - Envio por link: quem enviou pode trocar o arquivo daquele link depois da aprovação. Prefira arquivos enviados ao site.
+- Leituras: cada visita ao catálogo lê todos os jogos aprovados (uma leitura por jogo, até 200). Com muitos jogos a cota gratuita do Firestore acaba mais rápido.
 - Custo: o limite por arquivo está no máximo que o Storage aceita (5 TB), então uma conta mal-intencionada pode gastar muito mesmo sem aprovação. Por isso o alerta de orçamento é obrigatório. Para baixar o limite, troque 5 * 1024 * 1024 * 1024 * 1024 no storage.rules (e `5 * 1024 ** 4` no index.html). Quem baixa arquivos aprovados também gera tráfego.
 - Links diretos de arquivo: quem já abriu um arquivo aprovado pode guardar o endereço, que continua funcionando até o arquivo ser apagado.
 - Direitos autorais: a pessoa marca uma declaração, mas você é quem decide publicar.
@@ -49,4 +58,4 @@ JOGOS POR ASSINATURA (como antes)
 
 TESTES
 Fluxos testados em navegador (PC e celular emulado) com um Firebase SIMULADO: envio por link e por arquivos, pausa e cancelamento, falha do Storage, aprovação, recusa, exclusão, limite de vagas, dados maliciosos e SHA-256 (comparado com o do navegador).
-As regras do Firebase NÃO foram testadas no seu projeto real: foram revisadas por leitura. Por isso o teste com duas contas, no passo 5, é obrigatório antes de divulgar o envio.
+As regras do Firebase NÃO foram testadas no seu projeto real: foram revisadas por leitura (a revisão independente caiu duas vezes pelo limite de uso). Por isso os passos 5 e 6 são obrigatórios antes de divulgar o envio.

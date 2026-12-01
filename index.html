@@ -830,6 +830,12 @@ label.btn:focus-within{outline:2px solid var(--lilas);outline-offset:2px}
   .passos-envio li{grid-template-columns:auto 1fr;column-gap:12px}.passos-envio li::before{grid-row:span 2;align-self:center}
   .como{grid-template-columns:1fr}
 }
+.teste-bloco{display:grid;gap:8px;justify-items:start;border:1px dashed var(--linha);border-radius:14px;padding:12px 14px;margin-bottom:16px;max-width:860px}
+.teste-bloco small{color:var(--mut)}
+.teste-envios{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px;overflow-wrap:anywhere;min-width:0}.teste-envios:empty{display:none}
+.teste-envios li{display:flex;gap:8px}.teste-envios li span{flex:none;width:1.3em}
+.teste-envios .ok{color:var(--ok)}.teste-envios .erro{color:var(--erro);font-weight:700}.teste-envios .espera{color:var(--mut)}
+:root[data-theme="light"] .teste-envios .ok{color:#06683a}
 </style>
 </head>
 <body>
@@ -2450,7 +2456,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -3751,10 +3757,14 @@ async function fotoPequena(blob, lado, teto) {
   }
   throw new Falha('Uma das imagens ficou grande demais. Tente outra.');
 }
+// diz em qual etapa o Firebase falhou, para dar para achar o problema sem adivinhar
+const etapa = async (nome, fn) => { try { return await fn(); } catch (e) { if (e && typeof e === 'object') e.etapa = e.etapa || nome; throw e; } };
+const detalhe = e => ` (${e?.etapa ? 'etapa: ' + e.etapa + ' · ' : ''}${e?.code || 'sem código'})`;
 const erroDeEnvio = e => e instanceof Falha ? e.message
-  : e?.code === 'permission-denied' ? 'O Firebase recusou o envio. Se o site acabou de ser atualizado, o ADM precisa publicar as regras novas.'
-  : String(e?.code).startsWith('storage/') ? 'Não consegui enviar o arquivo. O envio de arquivos pode não estar ativado neste site: tente usar um link.'
-  : 'Não consegui enviar. Confira a internet e tente de novo.';
+  : e?.code === 'permission-denied' ? `O Firebase recusou o envio${detalhe(e)}. Confira se as regras novas do Firestore foram publicadas.`
+  : e?.code === 'storage/unauthorized' ? `O Storage recusou o arquivo${detalhe(e)}. Confira se as regras novas do Storage foram publicadas e se você aceitou a permissão para o Storage consultar o Firestore. Se não resolver, envie por link.`
+  : String(e?.code).startsWith('storage/') ? `Não consegui enviar o arquivo${detalhe(e)}. O envio de arquivos pode não estar ativado neste site: tente usar um link.`
+  : `Não consegui enviar${detalhe(e)}. Confira a internet e tente de novo.`;
 async function enviarJogo() {
   if (subindo) return;
   const problema = conferirEnvio() || (!window.fbEnvios && ['O sistema de envios ainda está carregando. Tente de novo.', '']);
@@ -3765,9 +3775,9 @@ async function enviarJogo() {
   const agora = subindo = { texto: 'Preparando o envio...', parte: 0, numeros: '', dica: '', tarefa: null, pausado: false, cancelado: false };
   avisoEnvio = ''; desenhar(); scrollTo(0, 0);
   try {
-    let meus = await window.fbEnvios.meus(conta); seguir();
+    let meus = await etapa('ler os seus envios', () => window.fbEnvios.meus(conta)); seguir();
     const sobra = meus.find(m => m.id === e.registro && m.estado === 'rascunho'); // tentativa que falhou antes
-    if (sobra) { await excluirEnvio(sobra); meus = meus.filter(m => m !== sobra); }
+    if (sobra) { await etapa('apagar a tentativa anterior', () => excluirEnvio(sobra)); meus = meus.filter(m => m !== sobra); }
     const vaga = Array.from({ length: LIMITE.vagas }, (_, i) => i + 1).find(n => !meus.some(m => m.id === `${conta}_${n}`));
     if (!vaga) throw new Falha(`Sua conta já usa os ${LIMITE.vagas} envios. Exclua um em "Meus envios" para mandar outro.`);
     passo('Preparando as imagens...');
@@ -3782,13 +3792,13 @@ async function enviarJogo() {
     }
     seguir(); passo('Salvando os dados do jogo...');
     const id = `${conta}_${vaga}`;
-    await window.fbEnvios.criar(id, {
+    await etapa('salvar os dados do jogo', () => window.fbEnvios.criar(id, {
       autor: conta, estado: 'rascunho', nome: c.nome.trim(), categoria: c.categoria, resumo: c.resumo.trim(), descricao: c.descricao.trim(),
       tags: [...new Set(c.tags.split(',').map(t => t.trim().slice(0, 30)).filter(Boolean))].slice(0, 10), versao: c.versao.trim(), capa,
       link: enviados.length ? '' : linkSeguro(c.link.trim()), arquivos, caminhos: arquivos.map(a => a.caminho), direitos: true
-    });
+    }));
     e.registro = id;
-    if (telas.length) await window.fbEnvios.guardarImagens(id, telas);
+    if (telas.length) await etapa('salvar as capturas de tela', () => window.fbEnvios.guardarImagens(id, telas));
     for (const [i, a] of enviados.entries()) {
       seguir(); passo(`Enviando ${a.name}${enviados.length > 1 ? ` (${i + 1} de ${enviados.length})` : ''}`, 0, `0 de ${mb(a.size)}`);
       const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e envie por link: o envio de arquivos pode não estar ativado.'); pintarEnvio(); }, 25000);
@@ -3797,11 +3807,11 @@ async function enviarJogo() {
           if (feito > 0) { clearTimeout(parado); agora.dica = ''; }
           passo(agora.texto, total ? feito / total : 0, `${feito ? mb(feito) : '0'} de ${mb(total)}`);
         });
-        pintarEnvio(); await agora.tarefa.fim;
+        pintarEnvio(); await etapa('enviar o arquivo', () => agora.tarefa.fim);
       } finally { clearTimeout(parado); agora.tarefa = null; agora.pausado = false; }
     }
     seguir(); passo('Mandando para análise...', 1);
-    await window.fbEnvios.submeter(id);
+    await etapa('mandar para análise', () => window.fbEnvios.submeter(id));
     envio = envioVazio(); recado('Enviado! O jogo aparece no site depois que o ADM liberar.');
   } catch (erro) {
     if (agora.cancelado || usuario?.uid !== conta) {
@@ -3857,7 +3867,56 @@ async function contarPendentes() {
   if (!dono() || !window.fbEnvios) return;
   try { marcarPendentes((await window.fbEnvios.porEstado('pendente')).length); } catch (e) { console.warn(e); }
 }
-function abaAprovacoes() { queueMicrotask(carregarAnalise); return `<div id="aprovacoes">${analiseHtml()}</div>`; }
+function abaAprovacoes() {
+  queueMicrotask(carregarAnalise);
+  return `<div class="teste-bloco"><button class="btn peq" data-acao="ap-testar">Testar o sistema de envios</button>
+  <small>Cria um jogo de teste na sua conta, envia um arquivo de 16 bytes, aprova, tira do ar e apaga tudo. Mostra qual etapa o Firebase recusa.</small><ul id="teste-envios" class="teste-envios" role="status"></ul></div>
+  <div id="aprovacoes">${analiseHtml()}</div>`;
+}
+const PNG_TESTE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+let testando = false;
+async function testarEnvios(botao) {
+  const caixa = $('#teste-envios'), conta = usuario?.uid;
+  if (testando || !caixa || !conta || !dono() || !window.fbEnvios) return;
+  testando = true; botao.disabled = true;
+  const F = window.fbEnvios, id = `${conta}_5`, caminho = `envios/${conta}/5/p0`, linhas = [];
+  const pintar = () => { caixa.innerHTML = linhas.map(([s, t]) => `<li class="${s}"><span>${s === 'ok' ? '✔' : s === 'erro' ? '✘' : '…'}</span>${h(t)}</li>`).join(''); };
+  const passo = async (nome, fn) => {
+    linhas.push(['espera', nome]); pintar();
+    try { const r = await fn(); linhas[linhas.length - 1] = ['ok', nome]; pintar(); return r; }
+    catch (x) { linhas[linhas.length - 1] = ['erro', `${nome}: ${x?.code || x?.message || x}`]; pintar(); throw x; }
+  };
+  let criado = false, enviado = false;
+  try {
+    const meus = await passo('Ler a lista de envios da conta', () => F.meus(conta));
+    if (meus.some(m => m.id === id)) { linhas.push(['erro', 'A vaga 5 da sua conta está ocupada. Apague esse envio e teste de novo.']); pintar(); return; }
+    await passo('Criar um rascunho de teste (Firestore)', () => F.criar(id, {
+      autor: conta, estado: 'rascunho', nome: 'Teste do sistema', categoria: CATEGORIAS[0], resumo: '', descricao: 'Teste automático. Pode ser apagado.',
+      tags: [], versao: '', capa: PNG_TESTE, link: '', arquivos: [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }], caminhos: [caminho], direitos: true
+    }));
+    criado = true;
+    await passo('Salvar capturas de tela (Firestore)', () => F.guardarImagens(id, [PNG_TESTE]));
+    await passo('Enviar um arquivo de 16 bytes (Storage)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
+    enviado = true;
+    const info = await passo('Ler o arquivo no Storage', () => F.info(caminho));
+    await passo('Mandar para análise (Firestore)', () => F.submeter(id));
+    const reg = (await passo('Ler o envio de volta (Firestore)', () => F.meus(conta))).find(m => m.id === id);
+    if (!reg) throw new Error('envio não encontrado');
+    await passo('Aprovar guardando a geração do arquivo (Firestore)', () => F.aprovar(id, reg.enviadoEm, [Number(info.generation)]));
+    await passo('Ver o jogo na lista pública (Firestore)', async () => { if (!(await F.publicados()).some(m => m.id === id)) throw new Error('não apareceu na lista'); });
+    await passo('Pegar o endereço de download (Storage)', () => F.endereco(caminho));
+    await passo('Tirar do ar (Firestore)', () => F.recusar(id, 'Teste do sistema'));
+    linhas.push(['ok', 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.']);
+  } catch (x) { console.warn(x); linhas.push(['erro', 'O teste parou na etapa marcada com ✘. Mande esse texto para quem estiver ajudando.']); }
+  finally {
+    if (criado || enviado) {
+      await passo('Apagar os restos do teste', async () => { if (enviado) await F.apagarArquivo(caminho); if (criado) await F.apagar(id); })
+        .catch(() => linhas.push(['erro', 'Apague o envio de teste na lista abaixo, com o botão Apagar.']));
+    }
+    pintar(); testando = false; botao.disabled = false;
+    carregarAnalise();
+  }
+}
 async function carregarAnalise() {
   if (!dono() || !window.fbEnvios) return;
   try {
@@ -3993,6 +4052,7 @@ Object.assign(acoes, {
     carregarMeusEnvios();
   },
   'ap-abrir': () => { aba = 'aprovacoes'; guardar('aba', aba); },
+  'ap-testar': (_, b) => testarEnvios(b),
   'ap-atualizar': () => { analise = null; const c = $('#aprovacoes'); if (c) c.innerHTML = analiseHtml(); carregarAnalise(); },
   'ap-aprovar': (id, b) => {
     const m = achaAnalise(id); if (!m) return;
