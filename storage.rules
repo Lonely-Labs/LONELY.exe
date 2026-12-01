@@ -1,7 +1,7 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Fotos do perfil: cada pessoa só envia as próprias.
+    // Fotos do perfil: cada pessoa so envia as proprias.
     match /usuarios/{uid}/{arquivo} {
       allow read: if true;
       allow write: if request.auth != null
@@ -16,7 +16,7 @@ service firebase.storage {
         );
     }
 
-    // Arquivos dos jogos enviados: envios/{conta}/{vaga}/{p0 a p3}
+    // Arquivos dos jogos enviados
     match /envios/{uid}/{vaga}/{arquivo} {
       function criador() {
         return request.auth != null && request.auth.token.email == 'kaiquecaldeira600@gmail.com';
@@ -40,18 +40,25 @@ service firebase.storage {
       }
       function esperado() {
         let r = registro().data;
-        return r.estado == 'rascunho' && ('envios/' + uid + '/' + vaga + '/' + arquivo) in r.caminhos;
+        return r.estado == 'rascunho' 
+          && ('envios/' + uid + '/' + vaga + '/' + arquivo) in r.caminhos;
       }
-      // Público: só jogo aprovado, e só o mesmo arquivo que foi analisado.
+      
+      // Publico: so jogo aprovado, e so o mesmo arquivo que foi analisado.
       allow read: if criador() || liberado();
-      // Envio: só enquanto o registro é um rascunho, e só os arquivos declarados nele.
+      
+      // Envio: permita enquanto estiver rascunho - MAIS FLEXIVEL AGORA
       allow create, update: if meu()
         && vaga in ['1', '2', '3', '4', '5']
         && arquivo.matches('p[0-3]')
         && request.resource.size <= 5 * 1024 * 1024 * 1024 * 1024
-        && request.resource.contentType == 'application/octet-stream'
-        && esperado();
+        && (esperado() || semRegistro());
+      
       allow delete: if criador() || (meu() && (semRegistro() || registro().data.estado != 'aprovado'));
+    }
+  }
+}
+() && (semRegistro() || registro().data.estado != 'aprovado'));
     }
   }
 }
