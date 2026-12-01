@@ -3322,9 +3322,25 @@ document.addEventListener('submit', e => {
 
 partida();
 </script>
-</body>
-</html>
+<h2>📂 Meus Arquivos</h2>
+<ul id="lista-arquivos">Carregando...</ul>
 
+<script>
+fetch('http://127.0.0.1:8765/arquivos')
+  .then(r => r.json())
+  .then(arquivos => {
+    const lista = document.getElementById('lista-arquivos');
+    lista.innerHTML = '';
+    arquivos.forEach(a => {
+      lista.innerHTML += `<li><a href="http://127.0.0.1:8765/download/${a.nome}">${a.nome}</a> (${(a.tamanho/1024/1024).toFixed(2)} MB)</li>`;
+    });
+  })
+  .catch(e => {
+    document.getElementById('lista-arquivos').innerHTML = '<li>Servidor rodando apenas no seu celular</li>';
+  });
+</script>
+
+</body>
 </html>
 
 
