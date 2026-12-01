@@ -89,17 +89,58 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const db = getFirestore(getApp()), arquivos = getStorage(getApp());
-  arquivos.maxUploadRetryTime = 20000; // sem Storage ativado, desiste logo em vez de ficar tentando
-  window.fbPerfil = {
+    window.fbPerfil = {
     ler: async uid => (await getDoc(doc(db, 'usuarios', uid))).data() || null,
     salvar: (uid, p) => setDoc(doc(db, 'usuarios', uid), { uid, nome: p.nome, usuario: p.usuario, bio: p.bio, avatar: p.avatar, capa: p.capa, emailPublico: false, atualizadoEm: serverTimestamp() }),
     enviar: async (uid, tipo, arquivo) => {
       const alvo = ref(arquivos, `usuarios/${uid}/${tipo}-${Date.now()}`);
+      arquivos.maxUploadRetryTime = 20000; // sem Storage ativado, desiste logo em vez de ficar tentando
       await uploadBytes(alvo, arquivo, { contentType: arquivo.type });
       return getDownloadURL(alvo);
     }
   };
   dispatchEvent(new Event('perfil-pronto'));
+</script>
+
+<!-- ENVIOS DOS USUÁRIOS (Firestore + Storage) e biblioteca da conta -->
+<script type="module">
+  import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getStorage, ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+  const db = getFirestore(getApp()), balde = getStorage(getApp());
+  balde.maxOperationRetryTime = 30000;
+  const registro = id => doc(db, 'envios', id), telas = id => doc(db, 'envios', id, 'extra', 'imagens');
+  const ms = t => t?.toMillis?.() || 0;
+  const ler = d => { const x = d.data(); return { ...x, id: d.id, criadoMs: ms(x.criadoEm), enviadoMs: ms(x.enviadoEm), analisadoMs: ms(x.analisadoEm) }; };
+  const buscar = async (...filtros) => (await getDocs(query(collection(db, 'envios'), ...filtros))).docs.map(ler);
+  window.fbEnvios = {
+    publicados: () => buscar(where('estado', '==', 'aprovado'), limit(200)),
+    meus: uid => buscar(where('autor', '==', uid)),
+    porEstado: estado => buscar(where('estado', '==', estado), limit(100)),
+    criar: (id, d) => setDoc(registro(id), { ...d, criadoEm: serverTimestamp() }),
+    guardarImagens: (id, lista) => setDoc(telas(id), { lista }),
+    imagens: async id => (await getDoc(telas(id))).data()?.lista || [],
+    submeter: id => updateDoc(registro(id), { estado: 'pendente', enviadoEm: serverTimestamp() }),
+    aprovar: (id, versao, selos) => updateDoc(registro(id), { estado: 'aprovado', motivo: '', versaoAprovada: versao, selos, analisadoEm: serverTimestamp() }),
+    recusar: (id, motivo) => updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }),
+    apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); },
+    // envio em partes: continua de onde parou quando a internet volta
+    subir: (caminho, arquivo, nome, andamento) => {
+      balde.maxUploadRetryTime = 600000;
+      const t = uploadBytesResumable(ref(balde, caminho), arquivo, { contentType: 'application/octet-stream', contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(nome)}` });
+      const fim = new Promise((ok, erro) => t.on('state_changed', s => andamento(s.bytesTransferred, s.totalBytes), erro, () => ok()));
+      return { pausar: () => t.pause(), continuar: () => t.resume(), cancelar: () => { if (t.snapshot.state === 'paused') t.resume(); t.cancel(); }, fim };
+    },
+    endereco: caminho => getDownloadURL(ref(balde, caminho)),
+    info: caminho => getMetadata(ref(balde, caminho)),
+    apagarArquivo: caminho => deleteObject(ref(balde, caminho)).catch(e => { if (e.code !== 'storage/object-not-found') throw e; })
+  };
+  window.fbBiblioteca = {
+    ler: async uid => (await getDoc(doc(db, 'bibliotecas', uid))).data() || null,
+    gravar: (uid, d) => setDoc(doc(db, 'bibliotecas', uid), d)
+  };
+  dispatchEvent(new Event('envios-pronto'));
 </script>
 
 <style>
@@ -738,6 +779,57 @@ html{-webkit-tap-highlight-color:transparent}
 :root[data-efeitos="menos"] .revela{opacity:1}
 :root[data-efeitos="menos"] .topo{backdrop-filter:none;background:var(--bg)}
 @media (prefers-reduced-motion:reduce){.revela{opacity:1}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+/* envios dos usuários e aprovações */
+.passos-envio{list-style:none;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:760px;counter-reset:passo}
+.passos-envio li{counter-increment:passo;border:1px solid var(--linha);border-radius:14px;background:var(--painel);padding:12px;display:grid;gap:2px;align-content:start}
+.passos-envio li::before{content:counter(passo);font-family:var(--disp);font-weight:800;font-size:22px;color:var(--lilas)}
+.passos-envio small{color:var(--mut);font-size:12px}
+.como{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.como legend{padding:0;margin-bottom:6px}
+.como label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--linha);border-radius:14px;background:var(--painel);padding:12px;cursor:pointer;transition:border-color .2s,box-shadow .2s,transform .2s}
+.como label:has(input:checked){border-color:var(--roxo);box-shadow:0 0 16px var(--brilho)}
+.como label:hover{transform:translateY(-2px)}
+.como input{width:18px;height:18px;accent-color:var(--roxo);flex:none;margin-top:2px}
+.como span{display:grid}.como small{color:var(--mut);font-size:12px}
+.campo .escolhidos{overflow-wrap:anywhere;color:var(--lilas)}
+.envio-aviso{color:var(--erro);margin:0}.envio-aviso:empty{display:none}
+.envio-andando p{margin:0}.envio-andando h3{overflow-wrap:anywhere}
+.estado-envio{display:inline-block;width:fit-content;margin-left:8px;border-radius:999px;border:1px solid var(--linha);padding:1px 10px;font-size:12px;color:var(--mut);vertical-align:middle}
+.estado-envio.pendente{border-color:var(--aviso);color:var(--aviso)}
+.estado-envio.aprovado{border-color:var(--ok);color:var(--ok)}
+.estado-envio.recusado{border-color:var(--erro);color:var(--erro)}
+:root[data-theme="light"] .estado-envio.pendente{color:#7a5200;border-color:#b37a00}
+:root[data-theme="light"] .estado-envio.aprovado{color:#06683a;border-color:#0a8a4e}
+:root[data-theme="light"] .estado-envio.recusado{color:#a3123a;border-color:#c4204c}
+#aprovacoes{display:grid;gap:16px;max-width:860px}
+.analise{border:1px solid var(--linha);border-radius:18px;padding:18px;background:var(--painel2);display:grid;gap:12px;min-width:0}
+.analise p{margin:0}.analise .texto{white-space:pre-wrap;overflow-wrap:anywhere}
+.analise-topo{display:flex;gap:14px;align-items:flex-start}
+.analise-topo img{width:96px;aspect-ratio:3/4;object-fit:cover;border-radius:12px;flex:none}
+.analise-topo div{display:grid;gap:3px;min-width:0}.analise-topo h3{margin:0;overflow-wrap:anywhere}.analise-topo small{color:var(--mut)}
+.analise-telas{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.analise-telas:empty{display:none}
+.analise-telas img{width:100%;border-radius:10px}
+.analise-arq{border:1px solid var(--linha);border-radius:14px;padding:12px;display:grid;gap:7px;background:var(--painel);min-width:0}
+.analise-arq b{overflow-wrap:anywhere}.analise-arq small,.dica-analise{color:var(--mut)}
+.analise .bom{color:var(--ok)}.analise .ruim,.conferido.erro{color:var(--erro);font-weight:700}
+:root[data-theme="light"] .analise .bom{color:#06683a}
+.conferido:empty{display:none}
+label.btn{cursor:pointer;position:relative}
+label.btn:focus-within{outline:2px solid var(--lilas);outline-offset:2px}
+.so-leitor{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.sub-analise{margin:8px 0 0}
+.nota-comunidade{border:1px dashed var(--linha);border-radius:14px;padding:12px 14px;display:grid;gap:6px;justify-items:start}
+.nota-comunidade p{margin:0;overflow-wrap:anywhere}
+.arquivos-jogo{display:grid;gap:10px}
+.arquivos-jogo .baixar-txt small{overflow-wrap:anywhere}
+.selo.comu{right:auto;left:8px;background:#0d3b4f;border-color:#3fe6ff;color:#d9fbff}
+.nav .conta,.abas-baixo .conta{margin-left:auto;min-width:20px;border-radius:99px;background:var(--roxo);color:#fff;font-size:11px;text-align:center;padding:1px 6px}
+.convite.envie{margin-top:26px}
+@media (max-width:640px){
+  .passos-envio{grid-template-columns:1fr}
+  .passos-envio li{grid-template-columns:auto 1fr;column-gap:12px}.passos-envio li::before{grid-row:span 2;align-self:center}
+  .como{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -1179,6 +1271,7 @@ const ICONES = {
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
   chip: '<path d="M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>', memoria: '<path d="M3 8h18v9H3zM7 11v3M12 11v3M17 11v3M7 17v2M17 17v2"/>',
   jogar: '<path d="M7 4v16l13-8z"/>',
+  enviar: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
   ia: '<path d="M11 3c.8 5 2.2 6.4 7 7-4.8.6-6.2 2-7 7-.8-5-2.2-6.4-7-7 4.800-.6 6.200-2 7-7zM19 15v6M16 18h6"/>',
   janela: '<path d="M3 5h18v14H3zM3 9h18M6 7h.01M9 7h.01"/>',
   perfil: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/>',
@@ -1223,7 +1316,8 @@ function aplicar(base, p, soNovos) {
   return { config: { ...base.config, ...(p.config && (!soNovos || !p.config.enviado) ? p.config.v : {}) }, jogos: [...mapa.values()].sort((a, b) => b.criado - a.criado) };
 }
 const dados = () => aplicar(publicado, dono() ? pend : { jogos: {}, apagados: {}, config: null });
-const jogos = () => { const l = dados().jogos; return l.length ? l : exemplos; };
+let comunidade = [], comunidadeEstado = 'esperando', pendentes = 0; // jogos enviados por usuários
+const jogos = () => { const l = dados().jogos; if (!comunidade.length) return l.length ? l : exemplos; return [...l, ...comunidade].sort((a, b) => (b.criado || 0) - (a.criado || 0)); };
 const acharJogo = id => jogos().find(j => j.id === id);
 let usuario = null, criador = null, verificando = true; // preenchidos pelo login
 const dono = () => !!criador;
@@ -1238,24 +1332,24 @@ function recado(msg, erro) {
 function carta(j) {
   const rasc = pend.jogos[j.id] && !pend.jogos[j.id].enviado;
   return `<a class="carta" href="#jogo-${h(j.id)}"><img class="capa" src="${imgOk(j.capa)}" alt="Capa de ${h(j.nome)}" loading="lazy" decoding="async">
-  ${j.acesso === 'assinatura' ? `<span class="selo plano-selo">${j.plus ? 'Plus' : 'Premium'}</span>` : ''}${j.exemplo ? '<span class="selo">Exemplo</span>' : rasc && dono() ? '<span class="selo rasc">Não publicado</span>' : j.versao ? `<span class="selo">v${h(j.versao)}</span>` : ''}
+  ${j.comunidade ? '<span class="selo comu">Comunidade</span>' : ''}${j.acesso === 'assinatura' ? `<span class="selo plano-selo">${j.plus ? 'Plus' : 'Premium'}</span>` : ''}${j.exemplo ? '<span class="selo">Exemplo</span>' : rasc && dono() ? '<span class="selo rasc">Não publicado</span>' : j.versao ? `<span class="selo">v${h(j.versao)}</span>` : ''}
   <div class="info"><h3>${h(j.nome)}</h3><div class="linha"><span>${h(j.categoria)}${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</span><span class="ver">Ver ${ic('jogar')}</span></div></div></a>`;
 }
 const titulo = (icone, t, link) => `<div class="titulo">${ic(icone)}<h2>${t}</h2>${link ? `<a href="${link}">Ver todos →</a>` : ''}</div>`;
 const grade = (l, vazio) => l.length ? `<div class="grade">${l.map(carta).join('')}</div>` : `<div class="vazio">${vazio}</div>`;
 const chips = atual => `<nav class="chips" aria-label="Categorias"><a href="#jogos" aria-current="${!atual}">${ic('estrela')}Todos</a>${CATEGORIAS.map(c => `<a href="#cat-${slug(c)}" aria-current="${atual === c}">${ic(ICONE_CAT[c])}${c}</a>`).join('')}</nav>`;
-const avisoExemplo = () => dados().jogos.length ? '' : `<div class="aviso"><span>${dono() ? 'Estes jogos são exemplos. Eles somem quando você publicar o primeiro.' : 'Estes jogos são exemplos. Os jogos de verdade chegam em breve.'}</span>${dono() ? '<a class="btn cheio peq" href="#painel">Publicar meu jogo</a>' : ''}</div>`;
+const avisoExemplo = () => dados().jogos.length || comunidade.length ? '' : `<div class="aviso"><span>${dono() ? 'Estes jogos são exemplos. Eles somem quando você publicar o primeiro.' : 'Estes jogos são exemplos. Os jogos de verdade chegam em breve.'}</span>${dono() ? '<a class="btn cheio peq" href="#painel">Publicar meu jogo</a>' : ''}</div>`;
 
 function trocarHtml(el, html) { if (el && el.ultimoHtml !== html) { el.innerHTML = html; el.ultimoHtml = html; } }
 function menu(rota) {
   const marca = rota.startsWith('cat-') ? 'jogos' : rota === 'premium' ? 'planos' : usuario && rota === 'perfil-' + usuario.uid ? 'entrar' : rota;
   const atual = r => marca === r ? 'aria-current="page"' : '';
-  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['ia', 'ia', 'Lonely AI'], ['planos', 'coroa', 'Planos'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['launcher', 'janela', 'Launcher'], ['ajustes', 'engrenagem', 'Configurações']];
+  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ['ia', 'ia', 'Lonely AI'], ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]), ['planos', 'coroa', 'Planos'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['launcher', 'janela', 'Launcher'], ['ajustes', 'engrenagem', 'Configurações']];
   itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
-  const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length, lado = $('#lado');
+  const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length + comunidade.length, lado = $('#lado');
   // a logo é criada uma vez só, para o giro não recomeçar a cada clique
   if (!lado.firstElementChild) lado.innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">Lonely<b>.exe</b></span><small>Lønely Labs</small></a><div style="display:contents"></div>`;
-  trocarHtml(lado.lastElementChild, `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}</a>`).join('')}</nav>
+  trocarHtml(lado.lastElementChild, `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}${r === 'painel' && pendentes ? `<span class="conta" aria-label="${pendentes} esperando aprovação">${pendentes}</span>` : ''}</a>`).join('')}</nav>
   ${urlOk(cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
   <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><a class="btn peq" href="#perfil-${h(usuario.uid)}">Meu perfil</a><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`);
@@ -1293,7 +1387,8 @@ function telaInicio() {
   <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite(dados().config).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
   ${titulo('ia', gostos().sinais ? 'Recomendados para você' : 'A Lonely AI indica', '#ia')}<div class="fileira">${recomendados(10).map(indicado).join('')}</div>
   ${conviteDePlanos()}
-  ${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>`;
+  ${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>
+  ${conviteDeEnvio()}`;
 }
 const ORDENS = {
   novos: ['Mais novos', (a, b) => (b.criado || 0) - (a.criado || 0)],
@@ -1344,6 +1439,7 @@ const tabelaReq = r => {
 
 function telaJogo(id) {
   const j = acharJogo(id);
+  if (!j && /^u-.+_[1-5]-\d+$/.test(id) && comunidadeEstado !== 'ok') return comunidadeEstado === 'esperando' ? '<div class="vazio" role="status">Carregando o jogo...</div>' : '<div class="vazio">Não consegui carregar este jogo. Confira a internet.<button class="btn" data-acao="recarregar">Tentar de novo</button></div>';
   if (!j) return '<div class="vazio">Este jogo não existe mais.<a class="btn" href="#jogos">Ver todos os jogos</a></div>';
   const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = j.imagens || [];
   const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
@@ -1355,6 +1451,7 @@ function telaJogo(id) {
   const baixar = j.exemplo ? parado('Exemplo, sem arquivo')
     : espera ? parado('Publique para liberar o download')
     : acessoAoJogo(j) === 'bloqueado' ? trancado()
+    : j.comunidade && j.arquivos.length ? botoesComunidade(j)
     : j.protegido ? `<button class="baixar" data-acao="dl-protegido" data-v="${h(j.id)}">${miolo('Pegar link de download', detalhes)}</button>`
     : tipoLink(j) === 'direto' ? `<button class="baixar" data-acao="dl-ficha" data-v="${h(j.id)}" data-dl-ficha="${h(j.id)}">${miolo(rotuloNaFicha(baixando(j.id)), detalhes)}</button>`
     : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(j.link)}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
@@ -1375,8 +1472,8 @@ function telaJogo(id) {
   <p class="resumo">${h(j.resumo)}</p>
   ${j.exemplo ? '' : `<div class="grupos"><div role="group" aria-label="Minha biblioteca"><span class="grupo-nome">Minha biblioteca</span>${STATUS.map(([v, n]) => `<button class="pilula opcao" data-acao="status" data-v="${v}" data-jogo="${h(j.id)}" aria-pressed="${biblioteca()[j.id] === v}">${n}</button>`).join('')}</div></div>`}
   ${minimo || recomendado ? `<button class="ver-req" data-acao="ir-requisitos">${ic('mira')}<b>Meu PC roda?</b><span>Ver requisitos ›</span></button>` : ''}
-  ${baixar}
-  <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
+  ${baixar}${j.comunidade ? notaComunidade(j) : ''}
+  <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo && !j.comunidade ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
   ${fotos.length ? `<section class="secao">${secao('grade', 'Capturas de tela', `<div class="carrossel-ctl"><span class="contador" id="contador">1 / ${fotos.length}</span><button class="redondo" data-acao="rolar" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo" data-acao="rolar" data-v="1" aria-label="Próxima captura">›</button></div>`)}
   <div class="galeria" id="galeria">${fotos.map((u, i) => `<button data-acao="ampliar" data-v="${i}" aria-label="Ampliar captura ${i + 1}"><img src="${imgOk(u)}" alt="Captura ${i + 1} de ${h(j.nome)}"></button>`).join('')}</div>
   <div class="bolinhas">${fotos.map((_, i) => `<button data-acao="foto" data-v="${i}" aria-current="${i === 0}" aria-label="Ir para a captura ${i + 1}"></button>`).join('')}</div></section>` : ''}
@@ -1502,6 +1599,7 @@ const dlAtivo = s => ['conectando', 'baixando', 'pausando'].includes(s.fase);
 /* links de sites como Drive e MediaFire abrem uma página: esses continuam abrindo fora */
 function tipoLink(j) {
   if (j.exemplo) return 'nenhum';
+  if (j.comunidade) return j.arquivos.length ? 'comunidade' : j.link ? 'externo' : 'nenhum';
   if (j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado) return 'espera';
   if (acessoAoJogo(j) === 'bloqueado') return 'bloqueado';
   if (j.protegido) return 'protegido';
@@ -1649,6 +1747,7 @@ function cartaBaixar(j, em) {
     ${tipo === 'direto' ? `<div class="dl-andamento" hidden><div class="dl-num"><b></b><span></span></div><div class="dl-trilho" role="progressbar" aria-label="Progresso de ${h(j.nome)}" aria-valuemin="0" aria-valuemax="100"><i></i></div><small></small></div>
     <p class="dl-msg" role="status" hidden></p>
     <div class="acoes"><button class="btn cheio" data-acao="dl-principal" data-v="${h(j.id)}">Baixar</button><button class="btn" data-acao="dl-cancelar" data-v="${h(j.id)}" hidden>Cancelar</button><a class="btn" data-direto ${externo} hidden>Baixar pelo navegador</a></div>`
+    : tipo === 'comunidade' ? `<small>Jogo da comunidade. Os arquivos ficam na página do jogo.</small><div class="acoes"><a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Ver arquivos</a></div>`
     : tipo === 'bloqueado' ? `<small>Disponível por assinatura.</small><div class="acoes"><a class="btn" href="#planos">${ic('cadeado')}Ver planos</a></div>`
     : tipo === 'protegido' ? `<small>Liberado pelo seu acesso. O download abre em outro site.</small><div class="acoes"><button class="btn cheio" data-acao="dl-protegido" data-v="${h(j.id)}">${ic('baixar')}Pegar link</button></div>`
     : tipo === 'externo' ? `<small>Este jogo é baixado em outro site, sem a barra de progresso.</small><div class="acoes"><a class="btn cheio" ${externo}>${ic('baixar')}Abrir download</a></div>`
@@ -1744,7 +1843,7 @@ function desenhar() {
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
   else if (r.startsWith('perfil-')) tela.innerHTML = telaPerfil(r.slice(7));
   else if (r === 'painel') telaPainel();
-  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, ia: telaIA, planos: telaPlanos, premium: telaPremium, launcher: telaLauncher })[r] || (cat ? () => telaJogos(cat) : telaInicio))();
+  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, ia: telaIA, planos: telaPlanos, premium: telaPremium, launcher: telaLauncher, enviar: telaEnviar })[r] || (cat ? () => telaJogos(cat) : telaInicio))();
   efeitosDaTela(nova);
   if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => scrollTo(0, y)); }
 }
@@ -1842,7 +1941,7 @@ function ligar() {
   const guardarAoSair = () => { naAba('rolagem:' + rotaAtual(), Math.round(scrollY)); salvarRascunhoPendente(); };
   document.addEventListener('visibilitychange', () => { const oculta = document.visibilityState === 'hidden'; document.body.classList.toggle('aba-oculta', oculta); if (oculta) guardarAoSair(); });
   addEventListener('pagehide', guardarAoSair);
-  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || [...downloads.values()].some(dlAtivo) || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || subindo || [...downloads.values()].some(dlAtivo) || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('offline', () => recado('Você está sem internet. Dá para continuar preenchendo; publique quando a conexão voltar.', true));
   addEventListener('online', () => recado('A internet voltou'));
 }
@@ -1882,7 +1981,7 @@ function partida() {
 }
 
 /* ===== Painel: publicar, editar e enviar para a internet ===== */
-let aba = ['meus', 'lonely', 'assinaturas', 'configurar'].includes(guardado('aba')) ? guardado('aba') : 'publicar', rascunho = null, ocupado = false;
+let aba = ['meus', 'aprovacoes', 'lonely', 'assinaturas', 'configurar'].includes(guardado('aba')) ? guardado('aba') : 'publicar', rascunho = null, ocupado = false;
 const CAMPOS_GUARDADOS = ['c-titulo', 'c-chamada', 'c-frase', 'c-motivos', 'c-youtube', 'c-apoio', 'c-usuario', 'c-repo']; // chaves e token ficam de fora
 
 /* ===== Rascunho: gravado neste aparelho (IndexedDB), preso à conta que criou ===== */
@@ -1941,9 +2040,9 @@ function telaPainel() {
   $('#tela').innerHTML = `${titulo('mais', 'Painel do criador')}
   ${PREVIA ? '<div class="aviso">Esta é a prévia de teste. O que você publicar aqui fica só neste navegador. Para o público ver, use os arquivos do site que você recebeu.</div>'
     : naoEnviados ? `<div class="aviso"><span>${naoEnviados} ${naoEnviados === 1 ? 'alteração ainda não está' : 'alterações ainda não estão'} na internet.</span><button class="btn cheio peq" data-acao="enviar">Publicar na internet</button></div>` : ''}
-  <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['lonely', 'Lonely AI'], ['assinaturas', 'Assinaturas'], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
+  <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['aprovacoes', rotuloAprovacoes()], ['lonely', 'Lonely AI'], ['assinaturas', 'Assinaturas'], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
   const c = $('#aba');
-  if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'assinaturas') c.innerHTML = abaAssinaturas(); else if (aba === 'lonely') c.innerHTML = abaLonely(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
+  if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'assinaturas') c.innerHTML = abaAssinaturas(); else if (aba === 'lonely') c.innerHTML = abaLonely(); else if (aba === 'aprovacoes') c.innerHTML = abaAprovacoes(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
   CAMPOS_GUARDADOS.forEach(id => { const v = daAba('campo:' + id), e = $('#' + id); if (e && v != null) e.value = v; });
 }
 
@@ -2351,7 +2450,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -2439,7 +2538,7 @@ Object.assign(acoes, {
     catch (e) { avisoLogin(mensagemDoErro(e)); }
   },
   sair: async () => {
-    if (ocupado || salvando || enviando) return recado('Espere terminar o que está em andamento.', true);
+    if (ocupado || salvando || enviando || subindo) return recado('Espere terminar o que está em andamento.', true);
     const temRascunho = !!rascunho?.j && dono();
     if (temRascunho) { recolher(); await gravarRascunho(); }
     saindo = true;
@@ -2462,7 +2561,7 @@ function ligarLogin() {
     if (u) { guardar('sessao', '1'); sessaoCaiu = false; }
     else { sessaoCaiu = !!guardado('sessao') && !saindo; guardar('sessao', ''); }
     saindo = false;
-    if (!mesmaConta) { assinatura = null; carregarAssinatura(); }
+    if (!mesmaConta) { assinatura = null; carregarAssinatura(); contaMudou(); }
     if (mesmaConta) return; // nada mudou: não redesenha por cima do que está sendo digitado
     if (criador) restaurarRascunho();
     if (!pronto) return;
@@ -3037,6 +3136,148 @@ service cloud.firestore {
         && ((plano().plano == 'plus' && resource.data.plus == true)
           || (plano().plano == 'premium' && jogo in plano().jogos)));
     }
+
+    // Jogos enviados por usuários. Cada conta tem 5 vagas: {conta}_1 até {conta}_5.
+    // O autor cria um rascunho e manda para análise. Só o dono do site aprova.
+    match /envios/{envio} {
+      function meu() {
+        return request.auth != null && envio in [
+          request.auth.uid + '_1', request.auth.uid + '_2', request.auth.uid + '_3',
+          request.auth.uid + '_4', request.auth.uid + '_5'];
+      }
+      function pasta() {
+        return 'envios/' + request.auth.uid + '/' + envio.split('_')[1] + '/';
+      }
+      function valido(d) {
+        return d.keys().hasOnly([
+            'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
+            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm'
+          ])
+          && d.autor == request.auth.uid
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.categoria is string && d.categoria.size() <= 30
+          && d.resumo is string && d.resumo.size() <= 160
+          && d.descricao is string && d.descricao.size() <= 3000
+          && d.tags is list && d.tags.size() <= 10
+          && d.versao is string && d.versao.size() <= 30
+          && d.capa is string && d.capa.size() <= 150000
+          && d.capa.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')
+          && d.link is string && d.link.size() <= 500
+          && (d.link == '' || d.link.matches('https://.+'))
+          && d.arquivos is list && d.arquivos.size() <= 4
+          && d.caminhos is list && d.caminhos.size() == d.arquivos.size()
+          && d.caminhos.hasOnly([pasta() + 'p0', pasta() + 'p1', pasta() + 'p2', pasta() + 'p3'])
+          && d.direitos == true;
+      }
+      allow read: if criador() || resource.data.estado == 'aprovado'
+        || (request.auth != null && resource.data.autor == request.auth.uid);
+      allow create: if meu() && valido(request.resource.data)
+        && request.resource.data.estado == 'rascunho'
+        && request.resource.data.criadoEm == request.time;
+      // O autor só pode mandar o próprio rascunho para análise. Depois disso nada muda.
+      allow update: if (meu()
+          && resource.data.estado == 'rascunho'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'enviadoEm'])
+          && request.resource.data.estado == 'pendente'
+          && request.resource.data.enviadoEm == request.time
+          && (resource.data.link != '') != (resource.data.caminhos.size() > 0))
+        // A aprovação vale só para a versão e os arquivos que o dono do site viu.
+        || (criador()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['estado', 'motivo', 'analisadoEm', 'versaoAprovada', 'selos'])
+          && ((request.resource.data.estado == 'aprovado'
+              && resource.data.estado == 'pendente'
+              && request.resource.data.versaoAprovada == resource.data.enviadoEm
+              && request.resource.data.selos is list
+              && request.resource.data.selos.size() == resource.data.caminhos.size())
+            || (request.resource.data.estado == 'recusado'
+              && resource.data.estado in ['pendente', 'aprovado']
+              && request.resource.data.motivo is string
+              && request.resource.data.motivo.size() <= 500)));
+      allow delete: if criador() || meu();
+
+      // Capturas de tela do envio.
+      match /extra/imagens {
+        function pai() {
+          return get(/databases/$(database)/documents/envios/$(envio)).data;
+        }
+        allow read: if criador() || meu() || pai().estado == 'aprovado';
+        allow create, update: if meu() && pai().estado == 'rascunho'
+          && request.resource.data.keys().hasOnly(['lista'])
+          && request.resource.data.lista is list
+          && request.resource.data.lista.size() <= 4;
+        allow delete: if criador() || meu();
+      }
+    }
+
+    // Biblioteca de cada conta (jogos baixados e marcados).
+    match /bibliotecas/{conta} {
+      allow read: if request.auth != null && request.auth.uid == conta;
+      allow create, update: if request.auth != null && request.auth.uid == conta
+        && request.resource.data.keys().hasOnly(['baixados', 'marcas'])
+        && request.resource.data.baixados is list && request.resource.data.baixados.size() <= 200
+        && request.resource.data.marcas is map && request.resource.data.marcas.size() <= 200;
+    }
+  }
+}
+`;
+
+/* Storage: fotos de perfil e arquivos dos jogos enviados */
+const regrasStorage = () => `rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Fotos do perfil: cada pessoa só envia as próprias.
+    match /usuarios/{uid}/{arquivo} {
+      allow read: if true;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.contentType.matches('image/(png|jpeg|webp|gif)')
+        && (
+          (arquivo.matches('avatar-.*') && request.resource.size < 8 * 1024 * 1024)
+          || (arquivo.matches('capa-.*')
+              && request.resource.contentType.matches('image/(png|jpeg|webp)')
+              && request.resource.size < 10 * 1024 * 1024)
+        );
+    }
+
+    // Arquivos dos jogos enviados: envios/{conta}/{vaga}/{p0 a p3}
+    match /envios/{uid}/{vaga}/{arquivo} {
+      function criador() {
+        return request.auth != null && request.auth.token.email == '${EMAILS_DO_CRIADOR[0]}';
+      }
+      function meu() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function registro() {
+        let id = uid + '_' + vaga;
+        return firestore.get(/databases/(default)/documents/envios/$(id));
+      }
+      function semRegistro() {
+        let id = uid + '_' + vaga;
+        return !firestore.exists(/databases/(default)/documents/envios/$(id));
+      }
+      function liberado() {
+        let r = registro().data;
+        return r.estado == 'aprovado'
+          && ('envios/' + uid + '/' + vaga + '/' + arquivo) in r.caminhos
+          && resource.generation in r.selos;
+      }
+      function esperado() {
+        let r = registro().data;
+        return r.estado == 'rascunho' && ('envios/' + uid + '/' + vaga + '/' + arquivo) in r.caminhos;
+      }
+      // Público: só jogo aprovado, e só o mesmo arquivo que foi analisado.
+      allow read: if criador() || liberado();
+      // Envio: só enquanto o registro é um rascunho, e só os arquivos declarados nele.
+      allow create, update: if meu()
+        && vaga in ['1', '2', '3', '4', '5']
+        && arquivo.matches('p[0-3]')
+        && request.resource.size <= 5 * 1024 * 1024 * 1024 * 1024
+        && request.resource.contentType == 'application/octet-stream'
+        && esperado();
+      allow delete: if criador() || (meu() && (semRegistro() || registro().data.estado != 'aprovado'));
+    }
   }
 }
 `;
@@ -3048,7 +3289,9 @@ function abaAssinaturas() {
   <div class="acoes"><button class="btn cheio" data-acao="ativar-plano">Ativar assinatura</button></div></div>
   <div class="bloco"><h3>Assinantes</h3><div id="assinantes" class="lista">Carregando...</div></div>
   <div class="bloco"><h3>Regras do Firebase (faça isto primeiro)</h3><ol><li>Abra o <a class="link" href="https://console.firebase.google.com/project/lonelyexe/firestore/rules" target="_blank" rel="noopener">console do Firebase</a>, em <b>Firestore Database &gt; Regras</b>.</li><li>Guarde uma cópia das regras atuais. Estas já incluem os perfis; se você tiver outras, junte-as.</li><li>Cole e toque em <b>Publicar</b>. São elas que impedem alguém de se dar um plano ou pegar um link sem pagar.</li></ol>
-  <textarea class="regras" id="regras" readonly spellcheck="false" aria-label="Regras do Firestore">${h(regrasFirebase())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras">Copiar regras</button></div></div>`;
+  <textarea class="regras" id="regras" readonly spellcheck="false" aria-label="Regras do Firestore">${h(regrasFirebase())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras">Copiar regras do Firestore</button></div>
+  <p>Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
+  <textarea class="regras" id="regras-storage" readonly spellcheck="false" aria-label="Regras do Storage">${h(regrasStorage())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras-storage">Copiar regras do Storage</button></div></div>`;
 }
 async function listarAssinantes() {
   const alvo = $('#assinantes'); if (!alvo) return;
@@ -3102,7 +3345,8 @@ Object.assign(acoes, {
     if (confirmar(b)) return;
     try { await window.fbPlanos.encerrar(v); recado('Assinatura encerrada'); listarAssinantes(); } catch (e) { console.warn(e); recado('Não consegui encerrar.', true); }
   },
-  'copiar-regras': () => copiar($('#regras').value, 'Regras copiadas'),
+  'copiar-regras': () => copiar($('#regras').value, 'Regras do Firestore copiadas'),
+  'copiar-regras-storage': () => copiar($('#regras-storage').value, 'Regras do Storage copiadas'),
   'frase-ia': v => { const f = rascunho?.frases?.[+v], campo = $('#e-resumo'); if (!f || !campo) return; campo.value = f; rascunho.mexido = true; recolher(); marcarRascunho(); recado('Frase trocada'); },
   'testar-ia': async (_, b) => {
     const chave = $('#c-gemini').value.trim(); if (!chave) return recado('Cole a chave primeiro.', true);
@@ -3320,6 +3564,484 @@ document.addEventListener('submit', e => {
   if (e.target.id === 'adm-form') { e.preventDefault(); const c = $('#adm-texto'), t = c.value.trim(); if (t && dono() && !admPensando) { c.value = ''; admPerguntar(t); } }
 });
 
+
+/* =====================================================================
+   ENVIOS DOS USUÁRIOS
+   Qualquer conta envia um jogo; ele só entra no catálogo depois que o
+   ADM aprova. Quem garante isso são as regras do Firebase: o autor não
+   aprova nem muda nada depois de enviar. Dados e imagens ficam no
+   Firestore; arquivos, no Storage, com um manifesto (nome, caminho,
+   tamanho e SHA-256).
+   ===================================================================== */
+// bytes: 5 TiB é o máximo de um objeto no Cloud Storage
+const LIMITE = { vagas: 5, arquivos: 4, bytes: 5 * 1024 ** 4, telas: 4 };
+const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const SHA_OK = /^[0-9a-f]{64}$/;
+const ESTADOS = { rascunho: 'Incompleto', pendente: 'Em análise', aprovado: 'Publicado', recusado: 'Recusado' };
+const texto = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const linkSeguro = v => { try { const u = new URL(texto(v, 500)); return u.protocol === 'https:' && u.hostname.includes('.') ? u.href : ''; } catch { return ''; } };
+
+/* ----- SHA-256 em pedaços: arquivo grande não precisa caber na memória ----- */
+const K256 = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+function novoSha256() {
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const W = new Uint32Array(64), resto = new Uint8Array(64);
+  let sobra = 0, total = 0;
+  function bloco(p, i) {
+    for (let t = 0; t < 16; t++, i += 4) W[t] = (p[i] << 24) | (p[i + 1] << 16) | (p[i + 2] << 8) | p[i + 3];
+    for (let t = 16; t < 64; t++) {
+      const x = W[t - 15], y = W[t - 2];
+      W[t] = W[t - 16] + W[t - 7] + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10));
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], j = H[7];
+    for (let t = 0; t < 64; t++) {
+      const t1 = (j + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + K256[t] + W[t]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      j = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += j;
+  }
+  return {
+    juntar(p) {
+      total += p.length; let i = 0;
+      if (sobra) { i = Math.min(64 - sobra, p.length); resto.set(p.subarray(0, i), sobra); sobra += i; if (sobra === 64) { bloco(resto, 0); sobra = 0; } }
+      for (; i + 64 <= p.length; i += 64) bloco(p, i);
+      if (i < p.length) { resto.set(p.subarray(i)); sobra = p.length - i; }
+    },
+    fim() {
+      const fecho = new Uint8Array(sobra < 56 ? 64 : 128), v = new DataView(fecho.buffer);
+      fecho.set(resto.subarray(0, sobra)); fecho[sobra] = 0x80;
+      v.setUint32(fecho.length - 8, Math.floor(total / 0x20000000)); v.setUint32(fecho.length - 4, (total * 8) >>> 0);
+      for (let i = 0; i < fecho.length; i += 64) bloco(fecho, i);
+      return [...H].map(n => n.toString(16).padStart(8, '0')).join('');
+    }
+  };
+}
+async function sha256Arquivo(arquivo, andamento) {
+  const s = novoSha256(), passo = 2 * 1048576;
+  for (let i = 0; i < arquivo.size; i += passo) {
+    s.juntar(new Uint8Array(await arquivo.slice(i, i + passo).arrayBuffer()));
+    andamento?.(Math.min(1, (i + passo) / arquivo.size));
+  }
+  return s.fim();
+}
+
+/* ----- jogos aprovados entram no catálogo ----- */
+// tudo que vem de outro usuário é conferido campo a campo antes de ir para a tela
+function paraJogo(e) {
+  const partes = /^([^/]+)_([1-5])$/.exec(e.id || '');
+  if (!partes || e.autor !== partes[1] || !texto(e.nome, 80).trim()) return null;
+  const [, autor, vaga] = partes, caminhoOk = new RegExp(`^envios/${autor.replace(/[^A-Za-z0-9]/g, '.')}/${vaga}/p[0-3]$`);
+  const arquivos = (Array.isArray(e.arquivos) ? e.arquivos : []).slice(0, LIMITE.arquivos)
+    .filter(a => a && typeof a.caminho === 'string' && caminhoOk.test(a.caminho))
+    .map(a => ({ nome: texto(a.nome, 120) || 'arquivo', caminho: a.caminho, tamanho: +a.tamanho > 0 ? +a.tamanho : 0, sha256: SHA_OK.test(a.sha256) ? a.sha256 : '' }));
+  return {
+    id: `u-${e.id}-${Math.floor(e.criadoMs / 1000)}`, registro: e.id, autor, comunidade: true,
+    nome: texto(e.nome, 80), categoria: CATEGORIAS.includes(e.categoria) ? e.categoria : CATEGORIAS[0],
+    resumo: texto(e.resumo, 160), descricao: texto(e.descricao, 3000), versao: texto(e.versao, 30),
+    tags: (Array.isArray(e.tags) ? e.tags : []).filter(t => typeof t === 'string' && t.trim()).slice(0, 10).map(t => t.slice(0, 30)),
+    capa: FOTO_OK.test(e.capa) ? e.capa : '', imagens: [], arquivos, link: arquivos.length ? '' : linkSeguro(e.link),
+    tamanho: arquivos.reduce((n, a) => n + a.tamanho, 0), criado: e.analisadoMs || e.enviadoMs || e.criadoMs || 0
+  };
+}
+let marcaComunidade = '';
+async function carregarComunidade() {
+  if (!window.fbEnvios) return;
+  const antes = comunidadeEstado;
+  try { comunidade = (await window.fbEnvios.publicados()).map(paraJogo).filter(Boolean); comunidadeEstado = 'ok'; }
+  catch (e) { console.warn(e); comunidadeEstado = 'erro'; }
+  const marca = comunidade.map(j => j.id).sort().join(), r = rotaAtual();
+  const mudou = marca !== marcaComunidade || (antes === 'esperando' && r.startsWith('jogo-u-')); marcaComunidade = marca;
+  if (!pronto || !mudou) return;
+  menu(r);
+  const foco = document.activeElement;
+  if (['painel', 'entrar', 'enviar'].includes(r) || r.startsWith('perfil-') || (foco?.closest?.('#tela') && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName))) return;
+  if (r.startsWith('jogo-') && acharJogo(r.slice(5))) registrarVisto(r.slice(5));
+  desenhar();
+}
+async function detalharComunidade(j) {
+  if (j.detalhado || !window.fbEnvios) return;
+  j.detalhado = true;
+  const [telas, nome] = await Promise.all([
+    window.fbEnvios.imagens(j.registro).catch(() => []),
+    Promise.resolve(window.fbPerfil?.ler(j.autor)).then(p => texto(p?.nome, 40)).catch(() => '')
+  ]);
+  j.imagens = (Array.isArray(telas) ? telas : []).filter(u => FOTO_OK.test(u)).slice(0, LIMITE.telas); j.dev = nome;
+  if ((j.imagens.length || nome) && rotaAtual() === 'jogo-' + j.id) desenhar();
+}
+const botoesComunidade = j => `<div class="arquivos-jogo">${j.arquivos.map((a, i) => `<button class="baixar" data-acao="env-baixar" data-v="${h(j.id)}" data-i="${i}"><span class="baixar-ic">${ic('baixar')}</span><span class="baixar-txt"><b>${j.arquivos.length > 1 ? `Baixar arquivo ${i + 1}` : 'Baixar jogo'}</b><small>${h(a.nome)}</small></span><span class="baixar-tam">${mb(a.tamanho)}</span></button>`).join('')}</div>`;
+function notaComunidade(j) {
+  queueMicrotask(() => detalharComunidade(j));
+  return `<div class="nota-comunidade"><p><b>Jogo da comunidade</b>, enviado por <a class="elo" href="#perfil-${h(j.autor)}">${h(j.dev || 'um usuário')}</a> e liberado pelo administrador. Passe o antivírus antes de abrir.</p>
+  ${j.link ? `<p class="hash">O download abre em ${h(new URL(j.link).hostname)}</p>` : j.arquivos.filter(a => a.sha256).map(a => `<p class="hash">SHA-256 de ${h(a.nome)}: ${a.sha256}</p>`).join('')}
+  ${dono() ? '<a class="btn peq" href="#painel" data-acao="ap-abrir">Moderar</a>' : ''}</div>`;
+}
+const conviteDeEnvio = () => dono() ? '' : `<a class="convite envie" href="#enviar"><div><h2>Fez um jogo? Publique aqui</h2><p>Envie pela sua conta. Ele aparece no site depois da aprovação.</p><span class="btn cheio">Enviar jogo</span></div></a>`;
+
+/* ----- tela "Enviar jogo" ----- */
+const envioVazio = () => ({ campos: { nome: '', categoria: CATEGORIAS[0], resumo: '', descricao: '', tags: '', versao: '', link: '' }, como: 'link', capa: null, telas: [], arquivos: [], direitos: false, registro: '' });
+let envio = envioVazio(), contaDoEnvio = '', subindo = null, meusEnvios = null, avisoEnvio = '';
+function telaEnviar() {
+  const topo = titulo('enviar', 'Enviar jogo');
+  if (!usuario) return `${topo}<div class="vazio">Entre na sua conta para enviar um jogo.<a class="btn cheio" href="#entrar">Entrar ou criar conta</a></div>`;
+  if (contaDoEnvio !== usuario.uid) { envio = envioVazio(); meusEnvios = null; avisoEnvio = ''; contaDoEnvio = usuario.uid; }
+  queueMicrotask(carregarMeusEnvios);
+  return `${topo}${dono() ? '<div class="aviso"><span>Você é o ADM: para publicar direto, use o Painel do criador.</span><a class="btn peq" href="#painel">Abrir painel</a></div>' : ''}
+  <ol class="passos-envio"><li><b>Você envia</b><small>Dados, imagens e o download</small></li><li><b>O ADM analisa</b><small>Nada aparece antes disso</small></li><li><b>Entra no catálogo</b><small>Com o seu nome na página</small></li></ol>
+  <div id="area-envio">${subindo ? andamentoEnvio() : formularioEnvio()}</div>
+  ${titulo('relogio', 'Meus envios')}<div id="meus-envios">${listaMeusEnvios()}</div>`;
+}
+const nomesDe = l => l.length ? l.map(a => `${h(a.name)} (${mb(a.size)})`).join(', ') : 'Nenhum arquivo escolhido';
+function formularioEnvio() {
+  const c = envio.campos;
+  const campo = (id, rot, extra = '', classe = '') => `<div class="campo ${classe}"><label for="v-${id}">${rot}</label><input id="v-${id}" data-env="${id}" value="${h(c[id])}" autocomplete="off" ${extra}></div>`;
+  const escolher = (id, rot, aceita, dica, lista, varios) => `<div class="campo todo"><label for="v-${id}">${rot}</label><input type="file" id="v-${id}" data-env-arq="${id}" accept="${aceita}" ${varios ? 'multiple' : ''}><small>${dica}</small><small class="escolhidos" data-lista="${id}">${nomesDe(lista)}</small></div>`;
+  return `<form id="form-envio" class="bloco" novalidate>
+  <div class="campos">${campo('nome', 'Nome do jogo', 'maxlength="80"')}
+  <div class="campo"><label for="v-categoria">Categoria</label><select id="v-categoria" data-env="categoria">${CATEGORIAS.map(x => `<option ${x === c.categoria ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+  ${campo('resumo', 'Frase curta (opcional)', 'maxlength="160"', 'todo')}
+  <div class="campo todo"><label for="v-descricao">Descrição</label><textarea id="v-descricao" data-env="descricao" maxlength="3000">${h(c.descricao)}</textarea></div>
+  ${campo('tags', 'Etiquetas, separadas por vírgula (opcional)', 'maxlength="200"')}${campo('versao', 'Versão (opcional)', 'maxlength="30"')}
+  ${escolher('capa', 'Capa (opcional)', 'image/png,image/jpeg,image/webp', 'Sem capa, o site cria uma para você.', envio.capa ? [envio.capa] : [])}
+  ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
+  <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
+    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive, MediaFire, itch.io e outros</small></span></label>
+    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''}><span><b>Enviar o arquivo</b><small>Até ${LIMITE.arquivos} arquivos de até 5 TB cada (o máximo do Storage)</small></span></label></fieldset>
+  <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
+    : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Para um jogo com várias pastas, compacte tudo em um .zip. Não feche o site durante o envio.', envio.arquivos, true)}</div>
+  <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
+  <p class="envio-aviso" id="envio-aviso" role="alert">${h(avisoEnvio)}</p>
+  <div class="acoes"><button class="btn cheio grande" type="submit">${ic('enviar')}Enviar para análise</button></div></form>`;
+}
+const andamentoEnvio = () => `<div class="bloco envio-andando"><h3 id="envio-passo">${h(subindo.texto)}</h3>
+  <div class="dl-trilho" role="progressbar" aria-label="Progresso do envio" aria-valuemin="0" aria-valuemax="100"><i style="width:${subindo.parte * 100}%"></i></div>
+  <p id="envio-num">${h(subindo.numeros)}</p><p class="envio-aviso" id="envio-dica">${h(subindo.dica)}</p>
+  <div class="acoes"><button class="btn" data-acao="env-pausar" ${subindo.tarefa ? '' : 'hidden'}>${subindo.pausado ? 'Continuar' : 'Pausar'}</button><button class="btn perigo" data-acao="env-cancelar">Cancelar envio</button></div></div>`;
+function pintarEnvio() {
+  if (!subindo || !$('#envio-passo')) return;
+  $('#envio-passo').textContent = subindo.texto; $('#envio-num').textContent = subindo.numeros; $('#envio-dica').textContent = subindo.dica;
+  const trilho = $('.envio-andando .dl-trilho'); trilho.firstElementChild.style.width = subindo.parte * 100 + '%'; trilho.setAttribute('aria-valuenow', Math.round(subindo.parte * 100));
+  const p = $('[data-acao="env-pausar"]'); p.hidden = !subindo.tarefa; p.textContent = subindo.pausado ? 'Continuar' : 'Pausar';
+}
+function conferirEnvio() {
+  const c = envio.campos;
+  if (c.nome.trim().length < 2) return ['Escreva o nome do jogo.', 'v-nome'];
+  if (c.descricao.trim().length < 10) return ['Escreva uma descrição com pelo menos 10 letras.', 'v-descricao'];
+  const imagens = [envio.capa, ...envio.telas].filter(Boolean);
+  if (imagens.some(a => !/^image\/(png|jpeg|webp)$/.test(a.type))) return ['Use imagens PNG, JPG ou WEBP.', 'v-capa'];
+  if (envio.telas.length > LIMITE.telas) return [`Escolha no máximo ${LIMITE.telas} capturas de tela.`, 'v-telas'];
+  if (envio.como === 'link') { if (!linkSeguro(c.link.trim())) return ['Cole um link completo, começando com https://', 'v-link']; }
+  else {
+    if (!envio.arquivos.length) return ['Escolha o arquivo do jogo.', 'v-arquivos'];
+    if (envio.arquivos.length > LIMITE.arquivos) return [`Escolha no máximo ${LIMITE.arquivos} arquivos, ou compacte em um .zip.`, 'v-arquivos'];
+    if (envio.arquivos.some(a => !a.size)) return ['Um dos arquivos está vazio.', 'v-arquivos'];
+    if (envio.arquivos.some(a => a.size > LIMITE.bytes)) return ['Cada arquivo pode ter no máximo 5 TB, o limite do Storage. Para jogos maiores, use um link.', 'v-arquivos'];
+  }
+  if (!envio.direitos) return ['Marque a declaração sobre os direitos do jogo.', 'v-direitos'];
+  return null;
+}
+async function fotoPequena(blob, lado, teto) {
+  for (const f of [1, .8, .64, .5, .38]) {
+    let s; try { s = await reduzir(blob, Math.round(lado * f)); } catch { throw new Falha('Não consegui abrir uma das imagens. Tente outra.'); }
+    if (s.length <= teto) return s;
+  }
+  throw new Falha('Uma das imagens ficou grande demais. Tente outra.');
+}
+const erroDeEnvio = e => e instanceof Falha ? e.message
+  : e?.code === 'permission-denied' ? 'O Firebase recusou o envio. Se o site acabou de ser atualizado, o ADM precisa publicar as regras novas.'
+  : String(e?.code).startsWith('storage/') ? 'Não consegui enviar o arquivo. O envio de arquivos pode não estar ativado neste site: tente usar um link.'
+  : 'Não consegui enviar. Confira a internet e tente de novo.';
+async function enviarJogo() {
+  if (subindo) return;
+  const problema = conferirEnvio() || (!window.fbEnvios && ['O sistema de envios ainda está carregando. Tente de novo.', '']);
+  if (problema) { avisoEnvio = problema[0]; $('#envio-aviso').textContent = avisoEnvio; problema[1] && $('#' + problema[1])?.focus(); return; }
+  const conta = usuario.uid, e = envio, c = e.campos, enviados = e.como === 'arquivo' ? e.arquivos : [];
+  const passo = (t, parte = 0, numeros = '') => { Object.assign(subindo, { texto: t, parte, numeros }); pintarEnvio(); };
+  const seguir = () => { if (subindo.cancelado || usuario?.uid !== conta) throw new Falha('Envio cancelado.'); };
+  const agora = subindo = { texto: 'Preparando o envio...', parte: 0, numeros: '', dica: '', tarefa: null, pausado: false, cancelado: false };
+  avisoEnvio = ''; desenhar(); scrollTo(0, 0);
+  try {
+    let meus = await window.fbEnvios.meus(conta); seguir();
+    const sobra = meus.find(m => m.id === e.registro && m.estado === 'rascunho'); // tentativa que falhou antes
+    if (sobra) { await excluirEnvio(sobra); meus = meus.filter(m => m !== sobra); }
+    const vaga = Array.from({ length: LIMITE.vagas }, (_, i) => i + 1).find(n => !meus.some(m => m.id === `${conta}_${n}`));
+    if (!vaga) throw new Falha(`Sua conta já usa os ${LIMITE.vagas} envios. Exclua um em "Meus envios" para mandar outro.`);
+    passo('Preparando as imagens...');
+    const origem = e.capa || await (await fetch(await gerarCapa({ nome: c.nome.trim(), categoria: c.categoria }))).blob();
+    const capa = await fotoPequena(origem, 520, 100000), telas = [];
+    for (const t of e.telas) telas.push(await fotoPequena(t, 960, 150000));
+    const arquivos = [];
+    for (const [i, a] of enviados.entries()) {
+      seguir(); passo(`Calculando a verificação de ${a.name}...`);
+      const sha256 = await sha256Arquivo(a, p => { seguir(); passo(subindo.texto, p, `${Math.round(p * 100)}%`); });
+      arquivos.push({ nome: a.name.slice(0, 120), caminho: `envios/${conta}/${vaga}/p${i}`, tamanho: a.size, sha256 });
+    }
+    seguir(); passo('Salvando os dados do jogo...');
+    const id = `${conta}_${vaga}`;
+    await window.fbEnvios.criar(id, {
+      autor: conta, estado: 'rascunho', nome: c.nome.trim(), categoria: c.categoria, resumo: c.resumo.trim(), descricao: c.descricao.trim(),
+      tags: [...new Set(c.tags.split(',').map(t => t.trim().slice(0, 30)).filter(Boolean))].slice(0, 10), versao: c.versao.trim(), capa,
+      link: enviados.length ? '' : linkSeguro(c.link.trim()), arquivos, caminhos: arquivos.map(a => a.caminho), direitos: true
+    });
+    e.registro = id;
+    if (telas.length) await window.fbEnvios.guardarImagens(id, telas);
+    for (const [i, a] of enviados.entries()) {
+      seguir(); passo(`Enviando ${a.name}${enviados.length > 1 ? ` (${i + 1} de ${enviados.length})` : ''}`, 0, `0 de ${mb(a.size)}`);
+      const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e envie por link: o envio de arquivos pode não estar ativado.'); pintarEnvio(); }, 25000);
+      try {
+        agora.tarefa = window.fbEnvios.subir(arquivos[i].caminho, a, arquivos[i].nome, (feito, total) => {
+          if (feito > 0) { clearTimeout(parado); agora.dica = ''; }
+          passo(agora.texto, total ? feito / total : 0, `${feito ? mb(feito) : '0'} de ${mb(total)}`);
+        });
+        pintarEnvio(); await agora.tarefa.fim;
+      } finally { clearTimeout(parado); agora.tarefa = null; agora.pausado = false; }
+    }
+    seguir(); passo('Mandando para análise...', 1);
+    await window.fbEnvios.submeter(id);
+    envio = envioVazio(); recado('Enviado! O jogo aparece no site depois que o ADM liberar.');
+  } catch (erro) {
+    if (agora.cancelado || usuario?.uid !== conta) {
+      avisoEnvio = 'Envio cancelado.';
+      const sobra = usuario?.uid === conta && e.registro && (await window.fbEnvios.meus(conta).catch(() => [])).find(m => m.id === e.registro && m.estado === 'rascunho');
+      if (sobra) await excluirEnvio(sobra).catch(x => console.warn(x));
+    } else { if (!(erro instanceof Falha)) console.warn(erro); avisoEnvio = erroDeEnvio(erro); }
+  } finally {
+    subindo = null; meusEnvios = null;
+    if (rotaAtual() === 'enviar') desenhar();
+  }
+}
+// apaga o registro e os arquivos; num jogo publicado o registro sai primeiro, que é o que libera os arquivos
+async function excluirEnvio(m) {
+  const pasta = `envios/${String(m.id).replace(/_([1-5])$/, '/$1')}/`;
+  const caminhos = (Array.isArray(m.caminhos) ? m.caminhos : []).filter(c => typeof c === 'string' && c.startsWith(pasta));
+  const limparArquivos = () => Promise.all(caminhos.map(c => window.fbEnvios.apagarArquivo(c).catch(e => console.warn(e))));
+  if (m.estado !== 'aprovado') await limparArquivos();
+  await window.fbEnvios.apagar(m.id);
+  if (m.estado === 'aprovado') { await limparArquivos(); await carregarComunidade(); }
+}
+async function carregarMeusEnvios() {
+  const conta = usuario?.uid; if (!conta || !window.fbEnvios) return;
+  let lista;
+  try { lista = (await window.fbEnvios.meus(conta)).sort((a, b) => b.criadoMs - a.criadoMs); }
+  catch (e) { console.warn(e); lista = 'erro'; }
+  if (usuario?.uid !== conta) return;
+  meusEnvios = lista;
+  const caixa = $('#meus-envios'); if (caixa) caixa.innerHTML = listaMeusEnvios();
+}
+const seloEstado = e => `<span class="estado-envio ${h(e)}">${ESTADOS[e] || 'Desconhecido'}</span>`;
+function listaMeusEnvios() {
+  if (meusEnvios === null) return '<div class="vazio">Carregando seus envios...</div>';
+  if (meusEnvios === 'erro') return '<div class="vazio">Não consegui carregar seus envios. Se o site acabou de ser atualizado, o ADM precisa publicar as regras novas.</div>';
+  if (!meusEnvios.length) return '<div class="vazio">Você ainda não enviou nenhum jogo.</div>';
+  return `<p class="nota-plano">${meusEnvios.length} de ${LIMITE.vagas} envios usados.</p><div class="lista">${meusEnvios.map(m => {
+    const j = comunidade.find(x => x.registro === m.id);
+    return `<div class="item"><img src="${FOTO_OK.test(m.capa) ? m.capa : ''}" alt=""><div class="nome"><b>${h(texto(m.nome, 80))}</b>${seloEstado(m.estado)}
+    ${m.estado === 'recusado' && m.motivo ? `<small>Motivo: ${h(texto(m.motivo, 500))}</small>` : m.estado === 'rascunho' ? '<small>O envio não terminou. Exclua e envie de novo.</small>' : ''}</div>
+    ${m.estado === 'aprovado' && j ? `<a class="btn peq" href="#jogo-${h(j.id)}">Ver no site</a>` : ''}<button class="btn peq perigo" data-acao="env-excluir" data-v="${h(m.id)}" ${subindo ? 'disabled' : ''}>Excluir</button></div>`;
+  }).join('')}</div>`;
+}
+
+/* ----- painel do ADM: aprovações ----- */
+let analise = null;
+function marcarPendentes(n) {
+  pendentes = n;
+  const t = $('[data-acao="aba"][data-v="aprovacoes"]'); if (t) t.textContent = rotuloAprovacoes();
+  if (pronto) menu(rotaAtual());
+}
+const rotuloAprovacoes = () => 'Aprovações' + (pendentes ? ` (${pendentes})` : '');
+async function contarPendentes() {
+  if (!dono() || !window.fbEnvios) return;
+  try { marcarPendentes((await window.fbEnvios.porEstado('pendente')).length); } catch (e) { console.warn(e); }
+}
+function abaAprovacoes() { queueMicrotask(carregarAnalise); return `<div id="aprovacoes">${analiseHtml()}</div>`; }
+async function carregarAnalise() {
+  if (!dono() || !window.fbEnvios) return;
+  try {
+    const [pendente, aprovado, recusado] = await Promise.all(['pendente', 'aprovado', 'recusado'].map(x => window.fbEnvios.porEstado(x)));
+    analise = { pendente: pendente.sort((a, b) => a.enviadoMs - b.enviadoMs), aprovado, recusado };
+    marcarPendentes(pendente.length);
+  } catch (e) { console.warn(e); analise = 'erro'; }
+  const caixa = $('#aprovacoes'); if (!caixa || !dono()) return;
+  caixa.innerHTML = analiseHtml();
+  if (analise !== 'erro') analise.pendente.forEach(completarAnalise);
+}
+function analiseHtml() {
+  if (analise === null) return '<div class="vazio">Carregando os envios...</div>';
+  if (analise === 'erro') return '<div class="vazio">Não consegui carregar os envios. Publique as regras novas (aba Assinaturas) e tente de novo.<button class="btn" data-acao="ap-atualizar">Tentar de novo</button></div>';
+  const resto = (l, nome, extra) => l.length ? `<h3 class="sub-analise">${nome}</h3><div class="lista">${l.map(m => `<div class="item"><img src="${FOTO_OK.test(m.capa) ? m.capa : ''}" alt=""><div class="nome"><b>${h(texto(m.nome, 80))}</b>${seloEstado(m.estado)}<small class="hash">Conta ${h(m.autor)}</small></div>${extra(m)}<button class="btn peq perigo" data-acao="ap-apagar" data-v="${h(m.id)}">Apagar</button></div>`).join('')}</div>` : '';
+  return `<div class="acoes"><button class="btn peq" data-acao="ap-atualizar">Atualizar lista</button></div>
+  ${analise.pendente.length ? analise.pendente.map(cartaAnalise).join('') : '<div class="vazio">Nenhum jogo esperando aprovação.</div>'}
+  ${resto(analise.aprovado, 'No ar', m => `<button class="btn peq" data-acao="ap-retirar" data-v="${h(m.id)}">Tirar do ar</button>`)}
+  ${analise.aprovado.length ? '<small class="dica-analise">Tirar do ar bloqueia novos downloads pelo site. Quem já abriu o link direto de um arquivo ainda consegue usá-lo: para apagar os arquivos de vez, use Apagar.</small>' : ''}
+  ${resto(analise.recusado, 'Recusados', () => '')}`;
+}
+function cartaAnalise(m) {
+  const arquivos = Array.isArray(m.arquivos) ? m.arquivos.slice(0, LIMITE.arquivos) : [], link = linkSeguro(m.link);
+  const tags = Array.isArray(m.tags) ? m.tags.filter(t => typeof t === 'string').slice(0, 10) : [];
+  return `<article class="analise" data-envio="${h(m.id)}">
+  <div class="analise-topo"><img src="${FOTO_OK.test(m.capa) ? m.capa : ''}" alt="Capa enviada"><div><h3>${h(texto(m.nome, 80))}</h3>
+  <small>${h(texto(m.categoria, 30))}${m.versao ? ' · v' + h(texto(m.versao, 30)) : ''} · enviado em ${dia(m.enviadoMs)}</small>
+  <small>Por <a class="elo" href="#perfil-${h(m.autor)}" data-autor>ver perfil</a></small><small class="hash">Conta ${h(m.autor)}</small></div></div>
+  ${m.resumo ? `<p><b>${h(texto(m.resumo, 160))}</b></p>` : ''}<p class="texto">${h(texto(m.descricao, 3000))}</p>
+  ${tags.length ? `<div class="tags">${tags.map(t => `<span class="pilula"># ${h(t.slice(0, 30))}</span>`).join('')}</div>` : ''}
+  <div class="analise-telas"></div>
+  ${arquivos.map((a, i) => { const sha = SHA_OK.test(a?.sha256) ? a.sha256 : ''; return `<div class="analise-arq"><b>${h(texto(a?.nome, 120))}</b>
+    <small>Informado: ${mb(+a?.tamanho || 0)} · no servidor: <span data-real="${i}">conferindo...</span></small><code class="hash">SHA-256 informado: ${sha || 'ausente'}</code>
+    <div class="acoes"><button class="btn peq" data-acao="ap-baixar" data-v="${h(m.id)}" data-i="${i}">Baixar para conferir</button>
+    ${sha ? `<label class="btn peq">Conferir arquivo baixado<input type="file" class="so-leitor" data-conferir="${sha}"></label><a class="btn peq" href="https://www.virustotal.com/gui/file/${sha}" target="_blank" rel="noopener noreferrer">Buscar no VirusTotal</a>` : ''}</div><p class="conferido" role="status"></p></div>`; }).join('')}
+  ${arquivos.length ? '<small class="dica-analise">Antes de aprovar: baixe, confira a verificação e envie o próprio arquivo a um antivírus, como o VirusTotal.</small>'
+    : link ? `<div class="analise-arq"><b>Download por link</b><code class="hash">${h(link)}</code><div class="acoes"><a class="btn peq" href="${h(link)}" target="_blank" rel="noopener noreferrer">Abrir o link</a></div><small class="dica-analise">Quem enviou pode trocar o arquivo desse link depois da aprovação.</small></div>`
+    : '<p class="conferido erro">Este envio não tem um download válido.</p>'}
+  <div class="campo"><label for="m-${h(m.id)}">Motivo (obrigatório para recusar)</label><input id="m-${h(m.id)}" maxlength="500" autocomplete="off"></div>
+  <div class="acoes"><button class="btn cheio" data-acao="ap-aprovar" data-v="${h(m.id)}">Aprovar e publicar</button><button class="btn perigo" data-acao="ap-recusar" data-v="${h(m.id)}">Recusar</button></div></article>`;
+}
+const cartaDe = id => document.querySelector(`.analise[data-envio="${CSS.escape(id)}"]`);
+async function completarAnalise(m) {
+  window.fbEnvios.imagens(m.id).then(l => {
+    const caixa = cartaDe(m.id)?.querySelector('.analise-telas');
+    if (caixa) caixa.innerHTML = (Array.isArray(l) ? l : []).filter(u => FOTO_OK.test(u)).slice(0, LIMITE.telas).map(u => `<img src="${u}" alt="Captura enviada">`).join('');
+  }).catch(e => console.warn(e));
+  Promise.resolve(window.fbPerfil?.ler(m.autor)).then(p => { const a = cartaDe(m.id)?.querySelector('[data-autor]'); if (a && p?.nome) a.textContent = texto(p.nome, 40); }).catch(e => console.warn(e));
+  (Array.isArray(m.arquivos) ? m.arquivos.slice(0, LIMITE.arquivos) : []).forEach(async (a, i) => {
+    let msg, ruim = true;
+    try {
+      const dados = await window.fbEnvios.info(a.caminho), real = dados.size;
+      (m.selos ||= [])[i] = Number(dados.generation);
+      ruim = real !== a.tamanho; msg = mb(real) + (ruim ? ' (DIFERENTE do informado)' : ' (confere)');
+    } catch (e) { console.warn(e); msg = 'não consegui ler o arquivo'; }
+    const s = cartaDe(m.id)?.querySelector(`[data-real="${i}"]`); if (s) { s.textContent = msg; s.className = ruim ? 'ruim' : 'bom'; }
+  });
+}
+const achaAnalise = id => analise && analise !== 'erro' ? [...analise.pendente, ...analise.aprovado, ...analise.recusado].find(m => m.id === id) : null;
+async function decidir(botao, tarefa, feito) {
+  botao.disabled = true;
+  try { await tarefa(); recado(feito); }
+  catch (e) { console.warn(e); botao.disabled = false; return recado(e?.code === 'permission-denied' ? 'O envio mudou ou as regras não permitem. Atualize a lista e confira de novo.' : 'Não consegui concluir. Tente de novo.', true); }
+  await Promise.all([carregarAnalise(), carregarComunidade()]);
+}
+
+/* ----- biblioteca guardada na conta ----- */
+let relogioBiblioteca, contaSincronizada = '';
+const baixadosDaConta = uid => lista_('baixados:' + uid).filter(x => typeof x === 'string');
+async function enviarBiblioteca() {
+  const u = usuario; if (!u || !window.fbBiblioteca) return;
+  if (contaSincronizada !== u.uid) return sincronizarBiblioteca();
+  try { await window.fbBiblioteca.gravar(u.uid, { baixados: baixadosDaConta(u.uid).slice(0, 200), marcas: biblioteca() }); guardar('sujo:' + u.uid, ''); }
+  catch (e) { console.warn(e); }
+}
+function marcarBiblioteca() {
+  if (!usuario) return;
+  guardar('sujo:' + usuario.uid, '1'); clearTimeout(relogioBiblioteca); relogioBiblioteca = setTimeout(enviarBiblioteca, 1200);
+}
+async function sincronizarBiblioteca() {
+  const u = usuario; if (!u || !window.fbBiblioteca) return;
+  let nuvem; try { nuvem = await window.fbBiblioteca.ler(u.uid); } catch (e) { console.warn(e); return; }
+  if (usuario?.uid !== u.uid) return;
+  // primeira vez neste aparelho, ou mudança que não subiu: soma os dois lados
+  const somar = !guardado('sinc:' + u.uid) || !!guardado('sujo:' + u.uid);
+  const marcasNuvem = Object.fromEntries(Object.entries(nuvem?.marcas || {}).filter(([, v]) => STATUS.some(s => s[0] === v)));
+  const marcas = !nuvem ? biblioteca() : somar ? { ...marcasNuvem, ...biblioteca() } : marcasNuvem;
+  const baixados = [...new Set([...baixadosDaConta(u.uid), ...(Array.isArray(nuvem?.baixados) ? nuvem.baixados.filter(x => typeof x === 'string') : [])])].slice(0, 200);
+  guardar(chaveBiblioteca(), Object.keys(marcas).length ? JSON.stringify(marcas) : '');
+  guardar('baixados:' + u.uid, baixados.length ? JSON.stringify(baixados) : '');
+  const historico = lista_('historico'), tem = new Set(historico.map(x => x.id));
+  const novos = baixados.filter(id => !tem.has(id)).map(id => ({ id, em: 0 }));
+  if (novos.length) guardar('historico', JSON.stringify([...historico, ...novos].slice(0, 200)));
+  guardar('sinc:' + u.uid, '1'); contaSincronizada = u.uid;
+  if ((!nuvem && (baixados.length || Object.keys(marcas).length)) || (nuvem && somar)) await enviarBiblioteca();
+  const r = rotaAtual(); if (pronto && (r === 'biblioteca' || r === 'favoritos' || r.startsWith('jogo-'))) desenhar();
+}
+
+function contaMudou() {
+  contaSincronizada = ''; clearTimeout(relogioBiblioteca); analise = null;
+  if (subindo && contaDoEnvio !== usuario?.uid) { subindo.cancelado = true; subindo.tarefa?.cancelar(); }
+  sincronizarBiblioteca();
+  if (dono()) contarPendentes(); else marcarPendentes(0);
+}
+// se o Firebase não responder, a página do jogo para de mostrar "Carregando"
+setTimeout(() => { if (comunidadeEstado !== 'esperando') return; comunidadeEstado = 'erro'; if (pronto && rotaAtual().startsWith('jogo-u-')) desenhar(); }, 12000);
+addEventListener('envios-pronto', () => { carregarComunidade(); contaMudou(); if (pronto && ['enviar', 'painel'].includes(rotaAtual())) desenhar(); });
+
+const baixouAntes = acoes.baixou, statusAntes = acoes.status, limparAntes = acoes.limpar;
+Object.assign(acoes, {
+  baixou: v => { baixouAntes(v); if (usuario) { guardar('baixados:' + usuario.uid, JSON.stringify([v, ...baixadosDaConta(usuario.uid).filter(x => x !== v)].slice(0, 200))); marcarBiblioteca(); } },
+  status: (v, b) => { statusAntes(v, b); if (usuario) { marcarBiblioteca(); if (contaSincronizada === usuario.uid && biblioteca()[b.dataset.jogo]) recado('Salvo na biblioteca da sua conta'); } },
+  limpar: (v, b) => {
+    if (b.textContent === 'Confirmar' && usuario) { clearTimeout(relogioBiblioteca); contaSincronizada = ''; ['sinc:', 'sujo:', 'baixados:'].forEach(k => guardar(k + usuario.uid, '')); }
+    limparAntes(v, b);
+  },
+  'env-baixar': async (id, b) => {
+    const a = acharJogo(id)?.arquivos?.[+b.dataset.i];
+    if (!a || !window.fbEnvios) return recado('Não achei esse arquivo.', true);
+    b.disabled = true;
+    try {
+      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
+      acoes.baixou(id); recado('O download vai começar');
+    } catch (e) { console.warn(e); recado('Não consegui buscar o arquivo. Tente de novo.', true); }
+    b.disabled = false;
+  },
+  'env-pausar': () => { if (!subindo?.tarefa) return; subindo.pausado = !subindo.pausado; subindo.tarefa[subindo.pausado ? 'pausar' : 'continuar'](); pintarEnvio(); },
+  'env-cancelar': (_, b) => { if (!subindo || confirmar(b, 'Cancelar mesmo')) return; subindo.cancelado = true; subindo.tarefa?.cancelar(); b.disabled = true; },
+  'env-excluir': async (id, b) => {
+    const m = Array.isArray(meusEnvios) && meusEnvios.find(x => x.id === id); if (!m || subindo || confirmar(b, 'Excluir de vez')) return;
+    b.disabled = true;
+    try { await excluirEnvio(m); recado('Envio excluído'); } catch (e) { console.warn(e); recado('Não consegui excluir.', true); }
+    carregarMeusEnvios();
+  },
+  'ap-abrir': () => { aba = 'aprovacoes'; guardar('aba', aba); },
+  'ap-atualizar': () => { analise = null; const c = $('#aprovacoes'); if (c) c.innerHTML = analiseHtml(); carregarAnalise(); },
+  'ap-aprovar': (id, b) => {
+    const m = achaAnalise(id); if (!m) return;
+    // o download público só libera exatamente os arquivos que apareceram para o ADM
+    const selos = (Array.isArray(m.arquivos) ? m.arquivos : []).map((_, i) => m.selos?.[i] || 0);
+    if (selos.includes(0) || selos.length !== (m.caminhos?.length || 0)) return recado('Ainda não conferi todos os arquivos no servidor. Espere um instante; se continuar, atualize a lista ou recuse o envio.', true);
+    if (!selos.length && !linkSeguro(m.link)) return recado('Este envio não tem um download válido. Recuse e explique o motivo.', true);
+    if (confirmar(b, 'Publicar mesmo')) return;
+    decidir(b, () => window.fbEnvios.aprovar(id, m.enviadoEm, selos), 'Jogo publicado');
+  },
+  'ap-recusar': (id, b) => {
+    const campo = cartaDe(id)?.querySelector('input[maxlength="500"]'), motivo = campo?.value.trim();
+    if (!motivo) { campo?.focus(); return recado('Escreva o motivo para a pessoa saber o que corrigir.', true); }
+    decidir(b, () => window.fbEnvios.recusar(id, motivo), 'Envio recusado');
+  },
+  'ap-retirar': (id, b) => { if (confirmar(b, 'Tirar mesmo')) return; decidir(b, () => window.fbEnvios.recusar(id, 'Retirado do ar pelo administrador.'), 'Jogo fora do ar'); },
+  'ap-apagar': (id, b) => { const m = achaAnalise(id); if (!m || confirmar(b, 'Apagar de vez')) return; decidir(b, () => excluirEnvio(m), 'Envio apagado'); },
+  'ap-baixar': async (id, b) => {
+    const a = achaAnalise(id)?.arquivos?.[+b.dataset.i]; if (!a) return;
+    try { const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove(); }
+    catch (e) { console.warn(e); recado('Não consegui buscar o arquivo.', true); }
+  }
+});
+const guardarCampoEnvio = alvo => {
+  const k = alvo.dataset?.env; if (!k || !alvo.closest('#form-envio')) return false;
+  if (k === 'direitos') envio.direitos = alvo.checked; else if (k === 'como') envio.como = alvo.value; else envio.campos[k] = alvo.value;
+  return true;
+};
+document.addEventListener('input', e => guardarCampoEnvio(e.target));
+document.addEventListener('change', async e => {
+  const alvo = e.target;
+  if (guardarCampoEnvio(alvo) && alvo.dataset.env === 'como') { $('#area-envio').innerHTML = formularioEnvio(); $(`#form-envio input[value="${envio.como}"]`)?.focus({ preventScroll: true }); }
+  const k = alvo.dataset?.envArq;
+  if (k) {
+    const l = [...alvo.files];
+    if (k === 'capa') envio.capa = l[0] || null; else envio[k] = l;
+    const s = document.querySelector(`[data-lista="${k}"]`); if (s) s.innerHTML = nomesDe(l);
+  }
+  const esperado = alvo.dataset?.conferir;
+  if (esperado && alvo.files[0]) {
+    const saida = alvo.closest('.analise-arq').querySelector('.conferido'), arquivo = alvo.files[0];
+    saida.className = 'conferido'; saida.textContent = 'Calculando...';
+    const sha = await sha256Arquivo(arquivo, p => { saida.textContent = `Calculando... ${Math.round(p * 100)}%`; });
+    saida.className = 'conferido ' + (sha === esperado ? 'bom' : 'erro');
+    saida.textContent = sha === esperado ? `Confere: ${arquivo.name} é o mesmo arquivo informado.` : `NÃO confere: ${arquivo.name} é diferente do informado. Não aprove sem entender o motivo.`;
+    alvo.value = '';
+  }
+});
+document.addEventListener('submit', e => { if (e.target.id !== 'form-envio') return; e.preventDefault(); enviarJogo(); });
 partida();
 </script>
 </body>

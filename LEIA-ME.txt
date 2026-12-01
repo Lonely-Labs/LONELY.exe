@@ -1,47 +1,52 @@
 LONELY.EXE - LØNELY LABS
-Como publicar esta versão
+Como publicar esta versão (com ENVIO DE JOGOS pelos usuários)
 
-Arquivos: index.html e firestore.rules. O storage.rules que você mandou não mudou.
+Arquivos: index.html, firestore.rules e storage.rules (o storage.rules MUDOU: tem as fotos de perfil, como antes, mais os arquivos dos jogos enviados).
 
 ANTES
 Baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
-Se você tiver uma versão do site que JÁ tem a página de perfil, não publique por cima:
-mande essa versão primeiro. O index.html enviado em 30/11 não tinha o perfil.
+Guarde uma cópia das regras atuais do Firestore e do Storage.
 
-PUBLICAR
+PUBLICAR (nesta ordem)
 1. Firebase Console (projeto lonelyexe) > Firestore Database > Regras.
    Apague o texto atual, cole todo o firestore.rules e publique.
-2. Fotos do perfil: ative o Storage e publique o seu storage.rules.
-   O Storage exige o plano Blaze (cobrança por uso, com cota sem custo).
-   Sem o Storage, nome, @usuário e bio são salvos, mas as fotos não.
-3. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes.
-   O botão de publicar do site não troca o index.html. Não apague o jogos.js.
-4. Teste com duas contas, no celular e no PC.
+2. Envio de arquivos de jogos: ative o Storage (precisa do plano Blaze, cobrança por uso, com cota sem custo).
+   Storage > Regras: cole todo o storage.rules e publique.
+   O console vai perguntar se o Storage pode consultar o Firestore: aceite. Sem isso, nenhum arquivo é liberado.
+3. Crie um alerta de orçamento no Google Cloud (Faturamento > Orçamentos e alertas), por exemplo R$ 50 por mês.
+4. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes.
+   Não apague o jogos.js.
+5. Teste com duas contas (uma comum e a sua), no celular e no PC.
+Sem o Blaze, o site funciona e as pessoas ainda podem enviar jogos por LINK (Drive, MediaFire, itch.io). Só o envio de arquivos exige o Storage.
 
-JOGOS POR ASSINATURA
-- Os jogos que já existem continuam grátis.
-- Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes".
-  Para entrar no Plus, marque "Indicar este jogo no Plus". Depois publique na internet.
-- Jogo de assinante usa link externo. Se o link já foi público, use um link novo.
-- O site não recebe pagamentos. Depois de confirmar o pagamento, peça o código da conta
-  (aparece em Minha conta) e ative em Painel do criador > Assinaturas.
-- Premium (R$ 500 por mês): a pessoa escolhe 8 jogos. As escolhas confirmadas ficam
-  travadas até o plano vencer. Ativar de novo libera as vagas.
-- Plus: o preço ainda não foi definido.
+COMO FUNCIONA O ENVIO
+- Qualquer conta cria um envio em "Enviar jogo" (menu): nome, categoria, descrição, capa, até 4 capturas e o download, por link ou por até 4 arquivos de até 5 TB cada (o máximo do Storage). Cada conta tem 5 vagas.
+- O site calcula o SHA-256 de cada arquivo no aparelho de quem envia (em arquivo de vários GB isso leva alguns minutos, principalmente no celular). O manifesto (nome, caminho, tamanho e SHA-256) fica no Firestore. Os arquivos ficam no Storage, fora do HTML. O envio é em partes, com pausa, continuação e cancelamento.
+- Nada aparece no site até você aprovar. Painel do criador > Aprovações mostra cada envio com tamanho informado x tamanho no servidor, SHA-256, botão "Baixar para conferir", "Conferir arquivo baixado" (recalcula o SHA-256 do que você baixou) e atalho para o VirusTotal.
+- Aprovar vale só para a versão e para os arquivos que você viu: as regras guardam a geração de cada arquivo, e o autor não consegue enviar, trocar ou apagar arquivos depois que manda para análise.
+- Recusar exige um motivo, que a pessoa vê em "Meus envios". "Tirar do ar" bloqueia novos downloads pelo site; "Apagar" remove também os arquivos.
+- A biblioteca de cada conta (baixados e marcados) agora fica guardada na conta e volta em outro aparelho.
+
+RISCOS QUE CONTINUAM
+- Vírus: o site não analisa os arquivos. A sua conferência (e o VirusTotal) é a única barreira. Se tiver dúvida, recuse. Cada jogo da comunidade mostra um aviso para passar o antivírus.
+- Envio por link: quem enviou pode trocar o arquivo daquele link depois da aprovação. Prefira arquivos enviados ao site.
+- Custo: o limite por arquivo está no máximo que o Storage aceita (5 TB), então uma conta mal-intencionada pode gastar muito mesmo sem aprovação. Por isso o alerta de orçamento é obrigatório. Para baixar o limite, troque 5 * 1024 * 1024 * 1024 * 1024 no storage.rules (e `5 * 1024 ** 4` no index.html). Quem baixa arquivos aprovados também gera tráfego.
+- Links diretos de arquivo: quem já abriu um arquivo aprovado pode guardar o endereço, que continua funcionando até o arquivo ser apagado.
+- Direitos autorais: a pessoa marca uma declaração, mas você é quem decide publicar.
 
 O QUE AINDA NÃO EXISTE
-- Lonely Launcher: há só a página de apresentação. Um jogo já baixado continua abrindo
-  depois que a assinatura acaba. O site bloqueia apenas o acesso ao link, e quem já
-  recebeu o link consegue repassar.
-- App de celular (nome ainda em escolha).
-- Pagamento automático.
-- IA administradora completa. Há só a fase 1: analisa os jogos, completa campos vazios,
-  tem modo supervisionado e automático, histórico, desfazer e pausa. Ela não edita
-  código, não trabalha com o site fechado e não publica sozinha. Isso exige um servidor.
-- A Lonely AI dos jogadores procura no catálogo dentro do próprio aparelho.
-  Não é um chat de conversa livre.
+- Lonely Launcher (programa para Windows em Tauri/Rust): é outro programa, a próxima etapa. Hoje há só a página de apresentação. Downloads retomáveis por partes, assinatura digital do instalador e CDN dedicada ficam para essa etapa.
+- App de celular (nome ainda em escolha) e pagamento automático.
+- IA administradora completa: há só a fase 1 (analisa os jogos, completa campos, modo supervisionado e automático, histórico, desfazer e pausa). Ela não edita código nem publica sozinha; isso exige um servidor.
+- A Lonely AI dos jogadores procura no catálogo dentro do aparelho; não é um chat livre.
 - O @usuário pode se repetir entre contas.
 
+JOGOS POR ASSINATURA (como antes)
+- Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes". Marque "Indicar este jogo no Plus" para o Plus.
+- Depois de confirmar o pagamento, peça o código da conta (Minha conta) e ative em Painel > Assinaturas.
+- Premium (R$ 500 por mês): a pessoa escolhe 8 jogos, que ficam travados até o plano vencer.
+- Os jogos enviados pela comunidade são sempre grátis.
+
 TESTES
-Fluxos testados em navegador (tamanho de PC e de celular emulado) com um Firebase
-simulado. As regras e o envio de fotos NÃO foram testados no seu projeto real.
+Fluxos testados em navegador (PC e celular emulado) com um Firebase SIMULADO: envio por link e por arquivos, pausa e cancelamento, falha do Storage, aprovação, recusa, exclusão, limite de vagas, dados maliciosos e SHA-256 (comparado com o do navegador).
+As regras do Firebase NÃO foram testadas no seu projeto real: foram revisadas por leitura. Por isso o teste com duas contas, no passo 5, é obrigatório antes de divulgar o envio.

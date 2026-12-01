@@ -64,5 +64,87 @@ service cloud.firestore {
         && ((plano().plano == 'plus' && resource.data.plus == true)
           || (plano().plano == 'premium' && jogo in plano().jogos)));
     }
+
+    // Jogos enviados por usuários. Cada conta tem 5 vagas: {conta}_1 até {conta}_5.
+    // O autor cria um rascunho e manda para análise. Só o dono do site aprova.
+    match /envios/{envio} {
+      function meu() {
+        return request.auth != null && envio in [
+          request.auth.uid + '_1', request.auth.uid + '_2', request.auth.uid + '_3',
+          request.auth.uid + '_4', request.auth.uid + '_5'];
+      }
+      function pasta() {
+        return 'envios/' + request.auth.uid + '/' + envio.split('_')[1] + '/';
+      }
+      function valido(d) {
+        return d.keys().hasOnly([
+            'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
+            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm'
+          ])
+          && d.autor == request.auth.uid
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.categoria is string && d.categoria.size() <= 30
+          && d.resumo is string && d.resumo.size() <= 160
+          && d.descricao is string && d.descricao.size() <= 3000
+          && d.tags is list && d.tags.size() <= 10
+          && d.versao is string && d.versao.size() <= 30
+          && d.capa is string && d.capa.size() <= 150000
+          && d.capa.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')
+          && d.link is string && d.link.size() <= 500
+          && (d.link == '' || d.link.matches('https://.+'))
+          && d.arquivos is list && d.arquivos.size() <= 4
+          && d.caminhos is list && d.caminhos.size() == d.arquivos.size()
+          && d.caminhos.hasOnly([pasta() + 'p0', pasta() + 'p1', pasta() + 'p2', pasta() + 'p3'])
+          && d.direitos == true;
+      }
+      allow read: if criador() || resource.data.estado == 'aprovado'
+        || (request.auth != null && resource.data.autor == request.auth.uid);
+      allow create: if meu() && valido(request.resource.data)
+        && request.resource.data.estado == 'rascunho'
+        && request.resource.data.criadoEm == request.time;
+      // O autor só pode mandar o próprio rascunho para análise. Depois disso nada muda.
+      allow update: if (meu()
+          && resource.data.estado == 'rascunho'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'enviadoEm'])
+          && request.resource.data.estado == 'pendente'
+          && request.resource.data.enviadoEm == request.time
+          && (resource.data.link != '') != (resource.data.caminhos.size() > 0))
+        // A aprovação vale só para a versão e os arquivos que o dono do site viu.
+        || (criador()
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['estado', 'motivo', 'analisadoEm', 'versaoAprovada', 'selos'])
+          && ((request.resource.data.estado == 'aprovado'
+              && resource.data.estado == 'pendente'
+              && request.resource.data.versaoAprovada == resource.data.enviadoEm
+              && request.resource.data.selos is list
+              && request.resource.data.selos.size() == resource.data.caminhos.size())
+            || (request.resource.data.estado == 'recusado'
+              && resource.data.estado in ['pendente', 'aprovado']
+              && request.resource.data.motivo is string
+              && request.resource.data.motivo.size() <= 500)));
+      allow delete: if criador() || meu();
+
+      // Capturas de tela do envio.
+      match /extra/imagens {
+        function pai() {
+          return get(/databases/$(database)/documents/envios/$(envio)).data;
+        }
+        allow read: if criador() || meu() || pai().estado == 'aprovado';
+        allow create, update: if meu() && pai().estado == 'rascunho'
+          && request.resource.data.keys().hasOnly(['lista'])
+          && request.resource.data.lista is list
+          && request.resource.data.lista.size() <= 4;
+        allow delete: if criador() || meu();
+      }
+    }
+
+    // Biblioteca de cada conta (jogos baixados e marcados).
+    match /bibliotecas/{conta} {
+      allow read: if request.auth != null && request.auth.uid == conta;
+      allow create, update: if request.auth != null && request.auth.uid == conta
+        && request.resource.data.keys().hasOnly(['baixados', 'marcas'])
+        && request.resource.data.baixados is list && request.resource.data.baixados.size() <= 200
+        && request.resource.data.marcas is map && request.resource.data.marcas.size() <= 200;
+    }
   }
 }
