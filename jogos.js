@@ -9,6 +9,51 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "Farm _ Feast",
+   "versao": "",
+   "dev": "dummy dino",
+   "motor": "Unity",
+   "arquitetura": "64 bits",
+   "icone": "img/farm-feast-etf1-1r5zdat4cji.png",
+   "arquivo": "Farm & Feast.exe",
+   "imagens": [],
+   "link": "arquivos/farm-feast-etf1-Farm_Feast.exe",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows 64 bits",
+    "espaco": "1,7 GB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 672256,
+   "resumo": "Farm _ Feast: Prepare os reflexos e entre na ação.",
+   "descricao": "Farm _ Feast é um jogo de ação para Windows 64 bits, feito por dummy dino. Prepare os reflexos e entre na ação.\n\nCriado com Unity.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tags": [
+    "Ação",
+    "Windows",
+    "Unity"
+   ],
+   "capa": "img/farm-feast-etf1-19a8dkm1guf.jpg",
+   "acesso": "",
+   "plus": false,
+   "id": "farm-feast-etf1",
+   "criado": 1796100743422,
+   "atualizado": 1796100743422,
+   "envio": "farm-feast-etf1-Farm_Feast.exe"
+  },
+  {
    "nome": "Rubinite",
    "versao": "",
    "dev": "Cup Dog Games",
