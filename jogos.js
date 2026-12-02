@@ -15,7 +15,7 @@ window.LONELY_DADOS = {
    "motor": "Unity",
    "arquitetura": "64 bits",
    "icone": "img/the-rusted-j1p2-190dg9y39xm.png",
-   "arquivo": "The Rusted.exe",
+   "arquivo": "the rusted.zip",
    "imagens": [],
    "link": "arquivos/the-rusted-j1p2-the_rusted.zip",
    "video": "",
@@ -50,7 +50,7 @@ window.LONELY_DADOS = {
    "criado": 1796223387541,
    "acesso": "",
    "plus": false,
-   "atualizado": 1796225219148,
+   "atualizado": 1796243849285,
    "envio": "the-rusted-j1p2-the_rusted.zip"
   },
   {
