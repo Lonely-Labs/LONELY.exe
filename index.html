@@ -89,21 +89,13 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const db = getFirestore(getApp()), arquivos = getStorage(getApp());
-  const tipoImagem = arquivo => {
-    if (arquivo?.type) return arquivo.type.toLowerCase();
-    const ext = String(arquivo?.name || '').split('.').pop().toLowerCase();
-    return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' })[ext] || '';
-  };
-  window.fbPerfil = {
-    tipo: tipoImagem,
+    window.fbPerfil = {
     ler: async uid => (await getDoc(doc(db, 'usuarios', uid))).data() || null,
     salvar: (uid, p) => setDoc(doc(db, 'usuarios', uid), { uid, nome: p.nome, usuario: p.usuario, bio: p.bio, avatar: p.avatar, capa: p.capa, emailPublico: false, atualizadoEm: serverTimestamp() }),
     enviar: async (uid, tipo, arquivo) => {
       const alvo = ref(arquivos, `usuarios/${uid}/${tipo}-${Date.now()}`);
       arquivos.maxUploadRetryTime = 20000; // sem Storage ativado, desiste logo em vez de ficar tentando
-      const contentType = tipoImagem(arquivo);
-      if (!contentType) throw Object.assign(new Error('tipo de imagem ausente'), { code: 'storage/invalid-format' });
-      await uploadBytes(alvo, arquivo, { contentType, cacheControl: 'public,max-age=31536000,immutable' });
+      await uploadBytes(alvo, arquivo, { contentType: arquivo.type });
       return getDownloadURL(alvo);
     }
   };
@@ -1264,9 +1256,7 @@ const lista_ = k => { try { return JSON.parse(guardado(k) || '[]'); } catch { re
 const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
-// O Firebase Storage aceita objetos de até 5 TB. O upload resumível do
-// criador usa esse mesmo teto; o navegador ainda pode impor limites próprios.
-const LIMITE_ENVIO = 5 * 1024 ** 4;
+const LIMITE_ENVIO = 25 * 1048576;
 /* valores que valem só para esta aba (rolagem, busca, campos digitados) */
 const daAba = k => { try { return sessionStorage.getItem('lonely-' + k); } catch { return null; } };
 const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeItem('lonely-' + k) : sessionStorage.setItem('lonely-' + k, v); } catch {} };
@@ -2188,7 +2178,7 @@ function editor() {
   <div class="campo"><label for="e-acesso">Quem pode baixar</label><select id="e-acesso"><option value="">Grátis para todos</option><option value="assinatura" ${j.acesso === 'assinatura' ? 'selected' : ''}>Só assinantes</option></select><small>Jogo para assinantes usa link externo, guardado no Firebase.</small></div>
   <div class="campo"><span class="rot">Lonely Plus</span><label class="marca-op"><input type="checkbox" id="e-plus" ${j.plus ? 'checked' : ''}>Indicar este jogo no Plus</label><small>Vale para jogos só de assinantes. No Premium dá para escolher qualquer um deles.</small></div><div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 5 TB, limite máximo do Firebase Storage)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 25 MB)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
@@ -2207,7 +2197,7 @@ function editor() {
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
-    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa do limite máximo de 5 TB do Firebase Storage.', true);
+    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa de 25 MB. Suba no Google Drive, MediaFire ou itch.io e cole o link.', true);
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
   $('#form').onsubmit = e => { e.preventDefault(); publicarJogo(); };
@@ -3438,8 +3428,7 @@ async function salvarPerfil() {
   const fotos = [];
   for (const [tipo, f] of Object.entries(FOTOS_PERFIL)) {
     const arq = $('#p-' + tipo).files[0]; if (!arq) continue;
-    const tipo = window.fbPerfil.tipo?.(arq) || arq.type;
-    if (!f.tipos.test(tipo) || arq.size >= f.max) return msg(`${f.rotulo}: use ${f.dica}.`, true);
+    if (!f.tipos.test(arq.type) || arq.size >= f.max) return msg(`${f.rotulo}: use ${f.dica}.`, true);
     fotos.push([tipo, arq]);
   }
   botao.disabled = true;
@@ -3447,16 +3436,9 @@ async function salvarPerfil() {
   for (const [tipo, arq] of fotos) {
     msg(`Enviando ${FOTOS_PERFIL[tipo].rotulo.toLowerCase()}...`);
     try { novo[tipo] = await window.fbPerfil.enviar(conta.uid, tipo, arq); }
-    catch (e) {
-      console.warn(e);
-      falhou = e?.code === 'storage/unauthorized' ? 'o Storage recusou a imagem; publique as regras do Storage.'
-        : e?.code === 'storage/quota-exceeded' ? 'a cota do Storage foi excedida; verifique o plano Blaze.'
-        : e?.code === 'storage/invalid-format' ? 'o formato da imagem não foi reconhecido.'
-        : 'a imagem não subiu; verifique se o Storage está ativado e se as regras foram publicadas.';
-    }
+    catch (e) { console.warn(e); falhou = e?.code === 'storage/unauthorized' ? 'O Storage recusou a imagem. Publique o storage.rules.' : 'A imagem não subiu. Confira se o Storage está ativado no Firebase.'; }
   }
   msg('Salvando...');
-  if (falhou) { botao.disabled = false; return msg(`Não foi possível salvar: ${falhou}`, true); }
   try { await window.fbPerfil.salvar(conta.uid, novo); }
   catch (e) { console.warn(e); botao.disabled = false; return msg(e?.code === 'permission-denied' ? 'O Firebase recusou. Publique o firestore.rules.' : 'Não consegui salvar. Confira a internet.', true); }
   if (usuario?.uid !== conta.uid) return;
@@ -4126,3 +4108,5 @@ partida();
 </html>
 
 </html>
+
+
