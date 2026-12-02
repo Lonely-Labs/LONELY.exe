@@ -56,6 +56,17 @@ JOGOS POR ASSINATURA (como antes)
 - Premium (R$ 500 por mês): a pessoa escolhe 8 jogos, que ficam travados até o plano vencer.
 - Os jogos enviados pela comunidade são sempre grátis.
 
+BYTE, O CACHORRO ROBÔ (novo)
+- É um mascote em 3D desenhado por código no próprio index.html (nenhuma imagem): corpo de elipsoides roxos, orelhas de caixa de leite, manchas de vaquinha, antena e cauda que brilham.
+- Anda pela parte de baixo da tela, olha para o ponteiro, pisca e dorme depois de um tempo parado. Tocar nele faz pular e girar; arrastar muda de lugar.
+- Fala conforme a tela (início, jogos, planos, envio...) e comemora quando um download termina. Some sozinho quando a pessoa está digitando.
+- Cada pessoa liga e desliga em Configurações > "Mostrar o Byte". Com "Reduzir animações" ligado ou o celular em modo de movimento reduzido ele fica parado.
+- O visual é original, não copia nenhum outro mascote. Para trocar o nome ou as frases, edite tools/byte.js (lista FRASES).
+
+APP ANDROID
+- O app agora abre este mesmo site (veja o LEIA-ME dentro do zip do app). Tudo o que você publicar aqui, inclusive o Byte, aparece no app sem gerar APK novo.
+
 TESTES
+Byte: 24 conferências no PC e no celular emulado (aparece, anda, toque, arrastar, some ao digitar, liga e desliga, movimento reduzido).
 Fluxos testados em navegador (PC e celular emulado) com um Firebase SIMULADO: envio por link e por arquivos, pausa e cancelamento, falha do Storage, aprovação, recusa, exclusão, limite de vagas, dados maliciosos e SHA-256 (comparado com o do navegador).
 As regras do Firebase NÃO foram testadas no seu projeto real: foram revisadas por leitura (a revisão independente caiu duas vezes pelo limite de uso). Por isso os passos 5 e 6 são obrigatórios antes de divulgar o envio.
