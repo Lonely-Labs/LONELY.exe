@@ -45,12 +45,12 @@ window.LONELY_DADOS = {
     "Windows",
     "Unity"
    ],
-   "capa": "img/the-rusted-j1p2-fy0fyv16ir.jpg",
+   "capa": "img/the-rusted-j1p2-1qnp4qyyrv.jpg",
    "id": "the-rusted-j1p2",
    "criado": 1796223387541,
    "acesso": "",
    "plus": false,
-   "atualizado": 1796225183867,
+   "atualizado": 1796225219148,
    "envio": "the-rusted-j1p2-the_rusted.zip"
   },
   {
