@@ -1264,9 +1264,13 @@ const lista_ = k => { try { return JSON.parse(guardado(k) || '[]'); } catch { re
 const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
-// O Firebase Storage aceita objetos de até 5 TB. O upload resumível do
-// criador usa esse mesmo teto; o navegador ainda pode impor limites próprios.
-const LIMITE_ENVIO = 5 * 1024 ** 4;
+// Arquivo enviado junto com o site (Painel do criador) vai para o GitHub, que recusa arquivo acima de 100 MB
+// (e, perto de 400 MB, o navegador nem consegue preparar o envio). Acima disso o jogo precisa de um link.
+const LIMITE_ENVIO = 95 * 1048576;
+// O Storage do Firebase só funciona no plano Blaze (pago). Enquanto estiver false, o envio de jogos pelos
+// usuários é só por link e as fotos de perfil ficam desligadas. Depois de ativar o Storage e publicar o
+// storage.rules, troque para true.
+const STORAGE_ATIVO = false;
 /* valores que valem só para esta aba (rolagem, busca, campos digitados) */
 const daAba = k => { try { return sessionStorage.getItem('lonely-' + k); } catch { return null; } };
 const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeItem('lonely-' + k) : sessionStorage.setItem('lonely-' + k, v); } catch {} };
@@ -1666,6 +1670,7 @@ async function baixarJogo(id) {
   Object.assign(s, { fase: 'conectando', erro: '', aviso: '', pedido: '', velocidade: 0, amostras: [], controle: new AbortController() });
   pintar(id);
   let escritor = null;
+  navigator.storage?.persist?.().catch(() => {}); // pede ao navegador para não apagar o arquivo guardado quando faltar espaço
   try {
     if (s.chave && s.chave !== chave) { await armazem.apagar(id); s.recebido = s.total = 0; }
     Object.assign(s, { chave, url: new URL(j.link, location.href).href, nome: nomeArquivo(j) });
@@ -1706,6 +1711,10 @@ async function baixarJogo(id) {
     }
     await escritor.fechar(); escritor = null;
     if (anunciado && s.recebido < s.total) throw new Falha('O download veio incompleto.');
+    // só vale como baixado se chegou alguma coisa e o aparelho guardou tudo
+    if (!s.recebido) throw new Falha('O servidor mandou um arquivo vazio. O arquivo deste jogo no site está quebrado: avise o criador ou use "Baixar pelo navegador".');
+    const guardadoAgora = await armazem.tamanho(id);
+    if (guardadoAgora !== s.recebido) throw new Falha(`O aparelho guardou só ${medida(guardadoAgora)} de ${medida(s.recebido)}. Libere espaço e toque em Continuar.`);
     s.total = s.recebido; s.fase = 'concluido'; s.aviso = '';
     lembrarDownload(id); acoes.baixou(id); pintar(id);
     recado(`${j.nome}: download concluído`);
@@ -1744,11 +1753,16 @@ async function descartar(id) {
 /* entrega o arquivo para a pasta Download do aparelho */
 async function salvarArquivo(id) {
   const s = baixando(id);
+  const falhar = erro => { Object.assign(s, { fase: 'erro', recebido: 0, erro }); lembrarDownload(id); pintar(id); };
+  let arquivo;
+  try { arquivo = await armazem.arquivo(id); }
+  catch (e) { console.warn(e); return falhar('O arquivo não está mais guardado neste aparelho (o navegador pode ter apagado para liberar espaço). Toque em "Tentar de novo".'); }
+  if (!arquivo.size) return falhar('O arquivo guardado está vazio. Toque em "Tentar de novo" ou use "Baixar pelo navegador".');
   try {
     if (enderecos.has(id)) URL.revokeObjectURL(enderecos.get(id));
-    const u = URL.createObjectURL(await armazem.arquivo(id)); enderecos.set(id, u);
+    const u = URL.createObjectURL(arquivo); enderecos.set(id, u);
     const a = document.createElement('a'); a.href = u; a.download = s.nome; document.body.append(a); a.click(); a.remove();
-  } catch { Object.assign(s, { fase: 'erro', recebido: 0, erro: 'Não achei o arquivo guardado. Baixe de novo.' }); lembrarDownload(id); pintar(id); }
+  } catch (e) { console.warn(e); falhar('Não consegui entregar o arquivo para a pasta Download. Use "Baixar pelo navegador".'); }
 }
 
 /* ----- tela ----- */
@@ -2188,7 +2202,7 @@ function editor() {
   <div class="campo"><label for="e-acesso">Quem pode baixar</label><select id="e-acesso"><option value="">Grátis para todos</option><option value="assinatura" ${j.acesso === 'assinatura' ? 'selected' : ''}>Só assinantes</option></select><small>Jogo para assinantes usa link externo, guardado no Firebase.</small></div>
   <div class="campo"><span class="rot">Lonely Plus</span><label class="marca-op"><input type="checkbox" id="e-plus" ${j.plus ? 'checked' : ''}>Indicar este jogo no Plus</label><small>Vale para jogos só de assinantes. No Premium dá para escolher qualquer um deles.</small></div><div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 5 TB, limite máximo do Firebase Storage)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB; acima disso, use um link)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
@@ -2207,7 +2221,7 @@ function editor() {
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
-    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa do limite máximo de 5 TB do Firebase Storage.', true);
+    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa de 95 MB, o limite do GitHub. Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link de download.', true);
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
   $('#form').onsubmit = e => { e.preventDefault(); publicarJogo(); };
@@ -2382,7 +2396,13 @@ const gh = () => { try { return JSON.parse(guardado('github') || '{}'); } catch 
 const ghPronto = () => { const g = gh(); return !!(g.usuario && g.repo && g.token); };
 const enderecoSite = g => { const u = (g.usuario || '').toLowerCase(); return g.repo?.toLowerCase() === u + '.github.io' ? `https://${u}.github.io/` : `https://${u}.github.io/${g.repo || ''}/`; };
 const arquivoDados = d => 'window.LONELY_DADOS = ' + JSON.stringify(d, null, 1) + ';\n';
-const base64 = blob => new Promise((ok, f) => { const l = new FileReader(); l.onload = () => ok(l.result.split(',')[1] || ''); l.onerror = f; l.readAsDataURL(blob); });
+const base64 = blob => new Promise((ok, f) => {
+  const l = new FileReader();
+  // arquivo grande demais devolve texto vazio: sem esta conferência o GitHub publicaria um arquivo de 0 bytes
+  l.onload = () => { const t = String(l.result || '').split(',')[1] || ''; blob.size && !t ? f(new Error('Não consegui preparar um arquivo grande para enviar. Use um link de download.')) : ok(t); };
+  l.onerror = () => f(new Error('Não consegui ler um dos arquivos. Tente de novo.'));
+  l.readAsDataURL(blob);
+});
 const impressao = t => { let x = 2166136261; for (let i = 0; i < t.length; i += 7) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return (x >>> 0).toString(36) + t.length.toString(36); };
 
 /* troca imagens embutidas por arquivos dentro de img/ */
@@ -2423,7 +2443,9 @@ async function enviarGitHub() {
     const entradas = [];
     for (let i = 0; i < arquivos.length; i++) {
       status(`Enviando arquivo ${i + 1} de ${arquivos.length}...`);
-      const [caminho, blob] = arquivos[i], b = await api('/git/blobs', { method: 'POST', body: { content: await base64(blob), encoding: 'base64' } });
+      const [caminho, blob] = arquivos[i];
+      if (blob.size > LIMITE_ENVIO) throw new Error(`O arquivo ${caminho.replace(/^arquivos\//, '')} passa de 95 MB, o limite do GitHub. Edite o jogo, cole um link de download no lugar do arquivo e publique de novo.`);
+      const b = await api('/git/blobs', { method: 'POST', body: { content: await base64(blob), encoding: 'base64' } });
       entradas.push({ path: caminho, mode: '100644', type: 'blob', sha: b.sha });
     }
     const usados = d => new Set(d.jogos.flatMap(j => [j.capa, j.icone, j.link, ...(j.imagens || [])]).filter(Boolean));
@@ -3306,7 +3328,7 @@ function abaAssinaturas() {
   <div class="bloco"><h3>Assinantes</h3><div id="assinantes" class="lista">Carregando...</div></div>
   <div class="bloco"><h3>Regras do Firebase (faça isto primeiro)</h3><ol><li>Abra o <a class="link" href="https://console.firebase.google.com/project/lonelyexe/firestore/rules" target="_blank" rel="noopener">console do Firebase</a>, em <b>Firestore Database &gt; Regras</b>.</li><li>Guarde uma cópia das regras atuais. Estas já incluem os perfis; se você tiver outras, junte-as.</li><li>Cole e toque em <b>Publicar</b>. São elas que impedem alguém de se dar um plano ou pegar um link sem pagar.</li></ol>
   <textarea class="regras" id="regras" readonly spellcheck="false" aria-label="Regras do Firestore">${h(regrasFirebase())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras">Copiar regras do Firestore</button></div>
-  <p>Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
+  <p>${STORAGE_ATIVO ? '' : '<b>Pode pular esta parte:</b> o Storage está desligado no site (STORAGE_ATIVO = false), então o envio de jogos é só por link e não precisa do plano Blaze. '}Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
   <textarea class="regras" id="regras-storage" readonly spellcheck="false" aria-label="Regras do Storage">${h(regrasStorage())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras-storage">Copiar regras do Storage</button></div></div>`;
 }
 async function listarAssinantes() {
@@ -3414,7 +3436,7 @@ function pintarPerfil() {
   const { uid, dados: p } = perfilAberto, meu = usuario?.uid === uid;
   if (!p && !meu) { alvo.innerHTML = avisoPerfil('Este perfil ainda não foi criado.', '<a class="btn" href="#inicio">Voltar ao início</a>'); return; }
   const nome = p?.nome || 'Seu perfil', editar = meu && (editandoPerfil || !p);
-  const campoFoto = ([tipo, f]) => `<div class="campo"><label for="p-${tipo}">${f.rotulo}</label><input id="p-${tipo}" type="file" accept="${f.aceita}"><small>${f.dica}</small></div>`;
+  const campoFoto = ([tipo, f]) => `<div class="campo"><label for="p-${tipo}">${f.rotulo}</label><input id="p-${tipo}" type="file" accept="${f.aceita}" ${STORAGE_ATIVO ? '' : 'disabled'}><small>${STORAGE_ATIVO ? f.dica : 'Fotos de perfil ainda não estão disponíveis.'}</small></div>`;
   alvo.innerHTML = `<div class="perfil-capa">${imgOk(p?.capa) ? `<img src="${imgOk(p.capa)}" alt="">` : ''}</div>
   <div class="perfil-topo"><div class="avatar3d"><div>${imgOk(p?.avatar) ? `<img src="${imgOk(p.avatar)}" alt="Foto de ${h(nome)}">` : `<span>${h([...nome][0].toUpperCase())}</span>`}</div></div>
   <div class="perfil-nome"><h1>${h(nome)}</h1>${p?.usuario ? `<span>@${h(p.usuario)}</span>` : ''}</div>
@@ -3734,7 +3756,7 @@ function formularioEnvio() {
   ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
     <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive, MediaFire, itch.io e outros</small></span></label>
-    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''}><span><b>Enviar o arquivo</b><small>Até ${LIMITE.arquivos} arquivos de até 5 TB cada (o máximo do Storage)</small></span></label></fieldset>
+    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${STORAGE_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${STORAGE_ATIVO ? `Até ${LIMITE.arquivos} arquivos de até 5 TB cada (o máximo do Storage)` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
     : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Para um jogo com várias pastas, compacte tudo em um .zip. Não feche o site durante o envio.', envio.arquivos, true)}</div>
   <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
@@ -3758,6 +3780,7 @@ function conferirEnvio() {
   const imagens = [envio.capa, ...envio.telas].filter(Boolean);
   if (imagens.some(a => !/^image\/(png|jpeg|webp)$/.test(a.type))) return ['Use imagens PNG, JPG ou WEBP.', 'v-capa'];
   if (envio.telas.length > LIMITE.telas) return [`Escolha no máximo ${LIMITE.telas} capturas de tela.`, 'v-telas'];
+  if (envio.como !== 'link' && !STORAGE_ATIVO) return ['O envio de arquivos ainda não está disponível. Use um link de download.', 'v-link'];
   if (envio.como === 'link') { if (!linkSeguro(c.link.trim())) return ['Cole um link completo, começando com https://', 'v-link']; }
   else {
     if (!envio.arquivos.length) return ['Escolha o arquivo do jogo.', 'v-arquivos'];
@@ -3908,23 +3931,28 @@ async function testarEnvios(botao) {
   try {
     const meus = await passo('Ler a lista de envios da conta', () => F.meus(conta));
     if (meus.some(m => m.id === id)) { linhas.push(['erro', 'A vaga 5 da sua conta está ocupada. Apague esse envio e teste de novo.']); pintar(); return; }
-    await passo('Criar um rascunho de teste (Firestore)', () => F.criar(id, {
+    // Com o Storage desligado, o teste usa um jogo por link e pula as etapas de arquivo.
+    await passo(`Criar um rascunho de teste (Firestore${STORAGE_ATIVO ? '' : ', por link'})`, () => F.criar(id, {
       autor: conta, estado: 'rascunho', nome: 'Teste do sistema', categoria: CATEGORIAS[0], resumo: '', descricao: 'Teste automático. Pode ser apagado.',
-      tags: [], versao: '', capa: PNG_TESTE, link: '', arquivos: [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }], caminhos: [caminho], direitos: true
+      tags: [], versao: '', capa: PNG_TESTE, link: STORAGE_ATIVO ? '' : 'https://exemplo.com/teste.zip',
+      arquivos: STORAGE_ATIVO ? [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }] : [], caminhos: STORAGE_ATIVO ? [caminho] : [], direitos: true
     }));
     criado = true;
     await passo('Salvar capturas de tela (Firestore)', () => F.guardarImagens(id, [PNG_TESTE]));
-    await passo('Enviar um arquivo de 16 bytes (Storage)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
-    enviado = true;
-    const info = await passo('Ler o arquivo no Storage', () => F.info(caminho));
+    let info = null;
+    if (STORAGE_ATIVO) {
+      await passo('Enviar um arquivo de 16 bytes (Storage)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
+      enviado = true;
+      info = await passo('Ler o arquivo no Storage', () => F.info(caminho));
+    }
     await passo('Mandar para análise (Firestore)', () => F.submeter(id));
     const reg = (await passo('Ler o envio de volta (Firestore)', () => F.meus(conta))).find(m => m.id === id);
     if (!reg) throw new Error('envio não encontrado');
-    await passo('Aprovar guardando a geração do arquivo (Firestore)', () => F.aprovar(id, reg.enviadoEm, [Number(info.generation)]));
+    await passo(STORAGE_ATIVO ? 'Aprovar guardando a geração do arquivo (Firestore)' : 'Aprovar (Firestore)', () => F.aprovar(id, reg.enviadoEm, STORAGE_ATIVO ? [Number(info.generation)] : []));
     await passo('Ver o jogo na lista pública (Firestore)', async () => { if (!(await F.publicados()).some(m => m.id === id)) throw new Error('não apareceu na lista'); });
-    await passo('Pegar o endereço de download (Storage)', () => F.endereco(caminho));
+    if (STORAGE_ATIVO) await passo('Pegar o endereço de download (Storage)', () => F.endereco(caminho));
     await passo('Tirar do ar (Firestore)', () => F.recusar(id, 'Teste do sistema'));
-    linhas.push(['ok', 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.']);
+    linhas.push(['ok', STORAGE_ATIVO ? 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.' : 'Tudo certo com o envio por link. O envio de arquivos está desligado (Storage). Falta testar com uma conta comum: o LEIA-ME explica.']);
   } catch (x) { console.warn(x); linhas.push(['erro', 'O teste parou na etapa marcada com ✘. Mande esse texto para quem estiver ajudando.']); }
   finally {
     if (criado || enviado) {

@@ -1,54 +1,57 @@
 LONELY.EXE - LØNELY LABS
-Como publicar esta versão (com ENVIO DE JOGOS pelos usuários)
+Versão SEM o plano pago do Firebase (Blaze). Tudo funciona, e o envio de jogos pelos usuários é por LINK.
 
-Arquivos: index.html, firestore.rules e storage.rules (o storage.rules MUDOU: tem as fotos de perfil, como antes, mais os arquivos dos jogos enviados).
+Arquivos desta pasta: index.html, firestore.rules, storage.rules (este NÃO é para publicar agora), LEIA-ME.txt
 
-ANTES
-Baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
-Guarde uma cópia das regras atuais do Firestore e do Storage.
+O QUE ESTAVA ERRADO
+1. Biblioteca: "The Rusted" dizia "Não achei o arquivo guardado".
+   Causa: o painel do criador mandava o arquivo anexado para o GitHub, mas o GitHub só aceita arquivo de até 100 MB. Com um arquivo de 512 MB, o navegador devolve um texto vazio na hora de preparar o envio, e o GitHub publicou um arquivo de 0 bytes. O site mostrava 512,0 MB, mas o arquivo no ar estava vazio. O download "terminava" com 0 bytes e a Biblioteca não sabia guardar nada.
+2. As regras do Firestore publicadas hoje no console (a tela que você mandou, com "administrador()" e "bIYTi76...") são de uma versão antiga. Elas bloqueiam tudo o que o site novo usa: biblioteca da conta, notas, assinaturas e os envios de jogos (dão permission-denied).
+3. O storage.rules que veio na pasta estava quebrado (uma linha solta no final, que dá erro de sintaxe) e tinha sido deixado "mais flexível": qualquer conta podia mandar arquivo de até 5 TB sem registro. Foi restaurado a versão correta. Mesmo assim, não use agora: o Storage precisa do Blaze.
 
-PUBLICAR (nesta ordem)
-1. Firebase Console (projeto lonelyexe) > Firestore Database > Regras.
-   Apague o texto atual, cole todo o firestore.rules e publique.
-2. Envio de arquivos de jogos: ative o Storage (precisa do plano Blaze, cobrança por uso, com cota sem custo).
-   Storage > Regras: cole todo o storage.rules e publique.
-   O console vai perguntar se o Storage pode consultar o Firestore: aceite. Sem isso, nenhum arquivo é liberado.
-3. Crie um alerta de orçamento no Google Cloud (Faturamento > Orçamentos e alertas), por exemplo R$ 50 por mês.
-4. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes.
-   Não apague o jogos.js.
-5. Entre com a sua conta, abra Painel do criador > Aprovações e toque em "Testar o sistema de envios".
-   Ele cria um jogo de teste, envia um arquivo de 16 bytes, aprova, tira do ar e apaga tudo, e mostra cada etapa com ✔ ou ✘.
-   Se alguma etapa mostrar ✘, o texto ao lado traz o código do erro do Firebase (por exemplo permission-denied):
-   - permission-denied em etapa do Firestore: as regras do Firestore não foram publicadas ou não foram aceitas (o console mostra o erro em vermelho no editor).
-   - storage/unauthorized: faltou publicar as regras do Storage ou aceitar a permissão do Storage consultar o Firestore.
-   - storage/... em outra etapa: o Storage não está ativado (plano Blaze).
-6. Depois teste com uma conta comum (não a sua): envie um jogo, aprove com a sua conta e baixe com uma terceira conta ou sem entrar.
-   O teste do passo 5 usa a sua conta, que sempre pode ler os arquivos; só a conta comum prova que o público baixa só o aprovado.
-Quem envia também vê, na mensagem de erro, em qual etapa o Firebase recusou.
-Sem o Blaze, o site funciona e as pessoas ainda podem enviar jogos por LINK (Drive, MediaFire, itch.io). Só o envio de arquivos exige o Storage.
+O QUE MUDOU NO index.html
+- Biblioteca: download com 0 bytes ou guardado pela metade agora vira erro com a explicação certa (e não entra mais em "Baixado"). Se o navegador apagar o arquivo guardado, a mensagem diz isso. O site também pede ao navegador para não apagar o arquivo guardado quando faltar espaço.
+- Painel do criador: arquivo anexado vai até 95 MB. Acima disso o painel avisa para usar um link (Drive, MediaFire, itch.io). A publicação para no meio, com aviso, se tentar mandar um arquivo grande ou se a conversão falhar, em vez de publicar um arquivo vazio.
+- Storage desligado: a chave STORAGE_ATIVO (no começo do script) está em false. Com ela:
+  - "Enviar jogo": a opção "Enviar o arquivo" fica desativada; só por link.
+  - Perfil: os campos de foto ficam desativados ("ainda não estão disponíveis"); nome, @usuário e bio salvam normalmente.
+  - "Testar o sistema de envios" testa o fluxo por link (sem etapas de Storage).
 
-COMO FUNCIONA O ENVIO
-- Qualquer conta cria um envio em "Enviar jogo" (menu): nome, categoria, descrição, capa, até 4 capturas e o download, por link ou por até 4 arquivos de até 5 TB cada (o máximo do Storage). Cada conta tem 5 vagas.
-- O site calcula o SHA-256 de cada arquivo no aparelho de quem envia (em arquivo de vários GB isso leva alguns minutos, principalmente no celular). O manifesto (nome, caminho, tamanho e SHA-256) fica no Firestore. Os arquivos ficam no Storage, fora do HTML. O envio é em partes, com pausa, continuação e cancelamento.
-- Nada aparece no site até você aprovar. Painel do criador > Aprovações mostra cada envio com tamanho informado x tamanho no servidor, SHA-256, botão "Baixar para conferir", "Conferir arquivo baixado" (recalcula o SHA-256 do que você baixou) e atalho para o VirusTotal.
-- Aprovar vale só para a versão e para os arquivos que você viu: as regras guardam a geração de cada arquivo, e o autor não consegue enviar, trocar ou apagar arquivos depois que manda para análise.
-- Recusar exige um motivo, que a pessoa vê em "Meus envios". "Tirar do ar" bloqueia novos downloads pelo site; "Apagar" remove também os arquivos.
-- A biblioteca de cada conta (baixados e marcados) agora fica guardada na conta e volta em outro aparelho.
+COMO PUBLICAR (nesta ordem)
+Antes: baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
+1. Firebase Console > projeto lonelyexe > Firestore Database > Regras.
+   Guarde uma cópia do que está lá. Apague tudo, cole o conteúdo de firestore.rules e toque em Publicar.
+   Se aparecer erro vermelho no editor, NÃO publique: mande o texto do erro.
+   (O Firestore funciona no plano gratuito. Não precisa pagar nada para isso.)
+2. NÃO ative o Storage e NÃO publique o storage.rules.
+3. GitHub > repositório LONELY.exe > Add file > Upload files > index.html > Commit changes. Não apague o jogos.js.
+   Espere 1 a 2 minutos e abra o site com a página recarregada (se o celular guardar a versão velha, feche e abra o navegador).
+4. Entre com a sua conta > Painel do criador > Aprovações > "Testar o sistema de envios".
+   Todas as linhas devem mostrar ✔. Se alguma mostrar ✘, o texto ao lado traz o código do Firebase (por exemplo permission-denied = as regras do passo 1 não foram publicadas).
+5. Teste com uma conta comum (não a sua): Enviar jogo > por link > aprove com a sua conta > confira o jogo no site com uma terceira conta ou sem entrar.
+   O teste do passo 4 usa a sua conta, que sempre tem permissão; só a conta comum prova que o público vê apenas o que foi aprovado.
+
+CONSERTAR O THE RUSTED
+Depois do passo 3: Painel do criador > Meus jogos > The Rusted > Editar.
+Em "Link de download", cole o link do arquivo em Google Drive, MediaFire ou itch.io (um link que abre a página do arquivo também serve), confira o tamanho e toque em "Salvar e publicar".
+O arquivo vazio que está no GitHub é removido na publicação. Na Biblioteca, esse jogo passa a mostrar "Abrir download" (sem a barra de progresso, como o Rubinite).
+A barra de progresso na Biblioteca só existe para arquivos que ficam no próprio site (até 95 MB) ou em links diretos que aceitam download pelo navegador (a hospedagem precisa liberar CORS).
+
+QUANDO VOCÊ PAGAR O BLAZE (mais tarde)
+1. Ative o Storage no console e crie o alerta de orçamento no Google Cloud (por exemplo R$ 50 por mês).
+2. Storage > Regras: cole o storage.rules desta pasta e publique. Aceite a pergunta sobre o Storage consultar o Firestore.
+3. No index.html, troque "const STORAGE_ATIVO = false;" por "true" e publique de novo.
+4. Refaça os passos 4 e 5 acima: com o Storage ligado, o teste também envia um arquivo de 16 bytes.
 
 RISCOS QUE CONTINUAM
-- Vírus: o site não analisa os arquivos. A sua conferência (e o VirusTotal) é a única barreira. Se tiver dúvida, recuse. Cada jogo da comunidade mostra um aviso para passar o antivírus.
-- Envio por link: quem enviou pode trocar o arquivo daquele link depois da aprovação. Prefira arquivos enviados ao site.
-- Leituras: cada visita ao catálogo lê todos os jogos aprovados (uma leitura por jogo, até 200). Com muitos jogos a cota gratuita do Firestore acaba mais rápido.
-- Custo: o limite por arquivo está no máximo que o Storage aceita (5 TB), então uma conta mal-intencionada pode gastar muito mesmo sem aprovação. Por isso o alerta de orçamento é obrigatório. Para baixar o limite, troque 5 * 1024 * 1024 * 1024 * 1024 no storage.rules (e `5 * 1024 ** 4` no index.html). Quem baixa arquivos aprovados também gera tráfego.
-- Links diretos de arquivo: quem já abriu um arquivo aprovado pode guardar o endereço, que continua funcionando até o arquivo ser apagado.
+- Vírus: o site não analisa arquivos. Cada jogo da comunidade mostra um aviso para passar o antivírus. Se tiver dúvida, recuse.
+- Envio por link: quem enviou pode trocar o arquivo daquele link depois da aprovação. Abra o link antes de aprovar e confira de vez em quando.
+- Leituras: cada visita ao catálogo lê todos os jogos aprovados (até 200). Com muitos jogos a cota gratuita do Firestore acaba mais rápido.
 - Direitos autorais: a pessoa marca uma declaração, mas você é quem decide publicar.
 
-O QUE AINDA NÃO EXISTE
-- Lonely Launcher (programa para Windows em Tauri/Rust): é outro programa, a próxima etapa. Hoje há só a página de apresentação. Downloads retomáveis por partes, assinatura digital do instalador e CDN dedicada ficam para essa etapa.
-- App de celular (nome ainda em escolha) e pagamento automático.
-- IA administradora completa: há só a fase 1 (analisa os jogos, completa campos, modo supervisionado e automático, histórico, desfazer e pausa). Ela não edita código nem publica sozinha; isso exige um servidor.
-- A Lonely AI dos jogadores procura no catálogo dentro do aparelho; não é um chat livre.
-- O @usuário pode se repetir entre contas.
+O QUE FOI TESTADO E O QUE NÃO FOI
+Testado num Chromium de computador: download normal de 40 MB e de 512 MB; arquivo vazio; arquivo apagado do aparelho; tela da Biblioteca em tamanho de celular; opção de arquivo desativada em "Enviar jogo"; limite do painel; teste do painel em modo link (com Firebase simulado); sintaxe de todo o JavaScript.
+NÃO testado: as regras no seu projeto Firebase real (não há emulador aqui; foram conferidas linha por linha contra o que o site grava) e o app Android. Por isso os passos 4 e 5 são obrigatórios antes de divulgar o envio de jogos.
 
 JOGOS POR ASSINATURA (como antes)
 - Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes". Marque "Indicar este jogo no Plus" para o Plus.
@@ -56,17 +59,11 @@ JOGOS POR ASSINATURA (como antes)
 - Premium (R$ 500 por mês): a pessoa escolhe 8 jogos, que ficam travados até o plano vencer.
 - Os jogos enviados pela comunidade são sempre grátis.
 
-BYTE, O CACHORRO ROBÔ (novo)
-- É um mascote em 3D desenhado por código no próprio index.html (nenhuma imagem): corpo de elipsoides roxos, orelhas de caixa de leite, manchas de vaquinha, antena e cauda que brilham.
-- Anda pela parte de baixo da tela, olha para o ponteiro, pisca e dorme depois de um tempo parado. Tocar nele faz pular e girar; arrastar muda de lugar.
-- Fala conforme a tela (início, jogos, planos, envio...) e comemora quando um download termina. Some sozinho quando a pessoa está digitando.
-- Cada pessoa liga e desliga em Configurações > "Mostrar o Byte". Com "Reduzir animações" ligado ou o celular em modo de movimento reduzido ele fica parado.
-- O visual é original, não copia nenhum outro mascote. Para trocar o nome ou as frases, edite tools/byte.js (lista FRASES).
+BYTE, O CACHORRO ROBÔ
+- Mascote em 3D desenhado por código no próprio index.html. Cada pessoa liga e desliga em Configurações > "Mostrar o Byte".
 
 APP ANDROID
-- O app agora abre este mesmo site (veja o LEIA-ME dentro do zip do app). Tudo o que você publicar aqui, inclusive o Byte, aparece no app sem gerar APK novo.
+- O app abre este mesmo site. O que você publicar aqui aparece no app sem gerar APK novo.
 
-TESTES
-Byte: 24 conferências no PC e no celular emulado (aparece, anda, toque, arrastar, some ao digitar, liga e desliga, movimento reduzido).
-Fluxos testados em navegador (PC e celular emulado) com um Firebase SIMULADO: envio por link e por arquivos, pausa e cancelamento, falha do Storage, aprovação, recusa, exclusão, limite de vagas, dados maliciosos e SHA-256 (comparado com o do navegador).
-As regras do Firebase NÃO foram testadas no seu projeto real: foram revisadas por leitura (a revisão independente caiu duas vezes pelo limite de uso). Por isso os passos 5 e 6 são obrigatórios antes de divulgar o envio.
+O QUE AINDA NÃO EXISTE
+- Lonely Launcher (programa para Windows), app de celular com nome definido, pagamento automático e a IA administradora completa (hoje só a fase 1).
