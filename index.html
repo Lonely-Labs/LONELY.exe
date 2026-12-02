@@ -89,13 +89,21 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
   const db = getFirestore(getApp()), arquivos = getStorage(getApp());
-    window.fbPerfil = {
+  const tipoImagem = arquivo => {
+    if (arquivo?.type) return arquivo.type.toLowerCase();
+    const ext = String(arquivo?.name || '').split('.').pop().toLowerCase();
+    return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' })[ext] || '';
+  };
+  window.fbPerfil = {
+    tipo: tipoImagem,
     ler: async uid => (await getDoc(doc(db, 'usuarios', uid))).data() || null,
     salvar: (uid, p) => setDoc(doc(db, 'usuarios', uid), { uid, nome: p.nome, usuario: p.usuario, bio: p.bio, avatar: p.avatar, capa: p.capa, emailPublico: false, atualizadoEm: serverTimestamp() }),
     enviar: async (uid, tipo, arquivo) => {
       const alvo = ref(arquivos, `usuarios/${uid}/${tipo}-${Date.now()}`);
       arquivos.maxUploadRetryTime = 20000; // sem Storage ativado, desiste logo em vez de ficar tentando
-      await uploadBytes(alvo, arquivo, { contentType: arquivo.type });
+      const contentType = tipoImagem(arquivo);
+      if (!contentType) throw Object.assign(new Error('tipo de imagem ausente'), { code: 'storage/invalid-format' });
+      await uploadBytes(alvo, arquivo, { contentType, cacheControl: 'public,max-age=31536000,immutable' });
       return getDownloadURL(alvo);
     }
   };
@@ -836,16 +844,6 @@ label.btn:focus-within{outline:2px solid var(--lilas);outline-offset:2px}
 .teste-envios li{display:flex;gap:8px}.teste-envios li span{flex:none;width:1.3em}
 .teste-envios .ok{color:var(--ok)}.teste-envios .erro{color:var(--erro);font-weight:700}.teste-envios .espera{color:var(--mut)}
 :root[data-theme="light"] .teste-envios .ok{color:#06683a}
-/* Byte, o cachorro robô */
-#byte{position:fixed;left:0;bottom:6px;z-index:20;pointer-events:none;will-change:transform;transition:opacity .25s ease}
-#byte[hidden]{display:none}
-#byte.some{opacity:0;visibility:hidden}
-#byte canvas{display:block;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent;outline-offset:2px;border-radius:18px}
-#byte canvas:active{cursor:grabbing}
-.byte-fala{position:absolute;left:50%;bottom:calc(100% - 14px);width:max-content;max-width:min(230px,72vw);padding:9px 13px;border-radius:16px;background:var(--painel2);border:1px solid var(--lilas);color:var(--txt);font-size:13px;line-height:1.35;box-shadow:0 8px 28px var(--brilho);pointer-events:none;opacity:0;translate:calc(-50% + var(--dx,0px)) 6px;scale:.92;transition:opacity .25s ease,translate .25s ease,scale .25s ease;transform-origin:50% 100%}
-.byte-fala.on{opacity:1;translate:calc(-50% + var(--dx,0px)) 0;scale:1}
-.byte-fala::after{content:"";position:absolute;left:calc(50% - var(--dx,0px));bottom:-6px;width:10px;height:10px;margin-left:-5px;background:inherit;border:inherit;border-width:0 1px 1px 0;rotate:45deg}
-@media (prefers-reduced-motion:reduce){.byte-fala{transition:none}}
 </style>
 </head>
 <body>
@@ -1266,7 +1264,9 @@ const lista_ = k => { try { return JSON.parse(guardado(k) || '[]'); } catch { re
 const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
-const LIMITE_ENVIO = 25 * 1048576;
+// O Firebase Storage aceita objetos de até 5 TB. O upload resumível do
+// criador usa esse mesmo teto; o navegador ainda pode impor limites próprios.
+const LIMITE_ENVIO = 5 * 1024 ** 4;
 /* valores que valem só para esta aba (rolagem, busca, campos digitados) */
 const daAba = k => { try { return sessionStorage.getItem('lonely-' + k); } catch { return null; } };
 const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeItem('lonely-' + k) : sessionStorage.setItem('lonely-' + k, v); } catch {} };
@@ -1438,7 +1438,6 @@ const TEMAS = [['dark', 'lua', 'Escuro'], ['light', 'sol', 'Claro'], ['amoled', 
 const telaAjustes = () => { const atual = document.documentElement.dataset.theme || 'dark';
   return `${titulo('engrenagem', 'Configurações')}<div class="bloco"><span class="rot">Aparência</span><div class="acoes">${TEMAS.map(([v, i, n]) => `<button class="btn" data-acao="tema" data-v="${v}" aria-pressed="${v === atual}">${ic(i)}${n}</button>`).join('')}</div>
   <label class="marca-op"><input type="checkbox" id="a-efeitos" ${guardado('efeitos') ? 'checked' : ''}>Reduzir animações e efeitos 3D (bom para celular mais fraco)</label>
-  <label class="marca-op"><input type="checkbox" id="a-byte" ${guardado('byte') === 'off' ? '' : 'checked'}>Mostrar o Byte, o cachorro robô que anda pela tela</label>
   <span class="rot">Dados deste aparelho</span><div class="acoes"><button class="btn" data-acao="limpar">Limpar favoritos, histórico e downloads</button></div></div>`; };
 
 function haQuanto(t) {
@@ -2189,7 +2188,7 @@ function editor() {
   <div class="campo"><label for="e-acesso">Quem pode baixar</label><select id="e-acesso"><option value="">Grátis para todos</option><option value="assinatura" ${j.acesso === 'assinatura' ? 'selected' : ''}>Só assinantes</option></select><small>Jogo para assinantes usa link externo, guardado no Firebase.</small></div>
   <div class="campo"><span class="rot">Lonely Plus</span><label class="marca-op"><input type="checkbox" id="e-plus" ${j.plus ? 'checked' : ''}>Indicar este jogo no Plus</label><small>Vale para jogos só de assinantes. No Premium dá para escolher qualquer um deles.</small></div><div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 25 MB)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 5 TB, limite máximo do Firebase Storage)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
@@ -2208,7 +2207,7 @@ function editor() {
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
-    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa de 25 MB. Suba no Google Drive, MediaFire ou itch.io e cole o link.', true);
+    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa do limite máximo de 5 TB do Firebase Storage.', true);
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
   $('#form').onsubmit = e => { e.preventDefault(); publicarJogo(); };
@@ -3439,7 +3438,8 @@ async function salvarPerfil() {
   const fotos = [];
   for (const [tipo, f] of Object.entries(FOTOS_PERFIL)) {
     const arq = $('#p-' + tipo).files[0]; if (!arq) continue;
-    if (!f.tipos.test(arq.type) || arq.size >= f.max) return msg(`${f.rotulo}: use ${f.dica}.`, true);
+    const tipo = window.fbPerfil.tipo?.(arq) || arq.type;
+    if (!f.tipos.test(tipo) || arq.size >= f.max) return msg(`${f.rotulo}: use ${f.dica}.`, true);
     fotos.push([tipo, arq]);
   }
   botao.disabled = true;
@@ -3447,9 +3447,16 @@ async function salvarPerfil() {
   for (const [tipo, arq] of fotos) {
     msg(`Enviando ${FOTOS_PERFIL[tipo].rotulo.toLowerCase()}...`);
     try { novo[tipo] = await window.fbPerfil.enviar(conta.uid, tipo, arq); }
-    catch (e) { console.warn(e); falhou = e?.code === 'storage/unauthorized' ? 'O Storage recusou a imagem. Publique o storage.rules.' : 'A imagem não subiu. Confira se o Storage está ativado no Firebase.'; }
+    catch (e) {
+      console.warn(e);
+      falhou = e?.code === 'storage/unauthorized' ? 'o Storage recusou a imagem; publique as regras do Storage.'
+        : e?.code === 'storage/quota-exceeded' ? 'a cota do Storage foi excedida; verifique o plano Blaze.'
+        : e?.code === 'storage/invalid-format' ? 'o formato da imagem não foi reconhecido.'
+        : 'a imagem não subiu; verifique se o Storage está ativado e se as regras foram publicadas.';
+    }
   }
   msg('Salvando...');
+  if (falhou) { botao.disabled = false; return msg(`Não foi possível salvar: ${falhou}`, true); }
   try { await window.fbPerfil.salvar(conta.uid, novo); }
   catch (e) { console.warn(e); botao.disabled = false; return msg(e?.code === 'permission-denied' ? 'O Firebase recusou. Publique o firestore.rules.' : 'Não consegui salvar. Confira a internet.', true); }
   if (usuario?.uid !== conta.uid) return;
@@ -4113,370 +4120,9 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('submit', e => { if (e.target.id !== 'form-envio') return; e.preventDefault(); enviarJogo(); });
-/* ===== Byte, o cachorro robô do Lonely.exe =====
-   Animação de verdade, sem imagem: o corpo é feito de elipsoides em 3D (projeção ortogonal) desenhados num canvas
-   a cada quadro. Anda, olha para o ponteiro, pisca, dorme, pula e gira quando tocado, fala conforme a tela. */
-(() => {
-  'use strict';
-  const GR = Math.PI / 180;
-  const rodar = {
-    mul(a, b) { const r = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]; return r; },
-    x(t) { const c = Math.cos(t), s = Math.sin(t); return [1, 0, 0, 0, c, -s, 0, s, c]; },
-    y(t) { const c = Math.cos(t), s = Math.sin(t); return [c, 0, s, 0, 1, 0, -s, 0, c]; },
-    z(t) { const c = Math.cos(t), s = Math.sin(t); return [c, -s, 0, s, c, 0, 0, 0, 1]; },
-    v(m, v) { return [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]]; }
-  };
-  const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const misturar = (h, alvo, t) => { const a = hex(h), b = hex(alvo); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; };
-
-  /* ---------- o corpo: cada peça é um elipsoide (centro c, raios r) ---------- */
-  const PECAS = [];
-  const peca = (g, c, r, cor, o = {}) => PECAS.push({ g, c, r, cor, R0: o.rot ? rodar.mul(rodar.z((o.rot[2] || 0) * GR), rodar.mul(rodar.y((o.rot[1] || 0) * GR), rodar.x((o.rot[0] || 0) * GR))) : ID, alto: misturar(cor, '#ffffff', .5), baixo: misturar(cor, '#0a0220', .55), borda: misturar(cor, '#f0d8ff', .35), ...o });
-  const VIOLETA = '#7c3aed', ESCURO = '#4c1d95', LILAS = '#d8b4fe', LEITE = '#efe2ff', TINTA = '#2e1065';
-  // cauda: três bolas que seguem o balanço (posição calculada a cada quadro)
-  for (let i = 0; i < 3; i++) peca('cauda', [0, 38, -28], [4.2 - i * .5, 4.2 - i * .5, 6 - i * .4], i === 2 ? '#f0abfc' : ESCURO, { cauda: i, brilho: i === 2 ? '#f0abfc' : '' });
-  // pernas
-  for (const [nome, x, z] of [['FE', -10.5, 17], ['FD', 10.5, 17], ['TE', -10.5, -17], ['TD', 10.5, -17]]) {
-    peca('perna' + nome, [x, 17.5, z], [5.4, 11, 5.6], ESCURO, { y: 27, perna: nome });
-    peca('perna' + nome, [x, 4.5, z + 1.8], [5.8, 4.4, 7.4], TINTA, { y: 27, perna: nome, borda: '#a78bfa' });
-  }
-  // tronco, manchas de vaquinha (a marca é uma caixa de leite) e peito
-  peca('corpo', [0, 31, 0], [15.5, 14.5, 27], '#6d28d9');
-  peca('corpo', [-14.6, 34, 5], [2.4, 7, 8], TINTA);
-  peca('corpo', [14.6, 33, -9], [2.4, 5.5, 6.5], TINTA);
-  peca('corpo', [0, 41, 20], [12, 12, 12], VIOLETA);
-  peca('corpo', [0, 37, 28], [7, 8.5, 5.5], LEITE);
-  peca('corpo', [0, 36, 33], [2.4, 2.4, 1.2], '#7df9ff', { brilho: '#7df9ff', fixo: true });
-  // cabeça e rosto
-  peca('cabeca', [0, 54, 36], [17, 14.5, 15.5], VIOLETA);
-  peca('cabeca', [0, 48.5, 50], [9.4, 7.2, 9.4], '#c4b5fd');
-  peca('cabeca', [0, 51.5, 58.6], [3.6, 2.8, 2.6], '#0b0420', { borda: '#7df9ff' });
-  peca('cabeca', [0, 44.5, 54], [3, 1.3, 4], '#ff7ad9', { lingua: true });
-  peca('cabeca', [-7.4, 57, 48.5], [3.6, 4.6, 1.8], '#7df9ff', { olho: -1, brilho: '#7df9ff' });
-  peca('cabeca', [7.4, 57, 48.5], [3.6, 4.6, 1.8], '#7df9ff', { olho: 1, brilho: '#7df9ff' });
-  peca('cabeca', [0, 70, 34], [1.1, 5, 1.1], '#a78bfa');
-  peca('cabeca', [0, 76.5, 34], [2.8, 2.8, 2.8], '#f0abfc', { brilho: '#f0abfc', antena: true });
-  // orelhas: dobras de caixa de leite
-  peca('orelhaE', [-12.5, 66, 32], [3.6, 10, 5.5], LILAS, { orelha: -1, rot: [0, 0, 22], pivo: [-10, 61, 32] });
-  peca('orelhaD', [12.5, 66, 32], [3.6, 10, 5.5], LILAS, { orelha: 1, rot: [0, 0, -22], pivo: [10, 61, 32] });
-
-  /* ---------- tela ---------- */
-  let caixa, tela, ctx, bolha, W = 140, H = 128, ESC = 1.2, DPR = 1;
-  let ligado = false, rodando = false, ultimo = 0, relogio = 0;
-  const E = {
-    estado: 'parado', x: 20, dir: 1, alvoX: 20, yaw: 20, giro: 0, giroT: -1, fase: 0, marcha: 0, humor: 'normal',
-    pulo: 0, puloV: 0, piscaEm: 2, piscando: 0, proxima: 3, dormeDesde: 0, parado: 0, olhaX: 0, falaAte: 0, ultimaFala: -99, chegou: false, colo: 0,
-    particulas: []
-  };
-  let limites = { min: 4, max: 400, base: 6 }, ponteiro = { x: 0, y: 0, t: 0 }, ultimaAcao = performance.now();
-  const MENOS = () => MENOS_MOVIMENTO.matches || !!guardado('efeitos');
-  const agora = () => performance.now() / 1000;
-
-  function medir() {
-    const nav = document.querySelector('.abas-baixo'), lado = document.querySelector('.lado');
-    const navVisivel = nav && getComputedStyle(nav).display !== 'none';
-    limites.base = navVisivel ? Math.max(6, Math.round(innerHeight - nav.getBoundingClientRect().top) + 2) : 6;
-    const rl = lado ? lado.getBoundingClientRect() : null;
-    limites.min = rl && rl.right > 40 && getComputedStyle(lado).position === 'fixed' ? Math.round(rl.right) + 4 : 4;
-    limites.max = Math.max(limites.min + 10, innerWidth - W - 4);
-    if (caixa) caixa.style.bottom = limites.base + 'px';
-    E.x = Math.min(Math.max(E.x, limites.min), limites.max);
-    E.alvoX = Math.min(Math.max(E.alvoX, limites.min), limites.max);
-  }
-
-  function ajustarTamanho() {
-    const grande = innerWidth > 900;
-    ESC = grande ? 1.35 : 1.1; W = Math.round(112 * ESC); H = Math.round(108 * ESC); DPR = Math.min(2, devicePixelRatio || 1);
-    tela.width = W * DPR; tela.height = H * DPR; tela.style.width = W + 'px'; tela.style.height = H + 'px';
-    caixa.style.width = W + 'px'; caixa.style.height = H + 'px';
-    medir();
-  }
-
-  /* ---------- animação ---------- */
-  const suave = (a, b, k) => a + (b - a) * Math.min(1, k);
-  function proximaAcao(t) {
-    if (E.estado === 'dormindo' || E.estado === 'feliz' || E.estado === 'colo') return;
-    const inativo = performance.now() - ultimaAcao > 50000;
-    if (inativo && Math.random() < .6) return dormir();
-    if (Math.random() < .6 && !MENOS()) {
-      const longe = E.x < (limites.min + limites.max) / 2 ? limites.max : limites.min;
-      E.alvoX = Math.round(suave(E.x, longe, .35 + Math.random() * .65));
-      if (Math.abs(E.alvoX - E.x) < 40) E.alvoX = E.x + (Math.random() < .5 ? -1 : 1) * 80;
-      E.alvoX = Math.min(Math.max(E.alvoX, limites.min), limites.max);
-      E.dir = E.alvoX >= E.x ? 1 : -1;
-      E.estado = 'andando';
-    } else { E.estado = 'parado'; E.proxima = t + 2.5 + Math.random() * 3; }
-    E.proxima = t + 4 + Math.random() * 6;
-  }
-  function dormir() { E.estado = 'dormindo'; E.dormeDesde = agora(); E.humor = 'sono'; E.proxima = agora() + 30 + Math.random() * 25; }
-  function acordar() { if (E.estado === 'dormindo') { E.estado = 'parado'; E.humor = 'normal'; E.proxima = agora() + 2; falar('Opa! Acordei.'); } }
-  function tocar() {
-    ultimaAcao = performance.now();
-    if (E.estado === 'dormindo') return acordar();
-    E.estado = 'feliz'; E.humor = 'feliz'; E.giroT = 0; E.puloV = 150; E.proxima = agora() + 1.6;
-    for (let i = 0; i < 5; i++) E.particulas.push({ t: '♥', x: (Math.random() - .5) * 40, y: 72, vy: 30 + Math.random() * 25, vx: (Math.random() - .5) * 18, vida: 1.4 + Math.random() * .6 });
-    falar(FRASES.toque[Math.floor(Math.random() * FRASES.toque.length)]);
-  }
-
-  function passo(dt, t) {
-    const dormindo = E.estado === 'dormindo', andando = E.estado === 'andando', colo = E.estado === 'colo';
-    if (andando) {
-      const vel = innerWidth > 900 ? 62 : 46, dx = E.alvoX - E.x;
-      if (Math.abs(dx) < 2) { E.estado = 'parado'; E.proxima = t + 2 + Math.random() * 3; }
-      else E.x += Math.sign(dx) * Math.min(Math.abs(dx), vel * dt);
-      E.fase += dt * vel * .075;
-    } else if (colo) E.fase += dt * 7;
-    E.marcha = suave(E.marcha, andando ? 1 : colo ? .45 : 0, dt * 8);
-    if (t >= E.proxima && !dormindo) proximaAcao(t);
-    if (dormindo && t >= E.proxima) acordar();
-    // direção do corpo
-    let yawAlvo = 18 * Math.sin(t * .35) + (E.dir > 0 ? 8 : -8);
-    if (andando) yawAlvo = E.dir * 64;
-    if (dormindo) yawAlvo = E.dir * 52;
-    if (colo) yawAlvo = 0;
-    E.yaw = suave(E.yaw, yawAlvo, dt * 5);
-    // pulo e giro
-    if (E.puloV || E.pulo > 0) { E.puloV -= 520 * dt; E.pulo += E.puloV * dt; if (E.pulo <= 0) { E.pulo = 0; E.puloV = 0; } }
-    if (E.giroT >= 0) { E.giroT += dt / .95; if (E.giroT >= 1) { E.giroT = -1; E.giro = 0; if (E.estado === 'feliz') { E.estado = 'parado'; E.humor = 'normal'; } } else E.giro = 360 * (1 - Math.pow(1 - E.giroT, 3)); }
-    // piscar
-    if (t > E.piscaEm) { E.piscando = .14; E.piscaEm = t + 2 + Math.random() * 3.5; }
-    E.piscando = Math.max(0, E.piscando - dt);
-    // olhar para o ponteiro
-    const centro = E.x + W / 2, quer = (performance.now() - ponteiro.t < 6000) ? Math.max(-1, Math.min(1, (ponteiro.x - centro) / 260)) : 0;
-    E.olhaX = suave(E.olhaX, dormindo ? 0 : quer, dt * 5);
-    // partículas
-    for (const p of E.particulas) { p.vida -= dt; p.y += p.vy * dt; p.x += (p.vx || 0) * dt; }
-    E.particulas = E.particulas.filter(p => p.vida > 0);
-    if (dormindo && Math.random() < dt * .7) E.particulas.push({ t: 'z', x: 18 * E.dir, y: 52, vy: 16, vx: 7 * E.dir, vida: 2.2 });
-    caixa.style.transform = `translate3d(${Math.round(E.x)}px,0,0)`;
-  }
-
-  /* ---------- desenho ---------- */
-  function montarPose(t) {
-    const dormindo = E.estado === 'dormindo', colo = E.estado === 'colo', feliz = E.estado === 'feliz';
-    const respira = Math.sin(t * (dormindo ? 1.4 : 2.4)) * (dormindo ? .9 : .5);
-    const quica = Math.abs(Math.sin(E.fase)) * 1.7 * E.marcha;
-    const dy = (dormindo ? -12.5 : 0) + respira + quica + E.pulo / 10 + (colo ? 14 : 0);
-    const C = { p: [0, 30, 0], R: rodar.mul(rodar.x(Math.sin(E.fase * 2) * .02 * E.marcha - (dormindo ? .05 : 0)), rodar.z(Math.sin(E.fase) * .035 * E.marcha)), t: [0, dy, 0] };
-    const pesc = dormindo ? .5 : 0;
-    const H1 = { p: [0, 45, 26], R: rodar.mul(rodar.y(-E.yaw * GR * .5 + E.olhaX * .5 + (dormindo ? 0.0 : 0)), rodar.x(pesc + (feliz ? -.22 : 0) + Math.sin(E.fase * 2) * .04 * E.marcha + (colo ? .2 : 0))) };
-    const orelhaBase = (lado, extra) => ({ p: [lado * 10, 61, 32], R: rodar.mul(rodar.z(-lado * (extra + Math.sin(t * 2.7 + lado) * .05 + Math.sin(E.fase * 2) * .12 * E.marcha)), rodar.x(feliz ? -.2 : 0)) });
-    const sonoOr = dormindo ? .55 : feliz ? -.2 : 0;
-    const cad = {
-      corpo: [C], cabeca: [H1, C],
-      orelhaE: [orelhaBase(-1, sonoOr), H1, C], orelhaD: [orelhaBase(1, sonoOr), H1, C]
-    };
-    const amp = 33 * GR * E.marcha;
-    const ang = { FE: Math.sin(E.fase) * amp, TD: Math.sin(E.fase) * amp, FD: Math.sin(E.fase + Math.PI) * amp, TE: Math.sin(E.fase + Math.PI) * amp };
-    if (dormindo) { ang.FE = ang.FD = 78 * GR; ang.TE = ang.TD = -62 * GR; }
-    if (colo) for (const k of ['FE', 'FD', 'TE', 'TD']) ang[k] = Math.sin(E.fase + (k === 'FD' || k === 'TE' ? 2 : 0)) * 20 * GR;
-    if (feliz) ang.FE = ang.FD = -.5;
-    for (const k of ['FE', 'FD', 'TE', 'TD']) {
-      const x = k[1] === 'E' ? -10.5 : 10.5, z = k[0] === 'F' ? 17 : -17;
-      cad['perna' + k] = [{ p: [x, 27, z], R: rodar.x(ang[k]) }, C];
-    }
-    const balanco = Math.sin(t * (feliz ? 16 : E.marcha > .5 ? 9 : 5)) * (feliz ? .75 : .45 + E.marcha * .15) * (dormindo ? .15 : 1);
-    return { cad, balanco };
-  }
-
-  function posicionar(p, pose, V) {
-    let c = p.c.slice(), R = p.R0;
-    if (p.cauda !== undefined) {
-      const i = p.cauda, b = pose.balanco;
-      c = [Math.sin(b + i * .5) * (i + 1) * 3.6, 37 + i * 3 + (E.estado === 'dormindo' ? -i * 2 : 0), -27 - i * 6.2 + Math.abs(Math.sin(b)) * i];
-    }
-    const cadeia = p.cauda !== undefined ? [pose.cad.corpo[0]] : pose.cad[p.g];
-    for (const t of cadeia) {
-      const d = [c[0] - t.p[0], c[1] - t.p[1], c[2] - t.p[2]], e = rodar.v(t.R, d);
-      c = [t.p[0] + e[0] + (t.t ? t.t[0] : 0), t.p[1] + e[1] + (t.t ? t.t[1] : 0), t.p[2] + e[2] + (t.t ? t.t[2] : 0)];
-      R = rodar.mul(t.R, R);
-    }
-    const vc = rodar.v(V, c), A = rodar.mul(V, R);
-    return { vc, A };
-  }
-
-  function elipsoide(p, pos, humorCor, escalaOlho) {
-    const { vc, A } = pos, r = p.r.slice();
-    if (p.olho) r[1] *= escalaOlho;
-    // cobertura 2x2 do elipsoide projetado: A·diag(r)² ·Aᵀ
-    let a = 0, b = 0, d = 0;
-    for (let j = 0; j < 3; j++) { const x = A[j] * r[j], y = -A[3 + j] * r[j]; a += x * x; d += y * y; b += x * y; }
-    const tr = a + d, disc = Math.sqrt(Math.max(0, tr * tr / 4 - (a * d - b * b)));
-    const rx = Math.sqrt(Math.max(1e-4, tr / 2 + disc)) * ESC, ry = Math.sqrt(Math.max(1e-4, tr / 2 - disc)) * ESC, ang = .5 * Math.atan2(2 * b, a - d);
-    const px = W / 2 + vc[0] * ESC, py = H - 8 * ESC - vc[1] * ESC;
-    ctx.save();
-    ctx.translate(px, py); ctx.rotate(ang); ctx.scale(rx, ry);
-    const lx = Math.cos(-ang) * -.38 - Math.sin(-ang) * -.46, ly = Math.sin(-ang) * -.38 + Math.cos(-ang) * -.46;
-    const cor = p.olho || p.antena || p.fixo ? humorCor : p.cor;
-    const g = ctx.createRadialGradient(lx, ly, .04, lx * .25, ly * .25, 1.02);
-    if (p.brilho) { g.addColorStop(0, '#ffffff'); g.addColorStop(.35, cor); g.addColorStop(1, misturar(p.olho ? '#7df9ff' : '#f0abfc', '#3b1190', .45)); ctx.shadowColor = cor; ctx.shadowBlur = 14; }
-    else { g.addColorStop(0, p.alto); g.addColorStop(.5, p.cor); g.addColorStop(.9, p.baixo); g.addColorStop(1, p.borda); }
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
-
-  const HUMOR = { normal: '#7df9ff', feliz: '#ffb3ff', sono: '#6a5acd', alerta: '#ffffff' };
-  function desenhar(t) {
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    const pose = montarPose(t);
-    const yaw = (E.yaw + E.giro) * GR, V = rodar.mul(rodar.x(14 * GR), rodar.y(yaw));
-    const dormindo = E.estado === 'dormindo', feliz = E.estado === 'feliz';
-    // sombra no chão
-    const alto = E.pulo / 10 + (E.estado === 'colo' ? 14 : 0), sh = Math.max(.45, 1 - alto / 40);
-    ctx.save(); ctx.translate(W / 2, H - 8 * ESC); ctx.scale(1, .26); ctx.beginPath(); ctx.arc(0, 0, 36 * ESC * sh, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(0,0,0,${.42 * sh})`; ctx.filter = 'blur(3px)'; ctx.fill(); ctx.restore();
-    ctx.filter = 'none';
-    const cor = HUMOR[E.humor] || HUMOR.normal;
-    const escalaOlho = dormindo ? .08 : E.piscando > 0 ? .1 : feliz ? .75 : E.estado === 'colo' ? 1.25 : 1;
-    const lista = [];
-    for (const p of PECAS) {
-      if (p.lingua && !feliz) continue;
-      const pos = posicionar(p, pose, V);
-      lista.push([pos.vc[2] + (p.olho ? .6 : 0), p, pos]);
-    }
-    lista.sort((a, b) => a[0] - b[0]);
-    for (const [, p, pos] of lista) elipsoide(p, pos, cor, escalaOlho);
-    // partículas
-    ctx.textAlign = 'center';
-    for (const q of E.particulas) {
-      ctx.globalAlpha = Math.min(1, q.vida);
-      ctx.font = q.t === 'z' ? `bold ${15 * ESC / 1.2}px sans-serif` : `${14 * ESC / 1.2}px sans-serif`;
-      ctx.fillStyle = q.t === 'z' ? '#c4b5fd' : '#ff8ad8';
-      ctx.fillText(q.t, W / 2 + q.x * ESC, H - (8 + q.y) * ESC);
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  function quadro(agoraMs) {
-    if (!rodando) return;
-    const t = agoraMs / 1000, dt = Math.min(.05, Math.max(0, t - ultimo)); ultimo = t;
-    if (!MENOS() || E.estado === 'feliz' || E.giroT >= 0) passo(dt, agora());
-    desenhar(agora());
-    if (E.falaAte && agora() > E.falaAte) { E.falaAte = 0; bolha.classList.remove('on'); }
-    relogio = requestAnimationFrame(quadro);
-  }
-  function iniciarLoop() { if (rodando || !ligado || document.hidden) return; rodando = true; ultimo = performance.now() / 1000; relogio = requestAnimationFrame(quadro); }
-  function pararLoop() { rodando = false; cancelAnimationFrame(relogio); }
-
-  /* ---------- fala ---------- */
-  const FRASES = {
-    oi: 'Oi! Eu sou o Byte, o cachorro robô do Lonely.exe. Toque em mim!',
-    toque: ['Au! Beep boop!', 'Cócegas! Hihi.', 'Bora jogar?', 'Sou um bom garoto, né?', 'Carregando carinho... 100%!'],
-    soltou: ['Uf! Meus parafusos balançaram.', 'De volta ao chão!'],
-    acaso: ['Tem jogo novo? Eu cheiro de longe.', 'Dica: favorite um jogo para achar rápido.', 'Eu não como bugs. Só relatório deles.', 'Procure pela Lonely AI se estiver sem ideia.'],
-    rotas: {
-      inicio: 'Bem-vindo de volta! Os destaques estão aí em cima.', jogos: 'Fuce à vontade. Tem filtro de categoria!', ia: 'A Lonely AI acha jogo para você. Eu só acho ossos.',
-      planos: 'O Premium deixa você escolher 8 jogos. Au!', biblioteca: 'Aqui ficam os seus downloads.', favoritos: 'Seus favoritos ficam guardados aqui.',
-      enviar: 'Mande o seu jogo! O dono do site aprova antes de publicar.', entrar: 'Crie uma conta e eu guardo seus favoritos.', ajustes: 'Aqui você pode me desligar. Mas eu vou ficar triste.',
-      launcher: 'O Launcher é para Windows. Eu fico no site mesmo.', alta: 'Esses estão bombando!'
-    }
-  };
-  function falar(texto, ms = 4200) {
-    if (!ligado || !texto) return;
-    bolha.textContent = texto;
-    bolha.classList.add('on');
-    bolha.style.setProperty('--dx', '0px');
-    const r = bolha.getBoundingClientRect(), esq = 8 - r.left, dir = innerWidth - 8 - r.right;
-    bolha.style.setProperty('--dx', (esq > 0 ? esq : dir < 0 ? dir : 0) + 'px');
-    E.falaAte = agora() + ms / 1000; E.ultimaFala = agora();
-    bolha.setAttribute('role', 'status');
-  }
-  function falarSeLivre(texto) { if (agora() - E.ultimaFala > 25 && !E.falaAte) falar(texto); }
-  function rotaMudou() {
-    if (E.estado === 'dormindo') acordar();
-    const r = rotaAtual(), chave = r.startsWith('jogo-') ? 'jogo' : r.startsWith('cat-') ? 'jogos' : r;
-    const fala = chave === 'jogo' ? 'Gostou? É só tocar em baixar.' : FRASES.rotas[chave];
-    if (fala && Math.random() < .7) setTimeout(() => falarSeLivre(fala), 900);
-  }
-
-  /* ---------- criar, ligar e desligar ---------- */
-  function criar() {
-    caixa = document.createElement('div'); caixa.id = 'byte'; caixa.setAttribute('aria-label', 'Byte, o cachorro robô. Toque para brincar.');
-    tela = document.createElement('canvas'); tela.setAttribute('role', 'img'); tela.tabIndex = 0;
-    bolha = document.createElement('div'); bolha.className = 'byte-fala';
-    caixa.append(bolha, tela); document.body.append(caixa);
-    ctx = tela.getContext('2d');
-    ajustarTamanho();
-  }
-
-  function ligar(sim) {
-    guardar('byte', sim ? '' : 'off');
-    if (sim && !ligado) { ligado = true; if (!caixa) criar(); caixa.hidden = false; medir(); iniciarLoop(); setTimeout(() => falarSeLivre('Voltei! Au!'), 400); }
-    else if (!sim && ligado) { ligado = false; pararLoop(); caixa.hidden = true; bolha.classList.remove('on'); }
-  }
-
-  // arrastar e tocar
-  let arrasto = null;
-  function ligarEntrada() {
-    tela.addEventListener('pointerdown', e => {
-      if (e.button) return;
-      ultimaAcao = performance.now();
-      arrasto = { x0: e.clientX, y0: e.clientY, t0: performance.now(), mexeu: false, dx: e.clientX - E.x };
-      tela.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    tela.addEventListener('pointermove', e => {
-      if (!arrasto) return;
-      if (!arrasto.mexeu && Math.hypot(e.clientX - arrasto.x0, e.clientY - arrasto.y0) > 8) { arrasto.mexeu = true; if (E.estado === 'dormindo') acordar(); E.estado = 'colo'; E.humor = 'alerta'; }
-      if (arrasto.mexeu) { E.x = Math.min(Math.max(e.clientX - arrasto.dx, limites.min - 30), limites.max + 30); E.alvoX = E.x; }
-    });
-    const soltar = e => {
-      if (!arrasto) return;
-      const a = arrasto; arrasto = null;
-      if (a.mexeu) { E.x = Math.min(Math.max(E.x, limites.min), limites.max); E.estado = 'parado'; E.humor = 'normal'; E.pulo = 4; E.puloV = 70; E.proxima = agora() + 3; falar(FRASES.soltou[Math.floor(Math.random() * 2)], 2500); }
-      else tocar();
-    };
-    tela.addEventListener('pointerup', soltar);
-    tela.addEventListener('pointercancel', soltar);
-    tela.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tocar(); } });
-    document.addEventListener('pointermove', e => { ponteiro = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
-    // qualquer toque na página mostra que a pessoa está aqui
-    document.addEventListener('pointerdown', () => { ultimaAcao = performance.now(); if (E.estado === 'dormindo' && agora() - E.dormeDesde > 3) acordar(); }, { passive: true });
-    document.addEventListener('scroll', () => { ultimaAcao = performance.now(); }, { passive: true });
-    // teclado aberto: some para não atrapalhar o que a pessoa digita
-    document.addEventListener('focusin', e => { if (e.target.matches?.('input,textarea,select,[contenteditable]') && caixa) caixa.classList.add('some'); });
-    document.addEventListener('focusout', () => { setTimeout(() => { if (caixa && !document.activeElement?.matches?.('input,textarea,select,[contenteditable]')) caixa.classList.remove('some'); }, 250); });
-    document.addEventListener('visibilitychange', () => document.hidden ? pararLoop() : iniciarLoop());
-    addEventListener('resize', () => { if (caixa) { ajustarTamanho(); desenhar(agora()); } });
-    addEventListener('hashchange', () => { if (ligado) { rotaMudou(); setTimeout(medir, 400); } });
-    document.addEventListener('change', e => { if (e.target.id === 'a-byte') ligar(e.target.checked); });
-    // o site avisa quando um download termina
-    if (typeof acoes === 'object' && acoes.baixou) { const antes = acoes.baixou; acoes.baixou = function (...a) { const r = antes.apply(this, a); if (ligado) { E.estado = 'feliz'; E.humor = 'feliz'; E.giroT = 0; E.puloV = 150; E.proxima = agora() + 1.6; falar('Download pronto! Bom jogo!', 5000); } return r; }; }
-    setInterval(() => { if (ligado && !E.falaAte && E.estado !== 'dormindo') falarSeLivre(FRASES.acaso[Math.floor(Math.random() * FRASES.acaso.length)]); }, 70000);
-  }
-
-  function iniciar() {
-    criar(); ligarEntrada();
-    window.LonelyByte = {
-      ligar, falar, tocar, ligado: () => ligado,
-      _pose(o = {}) { // usado só nos testes: desenha um quadro parado
-        pararLoop(); Object.assign(E, { yaw: 0, giro: 0, giroT: -1 }, o.E || {}); E.piscando = 0; E.piscaEm = 1e9;
-        for (const k in (o.limpar || {})) E[k] = o.limpar[k];
-        desenhar(o.t === undefined ? 1 : o.t);
-      },
-      _parar: pararLoop
-    };
-    if (guardado('byte') === 'off') { ligado = false; caixa.hidden = true; return; }
-    ligado = true; medir();
-    if (MENOS()) { desenhar(agora()); }
-    iniciarLoop();
-    let primeiraVez = true; try { primeiraVez = !sessionStorage.getItem('lonely-byte-oi'); sessionStorage.setItem('lonely-byte-oi', '1'); } catch {}
-    setTimeout(() => { if (primeiraVez) falar(FRASES.oi, 5200); else rotaMudou(); }, 600);
-  }
-
-  // entra depois da abertura do site
-  const cedo = () => { const a = document.getElementById('abertura'); return a && document.body.contains(a); };
-  const esperar = () => { if (cedo()) setTimeout(esperar, 400); else iniciar(); };
-  setTimeout(esperar, 1500);
-})();
 partida();
 </script>
 </body>
 </html>
 
 </html>
-
-
