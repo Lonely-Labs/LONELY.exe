@@ -9,6 +9,51 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "The Rusted",
+   "versao": "",
+   "dev": "Rodd Games",
+   "motor": "Unity",
+   "arquitetura": "64 bits",
+   "icone": "img/the-rusted-j1p2-190dg9y39xm.png",
+   "arquivo": "The Rusted.exe",
+   "imagens": [],
+   "link": "arquivos/the-rusted-j1p2-the_rusted.zip",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows 64 bits",
+    "espaco": "692,0 MB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 536872885,
+   "resumo": "The Rusted: Prepare os reflexos e entre na ação.",
+   "descricao": "The Rusted é um jogo de ação para Windows 64 bits, feito por Rodd Games. Prepare os reflexos e entre na ação.\n\nCriado com Unity.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tags": [
+    "Ação",
+    "Windows",
+    "Unity"
+   ],
+   "capa": "img/the-rusted-j1p2-1qnp4qyyrv.jpg",
+   "acesso": "",
+   "plus": false,
+   "id": "the-rusted-j1p2",
+   "criado": 1796223387541,
+   "atualizado": 1796223387541,
+   "envio": "the-rusted-j1p2-the_rusted.zip"
+  },
+  {
    "nome": "Rubinite",
    "versao": "",
    "dev": "Cup Dog Games",
