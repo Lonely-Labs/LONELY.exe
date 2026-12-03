@@ -18,11 +18,10 @@ window.LONELY_DADOS = {
    "arquivo": "Farm And Feast.zip",
    "imagens": [
     "img/farm-feast-3hp5-1xysqmt49ef.jpg",
-    "img/farm-feast-3hp5-znh56u6k2r.jpg",
-    "img/farm-feast-3hp5-1usz2ez7uv3.jpg",
-    "img/farm-feast-3hp5-14y7bix6bn7.jpg",
-    "img/farm-feast-3hp5-1q9ztsb4f0z.jpg",
-    "img/farm-feast-3hp5-czi27p6ljv.jpg"
+    "img/farm-feast-3hp5-1fn1rh54bcr.jpg",
+    "img/farm-feast-3hp5-18k6f4469r.jpg",
+    "img/farm-feast-3hp5-1ab9wc149ef.jpg",
+    "img/farm-feast-3hp5-189okip49gf.jpg"
    ],
    "link": "https://drive.usercontent.google.com/download?id=1L8zVeX94gB6a6tLaxPFF8OBm81Jmi6zB&export=download&confirm=t",
    "video": "",
@@ -57,7 +56,7 @@ window.LONELY_DADOS = {
    "plus": false,
    "id": "farm-feast-3hp5",
    "criado": 1796294282069,
-   "atualizado": 1796294282069
+   "atualizado": 1796320230344
   },
   {
    "nome": "The Rusted",
