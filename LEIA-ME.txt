@@ -18,12 +18,31 @@ O QUE MUDOU NO index.html
   - "Testar o sistema de envios" testa o fluxo por link (sem etapas de Storage).
 
 JOGO GRANDE: LINK DO DRIVE OU DO DROPBOX (novo)
-- O limite de 95 MB é só para arquivo guardado dentro do site (GitHub). Jogo de qualquer tamanho vale por link.
+- O limite de 95 MB é só para arquivo guardado dentro do site (GitHub). Jogo de qualquer tamanho vale por link, e o painel agora manda o arquivo para o seu Google Drive sozinho (seção abaixo).
 - No painel (campo "Link de download") e em "Enviar jogo": cole o link normal de compartilhar do Google Drive ("qualquer pessoa com o link") ou do Dropbox. O site troca sozinho pelo link de download direto e avisa. Link de pasta não funciona: compartilhe o arquivo.
 - Os jogos que já estão no site com link normal do Drive/Dropbox também passam a abrir o download direto, sem republicar.
 - O Drive não foi testado aqui (este ambiente não alcança o Google). Limites do Drive: arquivo muito baixado fica bloqueado por um dia ("cota excedida"), e o Google pode mudar o endereço de download. Para jogo que muita gente vai baixar, prefira itch.io ou um Release do GitHub (até 2 GB por arquivo).
 - Leitor de capa e capturas: ao soltar um .zip (ou pasta, ou .exe) no painel, o site já lê o jogo no próprio aparelho: acha capa (arquivo cover, capa ou poster), capturas (pasta Screenshots, Capturas, Prints, ou arquivos screen*, print*, captura*), vídeo (tira quadros), leia-me, o motor (Unity, Godot...) e os dados do .exe. Agora lê também .zip acima de 4 GB (Zip64). Testado com zip comum, Zip64 e de 400 MB.
 - A API de screenshots do Steam (ISteamScreenshots) não serve para o site: ela roda dentro de um jogo C++ que usa o Steamworks e salva capturas na biblioteca do Steam do jogador. Não lê capa nem tira print de outro jogo. Só faria sentido no Lonely Launcher, e só para jogo seu que use o Steamworks.
+
+ENVIAR JOGO GRANDE DIRETO PARA O SEU GOOGLE DRIVE (novo)
+No painel, ao soltar um .zip/.exe acima de 95 MB (ou escolher o arquivo em "Arquivo para download"), aparece a caixa "Enviar para o seu Google Drive".
+1. Toque em "Entrar com o Google e enviar", escolha a conta e deixe as caixas marcadas.
+2. O site manda o arquivo para o SEU Drive em pedaços de 8 MB, mostra a barra (quanto falta, velocidade) e, no fim, deixa o arquivo como "qualquer pessoa com o link".
+3. O campo "Link de download" e o tamanho são preenchidos sozinhos. Aí é só tocar em "Publicar jogo" (ou "Salvar e publicar"). Quem baixa o jogo não precisa entrar em nada.
+- Se a internet cair, o site tenta de novo sozinho (6 vezes). Se continuar caindo, aparece "Continuar o envio (xx%)": ele recomeça de onde parou. "Cancelar envio" para na hora.
+- Precisa deixar a aba aberta até acabar. No celular, o site pede para a tela não apagar durante o envio. O navegador avisa se você tentar fechar a aba no meio.
+- Antes de enviar, o site confere se cabe no seu Drive e avisa (com "Usar outra conta" para trocar).
+- O site só enxerga os arquivos que ele mesmo criou no seu Drive (permissão "drive.file"). A sessão do Google fica só na memória da aba: nada vai para o GitHub nem para o Firebase. O ID de cliente que está no código é público, não é senha.
+- O "Publicar" é barrado se tiver arquivo grande que ainda não foi para o Drive e o link estiver vazio.
+
+PREPARAR O GOOGLE (uma vez só, no console.cloud.google.com, no projeto do seu ID de cliente)
+1. APIs e serviços > Biblioteca > "Google Drive API" > Ativar. (Sem isso o site mostra "A API do Google Drive está desligada...".)
+2. APIs e serviços > Credenciais > seu "ID do cliente OAuth 2.0" > tipo "Aplicativo da Web" > "Origens JavaScript autorizadas": adicione https://lonely-labs.github.io (sem barra no final e sem /LONELY.exe). Não precisa de "URI de redirecionamento". Sem isso o Google mostra "Erro 400: origin_mismatch".
+3. Tela de permissão OAuth (Google Auth Platform) > Público-alvo: "Externo", status "Em teste", e em "Usuários de teste" adicione o Gmail que você vai usar. Em Acesso a dados, adicione a permissão .../auth/drive.file (é a de baixo risco). Sem o seu Gmail na lista o Google mostra "Erro 403: access_denied".
+4. Na primeira vez o Google avisa "app não verificado": toque em Avançado > Continuar. É o seu próprio app.
+5. Teste primeiro com um arquivo de uns 100 MB. Só depois mande o The Rusted (512 MB).
+Limites: o Drive grátis tem 15 GB divididos com Gmail e Fotos. O link de arquivo muito baixado pode travar por um dia ("cota excedida") e o Google pode mudar o endereço de download. Link do Drive é público para quem tiver o link: não suba nada privado. O envio direto é só para o criador (modo teste do Google). Deixar usuários comuns mandarem para o Drive deles exigiria publicar o app no Google (fica para depois).
 
 COMO PUBLICAR (nesta ordem)
 Antes: baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
@@ -41,7 +60,9 @@ Antes: baixe uma cópia do index.html que está hoje no GitHub, para poder volta
 
 CONSERTAR O THE RUSTED
 Depois do passo 3: Painel do criador > Meus jogos > The Rusted > Editar.
-Em "Link de download", cole o link do arquivo em Google Drive, MediaFire ou itch.io (um link que abre a página do arquivo também serve), confira o tamanho e toque em "Salvar e publicar".
+Jeito automático: no mesmo editor, toque em "Anexar arquivo", escolha o .zip do jogo (512 MB), toque em "Entrar com o Google e enviar" e espere acabar: o link entra sozinho. (Faça antes "Preparar o Google".)
+Jeito manual: em "Link de download", cole o link do arquivo em Google Drive, MediaFire ou itch.io (um link que abre a página do arquivo também serve).
+Nos dois: confira o tamanho e toque em "Salvar e publicar".
 O arquivo vazio que está no GitHub é removido na publicação. Na Biblioteca, esse jogo passa a mostrar "Abrir download" (sem a barra de progresso, como o Rubinite).
 A barra de progresso na Biblioteca só existe para arquivos que ficam no próprio site (até 95 MB) ou em links diretos que aceitam download pelo navegador (a hospedagem precisa liberar CORS).
 
@@ -59,7 +80,8 @@ RISCOS QUE CONTINUAM
 
 O QUE FOI TESTADO E O QUE NÃO FOI
 Testado num Chromium de computador: download normal de 40 MB e de 512 MB; arquivo vazio; arquivo apagado do aparelho; tela da Biblioteca em tamanho de celular; opção de arquivo desativada em "Enviar jogo"; limite do painel; teste do painel em modo link (com Firebase simulado); sintaxe de todo o JavaScript.
-NÃO testado: as regras no seu projeto Firebase real (não há emulador aqui; foram conferidas linha por linha contra o que o site grava) e o app Android. Por isso os passos 4 e 5 são obrigatórios antes de divulgar o envio de jogos.
+Envio para o Drive, testado com um "Google de mentira" (o login e a API do Drive foram simulados): envio de 96 MB em 12 pedaços; queda de conexão e erro 503 no meio; cancelar; janela de login fechada, bloqueada ou negada; permissão do Drive desmarcada; Drive sem espaço; API do Drive desligada; Google recusando abrir o link para todos (o link entra mesmo assim, com aviso); login vencido no fim (libera só o link, sem subir de novo); parar após 6 falhas e continuar de onde parou; soltar um .zip de 400 MB; tela de celular; trava do "Publicar" sem link.
+NÃO testado: as regras no seu projeto Firebase real (não há emulador aqui; foram conferidas linha por linha contra o que o site grava), o app Android, e o Google de verdade (aqui não alcança o Google). No envio ao Drive os pontos que só o seu teste real confirma: a janela de login no seu celular, e o link de download direto abrir para quem não está logado. Por isso os passos 4 e 5 são obrigatórios antes de divulgar o envio de jogos, e o item 5 do "Preparar o Google" vale antes de mandar o jogo de verdade.
 
 JOGOS POR ASSINATURA (como antes)
 - Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes". Marque "Indicar este jogo no Plus" para o Plus.
