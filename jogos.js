@@ -1,9 +1,9 @@
 window.LONELY_DADOS = {
  "config": {
   "titulo": "",
-  "chamada": "",
-  "motivos": "Direto do criador\nCadastro grátis\nFeito para fãs de jogos\nVersão sempre indicada\nDesign moderno",
-  "frase": "",
+  "chamada": "Publique seus Jogos e receba por isso",
+  "motivos": "Direto do criador\nCadastro grátis\nFeito para fãs de jogos\nVersão sempre indicada\nDesign moderno\nPublique seu jogo e receba sua comissão",
+  "frase": "Sua chance de crescer começando pequeno",
   "youtube": "",
   "apoio": "https://vaquinhaja.com/pix/d8de6f"
  },
@@ -14,10 +14,17 @@ window.LONELY_DADOS = {
    "dev": "Rodd Games",
    "motor": "Unity",
    "arquitetura": "64 bits",
-   "icone": "img/the-rusted-j1p2-190dg9y39xm.png",
-   "arquivo": "the rusted.zip",
-   "imagens": [],
-   "link": "arquivos/the-rusted-j1p2-the_rusted.zip",
+   "icone": "img/the-rusted-qmao-190dg9y39xm.png",
+   "arquivo": "The Rusted.exe",
+   "imagens": [
+    "img/the-rusted-qmao-1i561onrz7.jpg",
+    "img/the-rusted-qmao-ohvxfswyr.jpg",
+    "img/the-rusted-qmao-e597tem2b.jpg",
+    "img/the-rusted-qmao-ccm4l9wez.jpg",
+    "img/the-rusted-qmao-1ep7lpxw3n.jpg",
+    "img/the-rusted-qmao-rlihb1oez.jpg"
+   ],
+   "link": "https://drive.usercontent.google.com/download?id=16RDmQUiV0myOCigv4Rdxp9-G1gbLFNe3&export=download&confirm=t",
    "video": "",
    "destaque": true,
    "categoria": "Ação",
@@ -45,13 +52,12 @@ window.LONELY_DADOS = {
     "Windows",
     "Unity"
    ],
-   "capa": "img/the-rusted-j1p2-1qnp4qyyrv.jpg",
-   "id": "the-rusted-j1p2",
-   "criado": 1796223387541,
+   "capa": "img/the-rusted-qmao-yw14dnzhz.jpg",
    "acesso": "",
    "plus": false,
-   "atualizado": 1796243849285,
-   "envio": "the-rusted-j1p2-the_rusted.zip"
+   "id": "the-rusted-qmao",
+   "criado": 1796267302621,
+   "atualizado": 1796267302621
   },
   {
    "nome": "Rubinite",
