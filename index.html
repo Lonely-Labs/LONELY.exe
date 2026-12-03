@@ -964,14 +964,30 @@ async function lerZip(arq) {
   let p = dv.byteLength - 22;
   while (p >= 0 && dv.getUint32(p, true) !== 0x06054b50) p--;
   if (p < 0) throw new Error('Este arquivo .zip parece estar corrompido.');
-  const n = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 12, true), ini = dv.getUint32(p + 16, true);
-  if (ini === 0xffffffff) throw new Error('Zip grande demais (Zip64). Solte a pasta do jogo ou só o .exe.');
+  let n = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 12, true), ini = dv.getUint32(p + 16, true);
+  if (n === 0xffff || tam === 0xffffffff || ini === 0xffffffff) { // Zip64: zip com mais de 4 GB ou de 65 mil arquivos
+    if (p < 20 || dv.getUint32(p - 20, true) !== 0x07064b50) throw new Error('Este arquivo .zip parece estar corrompido.');
+    const z = await fatia(arq, Number(dv.getBigUint64(p - 12, true)), 56);
+    if (z.getUint32(0, true) !== 0x06064b50) throw new Error('Este arquivo .zip parece estar corrompido.');
+    n = Number(z.getBigUint64(32, true)); tam = Number(z.getBigUint64(40, true)); ini = Number(z.getBigUint64(48, true));
+  }
   const c = await fatia(arq, ini, tam), dec = new TextDecoder(), lista = [];
   let q = 0;
   for (let i = 0; i < n && q + 46 <= c.byteLength; i++) {
-    const flags = c.getUint16(q + 8, true), metodo = c.getUint16(q + 10, true), comp = c.getUint32(q + 20, true), real = c.getUint32(q + 24, true),
-      nl = c.getUint16(q + 28, true), xl = c.getUint16(q + 30, true), cl = c.getUint16(q + 32, true), loc = c.getUint32(q + 42, true);
-    const caminho = dec.decode(new Uint8Array(c.buffer, q + 46, nl));
+    const flags = c.getUint16(q + 8, true), metodo = c.getUint16(q + 10, true);
+    let comp = c.getUint32(q + 20, true), real = c.getUint32(q + 24, true), loc = c.getUint32(q + 42, true);
+    const nl = c.getUint16(q + 28, true), xl = c.getUint16(q + 30, true), cl = c.getUint16(q + 32, true);
+    const caminho = dec.decode(new Uint8Array(c.buffer, c.byteOffset + q + 46, nl));
+    if (real === 0xffffffff || comp === 0xffffffff || loc === 0xffffffff) { // tamanhos e posição de 64 bits ficam no campo extra 0x0001
+      for (let e = q + 46 + nl, fim = e + xl; e + 4 <= fim; e += 4 + c.getUint16(e + 2, true)) {
+        if (c.getUint16(e, true) !== 1) continue;
+        let k = e + 4;
+        if (real === 0xffffffff) { real = Number(c.getBigUint64(k, true)); k += 8; }
+        if (comp === 0xffffffff) { comp = Number(c.getBigUint64(k, true)); k += 8; }
+        if (loc === 0xffffffff) loc = Number(c.getBigUint64(k, true));
+        break;
+      }
+    }
     q += 46 + nl + xl + cl;
     if (caminho.endsWith('/')) continue;
     lista.push({ caminho, tamanho: real, abrir: async () => {
@@ -1474,7 +1490,7 @@ function telaJogo(id) {
     : j.comunidade && j.arquivos.length ? botoesComunidade(j)
     : j.protegido ? `<button class="baixar" data-acao="dl-protegido" data-v="${h(j.id)}">${miolo('Pegar link de download', detalhes)}</button>`
     : tipoLink(j) === 'direto' ? `<button class="baixar" data-acao="dl-ficha" data-v="${h(j.id)}" data-dl-ficha="${h(j.id)}">${miolo(rotuloNaFicha(baixando(j.id)), detalhes)}</button>`
-    : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(j.link)}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
+    : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(linkDireto(j.link))}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
     : parado('Download em breve');
   const dados_ = [['escudo', 'Criador', j.dev], ['bandeira', 'Publicado em', j.exemplo ? '' : dia(j.criado)], ['relogio', 'Atualizado', j.exemplo || !j.atualizado ? '' : haQuanto(j.atualizado)], ['engrenagem', 'Motor', j.motor]].filter(x => x[2]);
   const longo = (j.descricao || '').length > 320;
@@ -1615,6 +1631,23 @@ const downloads = new Map(), enderecos = new Map();
 const novoDownload = () => ({ fase: 'parado', recebido: 0, total: 0, velocidade: 0, erro: '', aviso: '', pedido: '', controle: null, amostras: [], chave: '', url: '', nome: '' });
 const baixando = id => downloads.get(id) || (downloads.set(id, novoDownload()), downloads.get(id));
 const dlAtivo = s => ['conectando', 'baixando', 'pausando'].includes(s.fase);
+
+/* Troca o link de "compartilhar" do Google Drive e do Dropbox por um link de download direto (o arquivo começa a baixar,
+   sem abrir a página de visualização). Qualquer outro link volta igual. Serve para jogos grandes demais para o GitHub. */
+function linkDireto(bruto) {
+  let u; try { u = new URL(String(bruto ?? '').trim()); } catch { return bruto; }
+  if (u.protocol !== 'https:') return bruto;
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'drive.google.com' || host === 'docs.google.com' || host === 'drive.usercontent.google.com') {
+    if (/^\/(drive\/)?folders\//.test(u.pathname)) return bruto; // pasta não baixa como arquivo
+    const id = (u.pathname.match(/\/file\/d\/([\w-]{10,})/) || [])[1] || u.searchParams.get('id') || '';
+    if (!/^[\w-]{10,}$/.test(id)) return bruto;
+    const chave = u.searchParams.get('resourcekey');
+    return `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t${chave && /^[\w-]+$/.test(chave) ? '&resourcekey=' + chave : ''}`;
+  }
+  if (host === 'dropbox.com') { u.searchParams.set('dl', '1'); u.searchParams.delete('raw'); return u.href; }
+  return bruto;
+}
 
 /* links de sites como Drive e MediaFire abrem uma página: esses continuam abrindo fora */
 function tipoLink(j) {
@@ -1771,7 +1804,7 @@ const falta = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 
 function cartaBaixar(j, em) {
   const tipo = tipoLink(j), marca = STATUS.find(x => x[0] === biblioteca()[j.id])?.[1];
   const info = [em ? 'Baixado em ' + dia(em) : j.categoria, j.versao && 'v' + j.versao, mb(j.tamanho), marca].filter(Boolean).join(' · ');
-  const externo = `href="${h(j.link)}" target="_blank" rel="noopener" data-acao="baixou" data-v="${h(j.id)}"`;
+  const externo = `href="${h(linkDireto(j.link))}" target="_blank" rel="noopener" data-acao="baixou" data-v="${h(j.id)}"`;
   return `<article class="dl" data-dl="${h(j.id)}" data-estado="parado">
     <div class="dl-topo"><a href="#jogo-${h(j.id)}"><img src="${imgOk(j.capa)}" alt="Capa de ${h(j.nome)}" loading="lazy"></a><div><a href="#jogo-${h(j.id)}"><h3>${h(j.nome)}</h3></a><small>${h(info)}</small></div></div>
     ${tipo === 'direto' ? `<div class="dl-andamento" hidden><div class="dl-num"><b></b><span></span></div><div class="dl-trilho" role="progressbar" aria-label="Progresso de ${h(j.nome)}" aria-valuemin="0" aria-valuemax="100"><i></i></div><small></small></div>
@@ -2203,7 +2236,7 @@ function editor() {
   <div class="campo"><span class="rot">Lonely Plus</span><label class="marca-op"><input type="checkbox" id="e-plus" ${j.plus ? 'checked' : ''}>Indicar este jogo no Plus</label><small>Vale para jogos só de assinantes. No Premium dá para escolher qualquer um deles.</small></div><div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
   <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB; acima disso, use um link)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
-  ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link aqui.')}
+  ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive (compartilhar como "qualquer pessoa com o link") ou no Dropbox e cole o link normal: o site troca sozinho por download direto. MediaFire e itch.io também servem.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
   <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
@@ -2215,6 +2248,11 @@ function editor() {
   mostrarEstadoRascunho();
   $('#form').oninput = e => { if (e.target.type === 'file') return; rascunho.mexido = true; recolher(); marcarRascunho(); };
   $('#form').onchange = async e => {
+    if (e.target.id === 'e-link') { // cola o link normal do Drive ou do Dropbox: vira download direto na hora
+      const colado = e.target.value.trim(), direto = linkDireto(colado);
+      if (direto !== colado) { e.target.value = direto; rascunho.j.link = direto; rascunho.mexido = true; marcarRascunho(); recado('Link trocado por um link de download direto.'); }
+      return;
+    }
     if (!['e-nome', 'e-categoria'].includes(e.target.id) || rascunho.capaManual) return;
     recolher(); await novaCapa(rascunho.variante || 0); marcarRascunho();
     const img = $('.col-capa img'); if (img) img.src = j.capa;
@@ -2242,7 +2280,7 @@ function recolher() {
   if ($('#e-acesso')) { j.acesso = v('acesso'); j.plus = j.acesso === 'assinatura' && $('#e-plus').checked; }
   const tam = v('tamanho'), medida = tam.match(/^(\d+(?:[.,]\d+)?)\s*([kmg])b$/i);
   if (!tam) delete j.tamanho; else if (medida && tam !== mb(j.tamanho)) j.tamanho = Math.round(parseFloat(medida[1].replace(',', '.')) * 1024 ** ('kmg'.indexOf(medida[2].toLowerCase()) + 1));
-  Object.assign(j, { nome: v('nome'), categoria: v('categoria'), resumo: v('resumo'), descricao: v('descricao'), link: v('link'), versao: v('versao'), dev: v('dev'), video: v('video'),
+  Object.assign(j, { nome: v('nome'), categoria: v('categoria'), resumo: v('resumo'), descricao: v('descricao'), link: linkDireto(v('link')), versao: v('versao'), dev: v('dev'), video: v('video'),
     tags: v('tags').split(',').map(t => t.trim()).filter(Boolean).slice(0, 8), destaque: $('#e-destaque').checked,
     requisitos: { so: v('so'), espaco: v('espaco'), cpu: v('cpu'), ram: v('ram'), gpu: v('gpu'), notas: v('notas'), rec: Object.fromEntries(['so', 'espaco', 'cpu', 'ram', 'gpu', 'notas'].map(k => [k, v('rec-' + k)])) } });
 }
@@ -3625,7 +3663,7 @@ const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const SHA_OK = /^[0-9a-f]{64}$/;
 const ESTADOS = { rascunho: 'Incompleto', pendente: 'Em análise', aprovado: 'Publicado', recusado: 'Recusado' };
 const texto = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-const linkSeguro = v => { try { const u = new URL(texto(v, 500)); return u.protocol === 'https:' && u.hostname.includes('.') ? u.href : ''; } catch { return ''; } };
+const linkSeguro = v => { try { const u = new URL(texto(v, 500)); return u.protocol === 'https:' && u.hostname.includes('.') ? linkDireto(u.href) : ''; } catch { return ''; } };
 
 /* ----- SHA-256 em pedaços: arquivo grande não precisa caber na memória ----- */
 const K256 = new Uint32Array([
@@ -3755,7 +3793,7 @@ function formularioEnvio() {
   ${escolher('capa', 'Capa (opcional)', 'image/png,image/jpeg,image/webp', 'Sem capa, o site cria uma para você.', envio.capa ? [envio.capa] : [])}
   ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
-    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive, MediaFire, itch.io e outros</small></span></label>
+    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive e Dropbox (o site troca por download direto), MediaFire, itch.io e outros</small></span></label>
     <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${STORAGE_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${STORAGE_ATIVO ? `Até ${LIMITE.arquivos} arquivos de até 5 TB cada (o máximo do Storage)` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
     : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Para um jogo com várias pastas, compacte tudo em um .zip. Não feche o site durante o envio.', envio.arquivos, true)}</div>

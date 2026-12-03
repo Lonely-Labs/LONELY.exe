@@ -17,6 +17,14 @@ O QUE MUDOU NO index.html
   - Perfil: os campos de foto ficam desativados ("ainda não estão disponíveis"); nome, @usuário e bio salvam normalmente.
   - "Testar o sistema de envios" testa o fluxo por link (sem etapas de Storage).
 
+JOGO GRANDE: LINK DO DRIVE OU DO DROPBOX (novo)
+- O limite de 95 MB é só para arquivo guardado dentro do site (GitHub). Jogo de qualquer tamanho vale por link.
+- No painel (campo "Link de download") e em "Enviar jogo": cole o link normal de compartilhar do Google Drive ("qualquer pessoa com o link") ou do Dropbox. O site troca sozinho pelo link de download direto e avisa. Link de pasta não funciona: compartilhe o arquivo.
+- Os jogos que já estão no site com link normal do Drive/Dropbox também passam a abrir o download direto, sem republicar.
+- O Drive não foi testado aqui (este ambiente não alcança o Google). Limites do Drive: arquivo muito baixado fica bloqueado por um dia ("cota excedida"), e o Google pode mudar o endereço de download. Para jogo que muita gente vai baixar, prefira itch.io ou um Release do GitHub (até 2 GB por arquivo).
+- Leitor de capa e capturas: ao soltar um .zip (ou pasta, ou .exe) no painel, o site já lê o jogo no próprio aparelho: acha capa (arquivo cover, capa ou poster), capturas (pasta Screenshots, Capturas, Prints, ou arquivos screen*, print*, captura*), vídeo (tira quadros), leia-me, o motor (Unity, Godot...) e os dados do .exe. Agora lê também .zip acima de 4 GB (Zip64). Testado com zip comum, Zip64 e de 400 MB.
+- A API de screenshots do Steam (ISteamScreenshots) não serve para o site: ela roda dentro de um jogo C++ que usa o Steamworks e salva capturas na biblioteca do Steam do jogador. Não lê capa nem tira print de outro jogo. Só faria sentido no Lonely Launcher, e só para jogo seu que use o Steamworks.
+
 COMO PUBLICAR (nesta ordem)
 Antes: baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
 1. Firebase Console > projeto lonelyexe > Firestore Database > Regras.
