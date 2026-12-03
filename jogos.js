@@ -9,6 +9,59 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "Farm _ Feast",
+   "versao": "",
+   "dev": "dummy dino",
+   "motor": "Unity",
+   "arquitetura": "64 bits",
+   "icone": "img/farm-feast-lr7q-1r5zdat4cji.png",
+   "arquivo": "Farm & Feast.exe",
+   "imagens": [
+    "img/farm-feast-lr7q-1d1vsbb1teb.jpg",
+    "img/farm-feast-lr7q-1ywskzp1ykb.jpg",
+    "img/farm-feast-lr7q-1ywskzp1ykb.jpg",
+    "img/farm-feast-lr7q-68lhrv1t8r.jpg",
+    "img/farm-feast-lr7q-1r6gk9n1ydj.jpg",
+    "img/farm-feast-lr7q-14yw3ut34rn.jpg",
+    "img/farm-feast-lr7q-108dtzm38if.jpg",
+    "img/farm-feast-lr7q-1t0d3c3aa7.jpg"
+   ],
+   "link": "",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows 64 bits",
+    "espaco": "1,4 GB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 1496074141,
+   "resumo": "Farm _ Feast: Prepare os reflexos e entre na ação.",
+   "descricao": "Farm _ Feast é um jogo de ação para Windows 64 bits, feito por dummy dino. Prepare os reflexos e entre na ação.\n\nCriado com Unity.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tags": [
+    "Ação",
+    "Windows",
+    "Unity"
+   ],
+   "capa": "img/farm-feast-lr7q-csl25ijxv.jpg",
+   "acesso": "",
+   "plus": false,
+   "id": "farm-feast-lr7q",
+   "criado": 1796321028020,
+   "atualizado": 1796321028020
+  },
+  {
    "nome": "The Rusted",
    "versao": "",
    "dev": "Rodd Games",
