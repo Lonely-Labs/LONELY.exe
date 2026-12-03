@@ -396,6 +396,9 @@ a.baixar:hover{filter:brightness(1.12)}
 .dl-trilho.indefinido i{width:35%!important;animation:dl-vai 1.2s ease-in-out infinite}
 @keyframes dl-vai{from{translate:-100% 0}to{translate:290% 0}}
 .dl-msg{font-size:13px;color:var(--erro)}.dl-msg.aviso-leve{color:var(--mut)}
+.drive{border:1px solid var(--linha);border-radius:14px;padding:14px;background:var(--painel2);gap:10px}
+.drive p{margin:0;overflow-wrap:anywhere}.drive .acoes{gap:8px}.drive .acoes .btn{flex:1 1 150px}
+.drive-ok{color:var(--ok);font-weight:600}
 .dl .acoes{margin-top:auto}.dl .acoes .btn{flex:1}
 .dl [hidden],.dl-barra[hidden]{display:none!important}
 .dl-barra{position:fixed;z-index:24;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin:0 auto;max-width:520px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 18px;border-radius:99px;background:var(--painel);color:var(--txt);border:1px solid var(--roxo);box-shadow:0 0 24px var(--brilho);font-weight:600;font-size:14px}
@@ -2004,7 +2007,7 @@ function ligar() {
   const guardarAoSair = () => { naAba('rolagem:' + rotaAtual(), Math.round(scrollY)); salvarRascunhoPendente(); };
   document.addEventListener('visibilitychange', () => { const oculta = document.visibilityState === 'hidden'; document.body.classList.toggle('aba-oculta', oculta); if (oculta) guardarAoSair(); });
   addEventListener('pagehide', guardarAoSair);
-  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || subindo || [...downloads.values()].some(dlAtivo) || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (ocupado || salvando || enviando || subindo || ['entrando', 'enviando'].includes(driveEnvio?.estado) || [...downloads.values()].some(dlAtivo) || (rascunho?.j && (mudancas !== salvas || falhouRascunho))) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('offline', () => recado('Você está sem internet. Dá para continuar preenchendo; publique quando a conexão voltar.', true));
   addEventListener('online', () => recado('A internet voltou'));
 }
@@ -2197,7 +2200,11 @@ async function montar(indice) {
   j.tamanho = envio ? envio.size : s.total;
   if (envio && envio.size < 300e6 && crypto.subtle) try { j.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await envio.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch {}
   rascunho.envio = envio && envio.size <= LIMITE_ENVIO ? envio : null;
-  p4(rascunho.envio ? 'Arquivo pequeno: pode ir junto com o site' : 'Arquivo grande: você vai colar o link de download');
+  const grande = envio && envio.size > LIMITE_ENVIO; // acima de 95 MB o GitHub não aceita: o painel oferece mandar para o Google Drive
+  if (grande) driveOferecer(envio);
+  p4(rascunho.envio ? 'Arquivo pequeno: pode ir junto com o site'
+    : grande ? 'Arquivo grande: use o botão do Google Drive abaixo (ou cole um link de download)'
+    : pasta && s.total > LIMITE_ENVIO ? 'Pasta grande: compacte em .zip e escolha o .zip em "Arquivo para download", ou cole um link' : 'Arquivo grande: você vai colar o link de download');
 
   Object.assign(j, textoSimples(j));
   const capaPropria = s.capa ? await reduzir(await s.capa.abrir(), 900).catch(() => null) : null;
@@ -2219,6 +2226,240 @@ async function montar(indice) {
   rascunho.j = j; rascunho.capaManual = !!capaPropria;
 }
 
+/* ---------- Google Drive: manda o jogo grande para o Drive do criador e preenche o link ----------
+   O ID de cliente é público (pode ficar no código): não é senha nem chave secreta.
+   O token do Google fica só na memória desta aba. Nada disso vai para o GitHub nem para o Firebase. */
+const GOOGLE_CLIENT_ID = '984460440479-tvtmapai6rgiuq73a0nehc0prrphg9jt.apps.googleusercontent.com';
+const GOOGLE_ESCOPO = 'https://www.googleapis.com/auth/drive.file'; // o site só enxerga os arquivos que ele mesmo criou
+const DRIVE_PEDACO = 8 * 1048576; // o Drive exige múltiplo de 256 KiB
+class Cancelado extends Error { constructor() { super('Cancelado'); } }
+let driveEnvio = null, tokenDrive = null, clienteDrive = null, pendenteToken = null, scriptGoogle = null;
+const googlePronto = () => !!window.google?.accounts?.oauth2;
+const idDrive = id => /^[\w-]{10,}$/.test(id || '');
+
+function carregarGoogle() {
+  if (googlePronto()) return Promise.resolve();
+  return scriptGoogle ||= new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = () => googlePronto() ? ok() : (scriptGoogle = null, falha(new Error('O login do Google carregou pela metade. Recarregue a página.')));
+    s.onerror = () => { scriptGoogle = null; s.remove(); falha(new Error('Não consegui carregar o login do Google. Confira a internet (ou o bloqueador de anúncios) e tente de novo.')); };
+    document.head.append(s);
+  });
+}
+
+// Precisa ser chamada direto no toque do botão: se vier depois de um "await", o navegador bloqueia a janela do Google.
+function pedirTokenDrive(trocarConta) {
+  return new Promise((ok, falha) => {
+    if (!trocarConta && tokenDrive && tokenDrive.expira > Date.now() + 120000) return ok(tokenDrive.valor);
+    if (!googlePronto()) return falha(new Error('O login do Google ainda não carregou. Espere um instante e toque de novo.'));
+    clienteDrive ||= google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID, scope: GOOGLE_ESCOPO,
+      callback: r => {
+        const p = pendenteToken; pendenteToken = null; if (!p) return;
+        if (r.error) return p.falha(new Error(r.error === 'access_denied' ? 'Você não liberou o acesso. Toque de novo e aceite.' : 'O Google não deixou entrar (' + r.error + ').'));
+        if (!google.accounts.oauth2.hasGrantedAllScopes(r, GOOGLE_ESCOPO)) return p.falha(new Error('Faltou marcar a caixa que deixa o site mandar arquivos para o seu Drive. Toque de novo e deixe todas marcadas.'));
+        tokenDrive = { valor: r.access_token, expira: Date.now() + (+r.expires_in || 3600) * 1000 };
+        p.ok(tokenDrive.valor);
+      },
+      error_callback: er => {
+        const p = pendenteToken; pendenteToken = null;
+        p?.falha(new Error(er?.type === 'popup_closed' ? 'A janela do Google foi fechada antes de terminar. Toque de novo para entrar.'
+          : er?.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Permita pop-ups neste site e toque de novo.' : 'Não consegui entrar no Google.'));
+      }
+    });
+    pendenteToken?.falha(new Cancelado());
+    pendenteToken = { ok, falha };
+    clienteDrive.requestAccessToken({ prompt: trocarConta ? 'select_account' : '' });
+  });
+}
+
+function driveChamar(metodo, url, { cabecalhos = {}, corpo = null, sinal, aoProgredir } = {}) {
+  return new Promise((ok, falha) => {
+    if (sinal?.aborted) return falha(new Cancelado());
+    const x = new XMLHttpRequest();
+    x.open(metodo, url); x.timeout = 300000;
+    for (const [k, v] of Object.entries(cabecalhos)) x.setRequestHeader(k, v);
+    if (aoProgredir) x.upload.onprogress = e => aoProgredir(e.loaded);
+    x.onload = () => { let json = null; try { json = x.responseText ? JSON.parse(x.responseText) : null; } catch {} ok({ status: x.status, json, cab: n => x.getResponseHeader(n) }); };
+    x.onerror = () => falha(Object.assign(new Error('Sem conexão com o Google.'), { rede: true }));
+    x.ontimeout = () => falha(Object.assign(new Error('O Google demorou demais para responder.'), { rede: true }));
+    x.onabort = () => falha(new Cancelado());
+    sinal?.addEventListener('abort', () => x.abort(), { once: true });
+    x.send(corpo);
+  });
+}
+const pausaCancelavel = (ms, sinal) => new Promise((ok, falha) => {
+  if (sinal.aborted) return falha(new Cancelado());
+  const t = setTimeout(ok, ms);
+  sinal.addEventListener('abort', () => { clearTimeout(t); falha(new Cancelado()); }, { once: true });
+});
+
+function erroDrive(r) {
+  const e = r.json?.error || {}, motivo = [e.errors?.[0]?.reason, e.status, e.details?.[0]?.reason].filter(Boolean).join(' ');
+  let texto;
+  if (r.status === 401) { tokenDrive = null; texto = 'O login do Google venceu. Toque no botão para entrar de novo.'; }
+  else if (/storageQuotaExceeded/.test(motivo)) texto = 'O seu Google Drive está cheio. Libere espaço ou use outra conta.';
+  else if (/accessNotConfigured|SERVICE_DISABLED/.test(motivo)) texto = 'A API do Google Drive está desligada no seu projeto do Google Cloud. Abra console.cloud.google.com > APIs e serviços > Biblioteca > Google Drive API > Ativar. Depois toque em Tentar de novo.';
+  else if (r.status === 429 || /rateLimit|userRateLimit|quotaExceeded/.test(motivo)) texto = 'O Google pediu para esperar. Tente de novo em alguns minutos.';
+  else texto = `O Google recusou (${r.status}${e.message ? ': ' + e.message : ''}).`;
+  return Object.assign(new Error(texto), { codigo: r.status });
+}
+const posRange = r => { const f = r.cab('range'); return f ? parseInt(f.match(/\d+/g).pop(), 10) + 1 : 0; };
+
+async function driveConferirEspaco(d, token, sinal) {
+  const r = await driveChamar('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress),storageQuota(limit,usage)', { cabecalhos: { authorization: 'Bearer ' + token }, sinal });
+  if (r.status !== 200) throw erroDrive(r);
+  d.conta = r.json?.user?.emailAddress || r.json?.user?.displayName || '';
+  const q = r.json?.storageQuota;
+  if (q?.limit) { const livre = Number(q.limit) - Number(q.usage || 0); if (livre < d.arquivo.size) throw new Error(`O Drive ${d.conta ? 'de ' + d.conta : 'desta conta'} tem só ${mb(Math.max(0, livre))} livres e o arquivo tem ${mb(d.arquivo.size)}. Libere espaço ou toque em "Usar outra conta".`); }
+}
+
+async function driveStatus(d, sinal) { // pergunta ao Google até onde ele recebeu
+  const r = await driveChamar('PUT', d.sessao, { cabecalhos: { 'content-range': `bytes */${d.arquivo.size}` }, sinal });
+  if (r.status === 200 || r.status === 201) return { feito: r.json };
+  if (r.status === 308) return { recebido: posRange(r) };
+  if (r.status === 404 || r.status === 410) { d.sessao = ''; d.enviado = d.parcial = 0; throw new Error('O Google esqueceu este envio (ele vale por uma semana). Toque no botão para recomeçar.'); }
+  throw new Error(`O Google respondeu ${r.status} ao conferir o envio.`);
+}
+
+async function driveSubir(d, token, sinal) {
+  const arq = d.arquivo, tipo = 'application/octet-stream';
+  const terminou = j => { if (!idDrive(j?.id)) throw new Error('O Google terminou o envio, mas a resposta veio estranha. Abra o seu Drive e confira se o arquivo está lá.'); d.id = j.id; d.enviado = d.parcial = arq.size; };
+  if (!d.sessao) {
+    const r = await driveChamar('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size', {
+      cabecalhos: { authorization: 'Bearer ' + token, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': tipo, 'x-upload-content-length': String(arq.size) },
+      corpo: JSON.stringify({ name: arq.name }), sinal });
+    if (r.status !== 200) throw erroDrive(r);
+    d.sessao = r.cab('location');
+    if (!d.sessao) throw new Error('O Google não devolveu o endereço do envio. Tente de novo.');
+    d.enviado = d.parcial = 0;
+  } else {
+    const s = await driveStatus(d, sinal);
+    if (s.feito) return terminou(s.feito);
+    d.enviado = d.parcial = s.recebido;
+  }
+  let falhas = 0, semAvanco = 0;
+  while (d.enviado < arq.size) {
+    if (d.alvo !== rascunho) d.cancelar?.abort(); // o rascunho foi fechado: para de gastar internet
+    if (sinal.aborted) throw new Cancelado();
+    const ini = d.enviado, fim = Math.min(ini + DRIVE_PEDACO, arq.size);
+    let r = null;
+    try {
+      r = await driveChamar('PUT', d.sessao, { cabecalhos: { 'content-range': `bytes ${ini}-${fim - 1}/${arq.size}`, 'content-type': tipo }, corpo: arq.slice(ini, fim), sinal,
+        aoProgredir: n => { d.parcial = ini + n; driveTic(d); } });
+    } catch (e) { if (e instanceof Cancelado) throw e; }
+    if (r && (r.status === 200 || r.status === 201)) return terminou(r.json);
+    if (r && r.status === 308) {
+      falhas = 0; d.msg = '';
+      const recebido = posRange(r);
+      if (recebido <= ini && ++semAvanco >= 3) throw new Error('O Google não confirmou o recebimento do arquivo. Toque em Continuar para tentar de novo.');
+      if (recebido > ini) semAvanco = 0;
+      d.enviado = d.parcial = recebido; driveTic(d, true); continue;
+    }
+    if (r && (r.status === 404 || r.status === 410)) { d.sessao = ''; d.enviado = d.parcial = 0; throw new Error('O Google esqueceu este envio (ele vale por uma semana). Toque no botão para recomeçar.'); }
+    if (r && ![429, 500, 502, 503, 504].includes(r.status)) throw erroDrive(r);
+    if (++falhas > 6) throw new Error(r ? `O Google está com problema (erro ${r.status}). Toque em Continuar daqui a pouco: o envio recomeça de onde parou.` : 'A conexão caiu. Quando voltar, toque em Continuar: o envio recomeça de onde parou.');
+    d.parcial = d.enviado; d.msg = `A conexão falhou. Tentando de novo (${falhas} de 6)...`; driveTic(d, true);
+    await pausaCancelavel(Math.min(2 ** falhas, 30) * 1000 + Math.random() * 500, sinal);
+    const s = await driveStatus(d, sinal).catch(e => { if (e instanceof Cancelado) throw e; return null; });
+    if (s?.feito) return terminou(s.feito);
+    if (s) d.enviado = d.parcial = s.recebido;
+  }
+}
+
+async function driveLiberar(d, token, sinal) { // "qualquer pessoa com o link": quem baixa não precisa entrar no Google
+  const r = await driveChamar('POST', `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(d.id)}/permissions?fields=id`, {
+    cabecalhos: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, corpo: JSON.stringify({ role: 'reader', type: 'anyone', allowFileDiscovery: false }), sinal });
+  if (r.status === 200) { d.publico = true; return; }
+  if (r.status === 401) { tokenDrive = null; throw new Error('O login do Google venceu enquanto o arquivo subia. O arquivo já está no seu Drive: toque em "Entrar de novo e liberar o link".'); }
+  d.aviso = `O arquivo subiu, mas o Google não deixou abri-lo para todos (erro ${r.status}). No Drive, toque no arquivo > Compartilhar > Acesso geral > "Qualquer pessoa com o link".`;
+}
+
+function driveAplicar(d) {
+  const r = d.alvo, link = linkDireto(`https://drive.google.com/file/d/${d.id}/view`);
+  if (rascunho !== r || !r.j) return recado('O jogo subiu para o Drive, mas o rascunho já tinha sido fechado. Link: ' + link, true);
+  recolher(); // guarda o que você digitou enquanto o arquivo subia
+  Object.assign(r.j, { link, tamanho: d.arquivo.size }); r.mexido = true;
+  const cl = $('#e-link'), ct = $('#e-tamanho');
+  if (cl) cl.value = link; if (ct) ct.value = mb(d.arquivo.size);
+  marcarRascunho(true);
+  recado(d.aviso ? 'O jogo subiu para o Drive. Leia o aviso e confira o link.' : 'Pronto! O jogo está no seu Drive e o link foi preenchido.');
+}
+
+async function driveIniciar(d, tokenPromessa) {
+  const sinal = (d.cancelar = new AbortController()).signal;
+  Object.assign(d, { estado: 'entrando', erro: '', aviso: '', msg: '' }); pintarDrive();
+  let sono = null;
+  try {
+    const token = await Promise.race([tokenPromessa, new Promise((_, no) => sinal.addEventListener('abort', () => no(new Cancelado()), { once: true }))]);
+    if (sinal.aborted) throw new Cancelado();
+    Object.assign(d, { estado: 'enviando', t0: Date.now(), base: d.enviado, parcial: d.enviado }); pintarDrive();
+    try { sono = await navigator.wakeLock?.request('screen'); } catch {} // no celular, evita a tela apagar no meio do envio
+    if (!d.id) {
+      if (!d.sessao) await driveConferirEspaco(d, token, sinal);
+      await driveSubir(d, token, sinal);
+    }
+    if (!d.publico && !d.aviso) await driveLiberar(d, token, sinal);
+    d.estado = 'feito'; driveAplicar(d);
+  } catch (e) {
+    if (e instanceof Cancelado) {
+      if (d.id) Object.assign(d, { estado: 'erro', erro: 'Envio interrompido. O arquivo já está no seu Drive: toque no botão para liberar o link.' });
+      else Object.assign(d, { estado: 'pronto', erro: '', sessao: '', enviado: 0, parcial: 0 });
+    } else { console.warn(e); Object.assign(d, { estado: 'erro', erro: e.message || 'O envio falhou.' }); }
+  } finally { try { sono?.release()?.catch?.(() => {}); } catch {} d.cancelar = null; pintarDrive(); }
+}
+
+function driveOferecer(arq) {
+  if (driveEnvio?.cancelar) return; // já tem um envio em andamento
+  driveEnvio = { alvo: rascunho, arquivo: arq, estado: 'pronto', enviado: 0, parcial: 0, sessao: '', id: '', publico: false, erro: '', aviso: '', msg: '' };
+  carregarGoogle().then(pintarDrive, e => { if (driveEnvio) { driveEnvio.erro = e.message; pintarDrive(); } }); // já deixa o login pronto: a janela do Google só abre se o toque vier logo
+}
+function driveAtivo() {
+  if (driveEnvio && driveEnvio.alvo !== rascunho && !driveEnvio.cancelar) driveEnvio = null; // o rascunho foi embora
+  return !!driveEnvio;
+}
+const driveTempo = s => s >= 3600 ? Math.round(s / 360) / 10 + ' h' : s >= 90 ? Math.round(s / 60) + ' min' : Math.max(1, Math.round(s)) + ' s';
+function driveTic(d, forcar) {
+  if (d.alvo !== rascunho) d.cancelar?.abort();
+  const t = performance.now(); if (!forcar && t - (d.tic || 0) < 200) return;
+  d.tic = t; pintarProgresso();
+}
+function pintarProgresso() {
+  const d = driveEnvio, barra = $('#dr-barra'); if (!d || d.estado !== 'enviando' || !barra) return;
+  const parte = Math.min(1, d.parcial / d.arquivo.size), seg = (Date.now() - d.t0) / 1000, vel = seg > 3 ? (d.parcial - d.base) / seg : 0;
+  barra.style.width = (parte * 100).toFixed(1) + '%';
+  $('#dr-pct').textContent = Math.floor(parte * 100) + '%';
+  $('#dr-txt').textContent = `${mb(d.parcial) || '0 KB'} de ${mb(d.arquivo.size)}` + (vel ? ` · ${mb(vel)}/s · faltam ${driveTempo((d.arquivo.size - d.parcial) / vel)}` : '');
+  $('#dr-msg').textContent = d.msg || '';
+}
+function pintarDrive() { // desenha a caixa pela mudança de estado; o andamento só mexe na barra (senão o toque no botão se perde)
+  const caixa = $('#drive-caixa'); if (!caixa) return;
+  const d = driveEnvio; if (!d || d.alvo !== rascunho) { caixa.remove(); return; }
+  const btn = (acao, txt, cls = '', v = '', off = false) => `<button type="button" class="btn ${cls}" data-acao="${acao}"${v ? ` data-v="${v}"` : ''}${off ? ' disabled' : ''}>${txt}</button>`;
+  const botoes = (...b) => `<div class="acoes">${b.join('')}</div>`;
+  const arq = `<p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p>`, pronto = googlePronto();
+  let html;
+  if (d.estado === 'entrando') html = `<span class="rot">Google Drive</span><p>Abrindo o login do Google...</p><small>Escolha a conta, toque em Continuar e deixe as caixas marcadas. Se a janela não abriu, permita pop-ups neste site.</small>${botoes(btn('drive-cancelar', 'Cancelar'))}`;
+  else if (d.estado === 'enviando') html = `<span class="rot">Enviando para o Google Drive</span>${arq}<div class="dl-andamento"><div class="dl-num"><span id="dr-txt"></span><b id="dr-pct">0%</b></div><div class="dl-trilho"><i id="dr-barra"></i></div></div><small id="dr-msg" class="dl-msg aviso-leve"></small><small>Deixe esta aba aberta até acabar.${d.conta ? ' Conta: ' + h(d.conta) + '.' : ''}</small>${botoes(btn('drive-cancelar', 'Cancelar envio'))}`;
+  else if (d.estado === 'feito') html = `<span class="rot">Google Drive</span><p class="drive-ok">✔ ${h(d.arquivo.name)} está no seu Drive${d.publico ? ' e aberto para quem tem o link' : ''}.</p>${d.aviso ? `<p class="dl-msg">${h(d.aviso)}</p>` : ''}<small>O link de download já está preenchido aqui embaixo. <a class="link" href="https://drive.google.com/file/d/${d.id}/view" target="_blank" rel="noopener">Abrir no Drive</a></small>${botoes(btn('drive-tirar', 'Fechar'))}`;
+  else {
+    const rotulo = d.id && !d.publico ? 'Entrar de novo e liberar o link' : d.sessao && d.enviado ? `Continuar o envio (${Math.floor(d.enviado / d.arquivo.size * 100)}%)` : d.erro ? 'Tentar de novo' : 'Entrar com o Google e enviar';
+    html = `<span class="rot">Enviar para o seu Google Drive</span>${arq}${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : '<small>O arquivo vai para o <b>seu</b> Drive, fica aberto para quem tem o link, e o link de download entra no campo logo abaixo. Quem baixa o jogo não precisa entrar em nada. Pode demorar: deixe esta aba aberta.</small>'}
+      ${botoes(btn('drive-enviar', pronto ? rotulo : 'Preparando o login do Google...', 'cheio', '', !pronto), d.sessao || d.id ? '' : btn('drive-enviar', 'Usar outra conta', '', 'trocar', !pronto), btn('drive-tirar', 'Não usar'))}`;
+  }
+  caixa.innerHTML = html; pintarProgresso();
+}
+Object.assign(acoes, {
+  'drive-enviar': v => {
+    const d = driveEnvio; if (!d || d.alvo !== rascunho || d.cancelar) return;
+    if (!googlePronto()) { carregarGoogle().then(pintarDrive, e => { d.erro = e.message; pintarDrive(); }); return recado('Carregando o login do Google. Toque de novo em um instante.', true); }
+    driveIniciar(d, pedirTokenDrive(v === 'trocar')); // o login abre aqui, no próprio toque
+  },
+  'drive-cancelar': () => driveEnvio?.cancelar?.abort(),
+  'drive-tirar': () => { if (driveEnvio?.cancelar) return; driveEnvio = null; recolher(); editor(); }
+});
+
 function editor() {
   if (!$('#editor') || !rascunho?.j) return;
   const j = rascunho.j, r = j.requisitos || {}, s = rascunho.sel;
@@ -2235,7 +2476,8 @@ function editor() {
   <div class="campo"><label for="e-acesso">Quem pode baixar</label><select id="e-acesso"><option value="">Grátis para todos</option><option value="assinatura" ${j.acesso === 'assinatura' ? 'selected' : ''}>Só assinantes</option></select><small>Jogo para assinantes usa link externo, guardado no Firebase.</small></div>
   <div class="campo"><span class="rot">Lonely Plus</span><label class="marca-op"><input type="checkbox" id="e-plus" ${j.plus ? 'checked' : ''}>Indicar este jogo no Plus</label><small>Vale para jogos só de assinantes. No Premium dá para escolher qualquer um deles.</small></div><div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB; acima disso, use um link)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior que isso vai para o seu Google Drive)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  ${driveAtivo() ? '<div class="campo todo drive" id="drive-caixa"></div>' : ''}
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive (compartilhar como "qualquer pessoa com o link") ou no Dropbox e cole o link normal: o site troca sozinho por download direto. MediaFire e itch.io também servem.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
@@ -2245,7 +2487,7 @@ function editor() {
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
   <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande">${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div><p class="rasc-estado" id="rasc-estado" role="status"></p></div></div></form>`;
-  mostrarEstadoRascunho();
+  mostrarEstadoRascunho(); pintarDrive();
   $('#form').oninput = e => { if (e.target.type === 'file') return; rascunho.mexido = true; recolher(); marcarRascunho(); };
   $('#form').onchange = async e => {
     if (e.target.id === 'e-link') { // cola o link normal do Drive ou do Dropbox: vira download direto na hora
@@ -2259,7 +2501,12 @@ function editor() {
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
-    if (f.size > LIMITE_ENVIO) return recado('Esse arquivo passa de 95 MB, o limite do GitHub. Suba o .zip no Google Drive, MediaFire ou itch.io e cole o link de download.', true);
+    if (f.size > LIMITE_ENVIO) { // grande demais para o GitHub: vai para o Drive do criador
+      if (driveEnvio?.cancelar) return recado('Espere o envio atual para o Drive acabar ou toque em Cancelar envio.', true);
+      recolher(); rascunho.envio = null; rascunho.enviar = false; rascunho.mexido = true; Object.assign(j, { tamanho: f.size, arquivo: f.name }); delete j.sha256;
+      driveEnvio = null; driveOferecer(f); editor(); marcarRascunho(true); return;
+    }
+    if (driveEnvio) { driveEnvio.cancelar?.abort(); driveEnvio = null; }
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
   $('#form').onsubmit = e => { e.preventDefault(); publicarJogo(); };
@@ -2305,6 +2552,9 @@ async function publicarJogo() {
   if (salvando || !dono()) return;
   recolher(); marcarRascunho(true); const j = rascunho.j;
   if (!j.nome) return recado('Escreva o nome do jogo.', true);
+  const dr = driveEnvio?.alvo === rascunho ? driveEnvio : null;
+  if (dr?.cancelar) return recado('Espere o envio para o Google Drive terminar (ou toque em Cancelar envio).', true);
+  if (dr && dr.estado !== 'feito' && !j.link) return recado('O arquivo grande ainda não foi para o Drive. Toque em "Entrar com o Google e enviar" ou cole um link de download.', true);
   if (j.link && !/^https?:\/\//i.test(j.link) && !j.link.startsWith('arquivos/')) return recado('O link de download precisa começar com https://', true);
   const enviar = $('#e-enviar')?.checked && !(j.link && !j.link.startsWith('arquivos/'));
   if (j.acesso === 'assinatura' && ((enviar && rascunho.envio) || j.link.startsWith('arquivos/'))) return recado('Arquivo enviado junto com o site fica público. Para jogo de assinantes, desmarque o envio e cole um link externo.', true);
@@ -2359,7 +2609,7 @@ function abaConfig() {
 
 Object.assign(acoes, {
   aba: v => { if (ocupado) return; recolher(); aba = v; desenhar(); },
-  descartar: (_, b) => { if (salvando || (temConteudo(rascunho) && confirmar(b, 'Apagar rascunho?'))) return; apagarRascunho(); rascunho = null; desenhar(); },
+  descartar: (_, b) => { if (salvando || (temConteudo(rascunho) && confirmar(b, 'Apagar rascunho?'))) return; driveEnvio?.cancelar?.abort(); driveEnvio = null; apagarRascunho(); rascunho = null; desenhar(); },
   'ligar-ia': () => { recolher(); aba = 'configurar'; desenhar(); },
   manual: () => {
     if (restaurando) return;
@@ -2526,7 +2776,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
