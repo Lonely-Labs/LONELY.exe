@@ -557,7 +557,7 @@ html{-webkit-tap-highlight-color:transparent}
 #tela{view-transition-name:tela}
 .lado{view-transition-name:lado}
 .topo{view-transition-name:topo}
-.ficha .estojo{view-transition-name:capa}
+.topo-jogo .estojo{view-transition-name:capa}
 ::view-transition-group(tela),::view-transition-group(lado),::view-transition-group(topo){animation:none}
 ::view-transition-old(tela),::view-transition-new(tela){transform-origin:50% 40vh;mix-blend-mode:normal;height:auto}
 ::view-transition-old(tela){animation:vt-sai .22s ease both}
@@ -602,7 +602,7 @@ html{-webkit-tap-highlight-color:transparent}
 .est-tampa{left:0;right:0;top:calc(50% - 7cqw);height:14cqw;background:#4c1d95}
 .est-cima{transform:rotateX(90deg) translateZ(66.66cqw)}
 .est-baixo{transform:rotateX(-90deg) translateZ(66.66cqw);background:#1e0750}
-.ficha .estojo{width:calc(100% - 30px);margin:10px auto 18px}
+.topo-jogo .estojo{width:100%;margin:0}
 .banner .cena>.estojo{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(48cqw,60cqh)}
 
 /* capturas em carrossel com profundidade */
@@ -1274,8 +1274,27 @@ function leite() {
 const PREVIA = !!window.claude;
 const $ = (s, e = document) => e.querySelector(s);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const urlOk = u => /^https?:\/\//i.test(u || '') || /^(arquivos|img)\//.test(u || '');
+const urlOk = u => /^https?:\/\//i.test(u || '') || /^(arquivos|img|videos)\//.test(u || '');
 const imgOk = u => /^(data:image\/(png|jpeg|webp);base64,|img\/|https:\/\/)/.test(u || '') ? h(u) : '';
+
+/* ---------- vídeo do jogo: arquivo publicado em videos/ ou link do YouTube ---------- */
+const videoOk = u => /^videos\/[\w.\-]+\.(mp4|webm)$/i.test(u || '');
+function idYoutube(bruto) {
+  let u; try { u = new URL(String(bruto || '').trim()); } catch { return ''; }
+  if (u.protocol !== 'https:') return '';
+  const host = u.hostname.toLowerCase().replace(/^(www|m)\./, ''); let id = '';
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') id = u.pathname === '/watch' ? u.searchParams.get('v') || '' : (u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]{11})/) || [])[1] || '';
+  return /^[\w-]{11}$/.test(id) ? id : '';
+}
+function videoDoJogo(j) { // o que toca no topo da página: o arquivo anexado vem antes do link
+  if (videoOk(j.clipe)) return { tipo: 'arquivo', src: j.clipe };
+  const yt = idYoutube(j.video); if (yt) return { tipo: 'yt', id: yt };
+  if (/^https:\/\/[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(j.video || '')) return { tipo: 'arquivo', src: j.video };
+  return null;
+}
+// galeria: o vídeo anexado vem primeiro, com botão de play; depois as imagens
+const midias = j => [...(videoOk(j.clipe) ? [{ video: j.clipe, poster: j.poster || j.imagens?.[0] || j.capa }] : []), ...(j.imagens || []).map(src => ({ src }))];
 const memoria = {};
 const guardado = k => { try { return localStorage.getItem('lonely-' + k) ?? memoria[k] ?? ''; } catch { return memoria[k] ?? ''; } };
 const guardar = (k, v) => { memoria[k] = v; try { v ? localStorage.setItem('lonely-' + k, v) : localStorage.removeItem('lonely-' + k); } catch {} };
@@ -1296,6 +1315,7 @@ const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeIte
 const semAcento = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const ICONES = {
+  tocar: '<path d="M8 5v14l11-7z"/>', pausa: '<path d="M8 5v14M16 5v14"/>', som: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/>', mudo: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
   casa: '<path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', controle: '<path d="M7 7h10a5 5 0 0 1 5 5l-1 5c-.6 2-3 2-4 .5L15.500 15h-7L7 17.500C6 19 3.600 19 3 17l-1-5a5 5 0 0 1 5-5zM7 10v4M5 12h4M16 11h.01M18 13h.01"/>',
   grade: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>', foguete: '<path d="M5 15c-2 1-2 5-2 6 1 0 5 0 6-2M9 15l-3-3c3-7 8-9 15-9 0 7-2 12-9 15zM15 9h.01"/>',
   estrela: '<path d="m12 3 2.800 5.700 6.200.900-4.500 4.400 1.100 6.200L12 17.300l-5.600 2.900 1.100-6.200L3 9.600l6.200-.9z"/>', baixar: '<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',
@@ -1480,7 +1500,7 @@ function telaJogo(id) {
   const j = acharJogo(id);
   if (!j && /^u-.+_[1-5]-\d+$/.test(id) && comunidadeEstado !== 'ok') return comunidadeEstado === 'esperando' ? '<div class="vazio" role="status">Carregando o jogo...</div>' : '<div class="vazio">Não consegui carregar este jogo. Confira a internet.<button class="btn" data-acao="recarregar">Tentar de novo</button></div>';
   if (!j) return '<div class="vazio">Este jogo não existe mais.<a class="btn" href="#jogos">Ver todos os jogos</a></div>';
-  const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = j.imagens || [];
+  const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = midias(j);
   const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
   const espera = j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado;
   const miolo = (t, sub) => `<span class="baixar-ic">${ic('baixar')}</span><span class="baixar-txt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${j.tamanho ? `<span class="baixar-tam">${mb(j.tamanho)}</span>` : ''}`;
@@ -1498,12 +1518,17 @@ function telaJogo(id) {
   const dados_ = [['escudo', 'Criador', j.dev], ['bandeira', 'Publicado em', j.exemplo ? '' : dia(j.criado)], ['relogio', 'Atualizado', j.exemplo || !j.atualizado ? '' : haQuanto(j.atualizado)], ['engrenagem', 'Motor', j.motor]].filter(x => x[2]);
   const longo = (j.descricao || '').length > 320;
   if (!j.exemplo) setTimeout(mostrarNotas); // preenche as estrelas depois que a página aparece
+  setTimeout(ligarTopo);
+  const sub = [j.categoria, j.versao && 'v' + j.versao, j.tamanho && mb(j.tamanho)].filter(Boolean).map(h).join(' • ');
   return `<div class="migalha"><a href="#jogos">Jogos</a> / <a href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a> / <b>${h(j.nome)}</b></div>
-  <div class="ficha"><div class="col-ficha">${estojo(j)}
-  ${j.exemplo ? '' : `<div class="notas" id="notas" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando avaliações...</small></div>`}</div><div class="ficha-txt">
-  <div class="ficha-titulo"><h1>${h(j.nome)}</h1><span class="ficha-botoes">
-    <button class="redondo" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos favoritos' : 'Favoritar'}">${ic('coracao')}</button>
-    <button class="redondo" data-acao="compartilhar" aria-label="Compartilhar">${ic('elo')}</button></span></div>
+  <section class="topo-jogo${videoDoJogo(j) ? ' com-video' : ''}" data-jogo="${h(j.id)}">${topoFundo(j)}
+    <div class="topo-corpo"><div class="topo-capa">${estojo(j)}</div>
+      <div class="topo-txt"><h1>${h(j.nome)}</h1>${j.dev ? `<span class="topo-dev">${h(j.dev)}</span>` : ''}<span class="topo-sub">${sub}</span></div>
+      <span class="ficha-botoes">
+        <button class="redondo" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos favoritos' : 'Favoritar'}">${ic('coracao')}</button>
+        <button class="redondo" data-acao="compartilhar" aria-label="Compartilhar">${ic('elo')}</button></span></div>
+    <div class="topo-acao">${baixar}${j.comunidade ? notaComunidade(j) : ''}</div></section>
+  <div class="ficha${j.exemplo ? ' sem-col' : ''}">${j.exemplo ? '' : `<div class="col-ficha"><div class="notas" id="notas" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando avaliações...</small></div></div>`}<div class="ficha-txt">
   ${dados_.length ? `<div class="meta">${dados_.map(([i, n, v]) => `<span>${ic(i)}${n}: <b>${h(v)}</b></span>`).join('')}</div>` : ''}
   <div class="grupos"><div><span class="grupo-nome">Plataforma</span><span class="pilula forte">Windows${j.arquitetura ? ' ' + h(j.arquitetura) : ''}</span></div>
     <div><span class="grupo-nome">Gênero</span><a class="pilula" href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a></div></div>
@@ -1511,10 +1536,11 @@ function telaJogo(id) {
   <p class="resumo">${h(j.resumo)}</p>
   ${j.exemplo ? '' : `<div class="grupos"><div role="group" aria-label="Minha biblioteca"><span class="grupo-nome">Minha biblioteca</span>${STATUS.map(([v, n]) => `<button class="pilula opcao" data-acao="status" data-v="${v}" data-jogo="${h(j.id)}" aria-pressed="${biblioteca()[j.id] === v}">${n}</button>`).join('')}</div></div>`}
   ${minimo || recomendado ? `<button class="ver-req" data-acao="ir-requisitos">${ic('mira')}<b>Meu PC roda?</b><span>Ver requisitos ›</span></button>` : ''}
-  ${baixar}${j.comunidade ? notaComunidade(j) : ''}
   <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo && !j.comunidade ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}</div></div></div>
   ${fotos.length ? `<section class="secao">${secao('grade', 'Capturas de tela', `<div class="carrossel-ctl"><span class="contador" id="contador">1 / ${fotos.length}</span><button class="redondo" data-acao="rolar" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo" data-acao="rolar" data-v="1" aria-label="Próxima captura">›</button></div>`)}
-  <div class="galeria" id="galeria">${fotos.map((u, i) => `<button data-acao="ampliar" data-v="${i}" aria-label="Ampliar captura ${i + 1}"><img src="${imgOk(u)}" alt="Captura ${i + 1} de ${h(j.nome)}"></button>`).join('')}</div>
+  <div class="galeria" id="galeria">${fotos.map((m, i) => m.video
+    ? `<button class="gal-video" data-acao="ampliar" data-v="${i}" aria-label="Assistir ao vídeo de ${h(j.nome)}"><img src="${imgOk(m.poster)}" alt=""><span class="gal-play">${ic('tocar')}</span></button>`
+    : `<button data-acao="ampliar" data-v="${i}" aria-label="Ampliar captura ${i + 1}"><img src="${imgOk(m.src)}" alt="Captura ${i + 1} de ${h(j.nome)}"></button>`).join('')}</div>
   <div class="bolinhas">${fotos.map((_, i) => `<button data-acao="foto" data-v="${i}" aria-current="${i === 0}" aria-label="Ir para a captura ${i + 1}"></button>`).join('')}</div></section>` : ''}
   ${minimo || recomendado ? `<section class="secao" id="requisitos">${secao('chip', 'Requisitos do sistema')}
   <div class="req-abas">${minimo ? '<button data-acao="req" data-v="min" aria-selected="true">Mínimo</button>' : ''}${recomendado ? `<button data-acao="req" data-v="rec" aria-selected="${!minimo}">Recomendado</button>` : ''}</div>
@@ -3135,7 +3161,7 @@ function ligarEfeitos() {
     const img = e.target.closest?.('a[href^="#jogo-"]')?.querySelector('img');
     document.querySelectorAll('[data-morfo]').forEach(i => { i.style.viewTransitionName = ''; delete i.dataset.morfo; });
     if (!img || semEfeitos()) return;
-    const atual = $('.ficha .estojo'); if (atual) atual.style.viewTransitionName = 'none';
+    const atual = $('.topo-jogo .estojo'); if (atual) atual.style.viewTransitionName = 'none';
     img.style.viewTransitionName = 'capa'; img.dataset.morfo = '1';
   }, true);
   animar();
