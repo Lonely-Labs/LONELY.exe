@@ -1,7 +1,7 @@
 window.LONELY_DADOS = {
  "config": {
   "titulo": "",
-  "chamada": "Publique seus Jogos e receba por isso",
+  "chamada": "Publique seus jogos de graça",
   "motivos": "Direto do criador\nCadastro grátis\nFeito para fãs de jogos\nVersão sempre indicada\nDesign moderno\nPublique seu jogo e receba sua comissão",
   "frase": "Sua chance de crescer começando pequeno",
   "youtube": "",
