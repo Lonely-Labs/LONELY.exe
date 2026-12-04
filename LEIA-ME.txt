@@ -25,6 +25,20 @@ JOGO GRANDE: LINK DO DRIVE OU DO DROPBOX (novo)
 - Leitor de capa e capturas: ao soltar um .zip (ou pasta, ou .exe) no painel, o site já lê o jogo no próprio aparelho: acha capa (arquivo cover, capa ou poster), capturas (pasta Screenshots, Capturas, Prints, ou arquivos screen*, print*, captura*), vídeo (tira quadros), leia-me, o motor (Unity, Godot...) e os dados do .exe. Agora lê também .zip acima de 4 GB (Zip64). Testado com zip comum, Zip64 e de 400 MB.
 - A API de screenshots do Steam (ISteamScreenshots) não serve para o site: ela roda dentro de um jogo C++ que usa o Steamworks e salva capturas na biblioteca do Steam do jogador. Não lê capa nem tira print de outro jogo. Só faria sentido no Lonely Launcher, e só para jogo seu que use o Steamworks.
 
+VÍDEO DO JOGO NO TOPO DA PÁGINA, ESTILO PLAY STORE (novo)
+- A página do jogo agora abre com o vídeo da gameplay ou o trailer tocando ao fundo (sem som, em loop), a capa menor por cima, o nome, o criador e o botão "Baixar jogo". O botão de pausa e o de som ficam no canto de cima. Sem vídeo, o fundo é a primeira captura desfocada.
+- O vídeo para quando sai da tela, e não começa sozinho se o aparelho estiver com "menos efeitos" ou economia de dados (aí é só tocar no play). Se o arquivo sumir, fica a imagem, sem botão quebrado.
+- O que dava errado: o painel cortava o vídeo em fotos e a página só sabia mostrar foto. Agora o vídeo continua vídeo, e também aparece como primeiro item da galeria (com o botão de play). Tocar nele abre a janela ampliada, já com controles.
+- Como colocar: em "Capturas de tela (até 8) e vídeo do jogo", toque em "Adicionar imagens ou vídeo" e escolha o vídeo. Formatos: mp4 (H.264) ou webm, até 95 MB. O ideal é até 20 MB (15 a 30 segundos): vídeo pesado deixa a página lenta no celular de quem abre. O painel avisa acima de 25 MB. Para tirar, use "Remover vídeo" no cartão que aparece. O vídeo vai para a pasta videos/ do repositório junto com a publicação.
+- Outra forma, sem peso: cole um link do YouTube em "Link do vídeo" (youtu.be, watch?v=, shorts). Ele toca no topo do mesmo jeito, sem som. Se tiver arquivo de vídeo e link, vale o arquivo.
+- .mov e outros formatos que o navegador não abre são recusados com aviso: converta para mp4.
+- Antes de publicar, o topo já mostra o vídeo (guardado neste aparelho).
+- O vídeo do banner da tela inicial não existe: só a página do jogo tem vídeo. Dá para fazer depois.
+- O vídeo que você mandou (Fortnite na Play Store) serviu só de referência do visual. Não foi copiado para o site.
+
+TELA INICIAL: "MINHA BIBLIOTECA" (novo)
+- O cartão grande virou uma barra fina, com ícone, o título e uma linha útil: "Baixando X · N%" durante um download, "N jogos na sua biblioteca" quando tem jogo baixado ou marcado, ou "Seus downloads e jogos marcados ficam aqui". Toca e abre a Biblioteca.
+
 ENVIAR JOGO GRANDE DIRETO PARA O SEU GOOGLE DRIVE (novo)
 No painel, ao soltar um .zip/.exe acima de 95 MB (ou escolher o arquivo em "Arquivo para download"), aparece a caixa "Enviar para o seu Google Drive".
 1. Toque em "Entrar com o Google e enviar", escolha a conta e deixe as caixas marcadas.
@@ -81,6 +95,7 @@ RISCOS QUE CONTINUAM
 O QUE FOI TESTADO E O QUE NÃO FOI
 Testado num Chromium de computador: download normal de 40 MB e de 512 MB; arquivo vazio; arquivo apagado do aparelho; tela da Biblioteca em tamanho de celular; opção de arquivo desativada em "Enviar jogo"; limite do painel; teste do painel em modo link (com Firebase simulado); sintaxe de todo o JavaScript.
 Envio para o Drive, testado com um "Google de mentira" (o login e a API do Drive foram simulados): envio de 96 MB em 12 pedaços; queda de conexão e erro 503 no meio; cancelar; janela de login fechada, bloqueada ou negada; permissão do Drive desmarcada; Drive sem espaço; API do Drive desligada; Google recusando abrir o link para todos (o link entra mesmo assim, com aviso); login vencido no fim (libera só o link, sem subir de novo); parar após 6 falhas e continuar de onde parou; soltar um .zip de 400 MB; tela de celular; trava do "Publicar" sem link.
+Vídeo no topo, testado no Chromium com vídeo webm: toca sozinho, sem som, avança; pausa e som pelos botões; pausa fora da tela; "menos efeitos"; arquivo sumido; galeria e janela ampliada; YouTube com um player simulado; anexar, tirar e publicar vídeo pelo painel (o arquivo e a capa dele saem em videos/ e img/); vídeo recusado quando é inválido ou passa de 95 MB; prévia antes de publicar; barra da Biblioteca. NÃO testado: o YouTube de verdade, mp4 H.264 (o Chromium de teste não toca H.264; o celular toca) e o vídeo na pasta real do GitHub Pages.
 NÃO testado: as regras no seu projeto Firebase real (não há emulador aqui; foram conferidas linha por linha contra o que o site grava), o app Android, e o Google de verdade (aqui não alcança o Google). No envio ao Drive os pontos que só o seu teste real confirma: a janela de login no seu celular, e o link de download direto abrir para quem não está logado. Por isso os passos 4 e 5 são obrigatórios antes de divulgar o envio de jogos, e o item 5 do "Preparar o Google" vale antes de mandar o jogo de verdade.
 
 JOGOS POR ASSINATURA (como antes)

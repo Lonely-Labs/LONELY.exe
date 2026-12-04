@@ -288,6 +288,31 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .ficha h1{font-size:clamp(28px,4vw,44px);overflow-wrap:anywhere;min-width:0}
 .ficha-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ficha-botoes{display:flex;gap:10px}
+.ficha.sem-col{grid-template-columns:minmax(0,1fr)}
+/* topo da página do jogo: vídeo do gameplay (ou captura desfocada) atrás, capa pequena e título na frente, como na Play Store */
+.topo-jogo{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;margin:0 0 24px;padding:clamp(16px,3vw,28px);min-height:clamp(340px,92vw,430px);border-radius:22px;border:1px solid var(--linha);background:#07030f;color:#fff}
+.topo-jogo.com-video{min-height:clamp(420px,116vw,520px)}
+.topo-fundo{position:absolute;inset:0;z-index:-1;overflow:hidden;background:#07030f}
+.topo-fundo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,3,15,.55) 0%,rgba(7,3,15,.05) 26%,rgba(7,3,15,.5) 58%,rgba(7,3,15,.94) 100%)}
+.topo-img,.topo-video,.topo-yt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.topo-jogo:not(.com-video) .topo-img{filter:blur(26px) saturate(1.3) brightness(.75);scale:1.25}
+.topo-video{opacity:0;transition:opacity .7s}.topo-video.rodando{opacity:1}
+.topo-yt{container-type:size}
+.topo-yt iframe{position:absolute;left:50%;top:50%;translate:-50% -50%;border:0;pointer-events:none;width:max(100cqw,calc(100cqh*16/9));height:max(100cqh,calc(100cqw*9/16));opacity:0;transition:opacity .7s}
+.topo-yt iframe.pronto{opacity:1}
+.topo-ctl{position:absolute;top:12px;right:12px;display:flex;gap:8px}
+.topo-jogo .ficha-botoes{position:absolute;top:12px;left:12px}
+.topo-jogo .redondo{background:#12082bcc;color:#fff;border-color:#ffffff33;backdrop-filter:blur(6px)}
+.topo-ctl .redondo{width:40px;height:40px;border-radius:12px}.topo-ctl .redondo svg{width:20px;height:20px}
+.topo-corpo{display:flex;align-items:flex-end;gap:16px;min-width:0}
+.topo-capa{flex:none;width:clamp(88px,26vw,132px)}
+.topo-txt{display:grid;gap:4px;min-width:0;flex:1}
+.topo-txt h1{font-size:clamp(26px,6.6vw,44px);line-height:1.05;overflow-wrap:anywhere;text-shadow:0 2px 14px #000b}
+.topo-dev{color:var(--lilas);font-weight:600;text-shadow:0 1px 8px #000b}.topo-sub{color:#e6dcff;font-size:13.5px;text-shadow:0 1px 8px #000b}
+.topo-acao{display:grid;gap:10px}.topo-acao .baixar{max-width:none}.topo-acao :is(p,small){color:#e6dcff}
+@media (min-width:900px){.topo-jogo,.topo-jogo.com-video{min-height:460px}.topo-jogo.com-video{min-height:520px}.topo-acao .baixar{max-width:480px}.topo-capa{width:150px}}
+.gal-video{position:relative}.gal-play{position:absolute;inset:0;margin:auto;width:56px;height:56px;display:grid;place-items:center;border-radius:50%;background:#12082bcc;border:2px solid #fff;color:#fff}
+.gal-play svg{width:26px;height:26px;fill:currentColor;margin-left:3px}
 .redondo{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;border:1px solid var(--linha);background:var(--painel);font-size:22px;line-height:1}
 .redondo:hover{border-color:var(--roxo)}
 .redondo[aria-pressed="true"]{background:var(--roxo);border-color:var(--lilas);color:#fff}
@@ -399,14 +424,21 @@ a.baixar:hover{filter:brightness(1.12)}
 .drive{border:1px solid var(--linha);border-radius:14px;padding:14px;background:var(--painel2);gap:10px}
 .drive p{margin:0;overflow-wrap:anywhere}.drive .acoes{gap:8px}.drive .acoes .btn{flex:1 1 150px}
 .drive-ok{color:var(--ok);font-weight:600}
+.clipe-card{display:flex;align-items:center;gap:12px;padding:10px;border:1px solid var(--linha);border-radius:14px;background:var(--painel2)}
+.clipe-card img{width:84px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;flex:none}
+.clipe-card div{display:grid;gap:2px;flex:1;min-width:0}.clipe-card small{color:var(--mut);overflow-wrap:anywhere}
 .dl .acoes{margin-top:auto}.dl .acoes .btn{flex:1}
 .dl [hidden],.dl-barra[hidden]{display:none!important}
 .dl-barra{position:fixed;z-index:24;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin:0 auto;max-width:520px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 18px;border-radius:99px;background:var(--painel);color:var(--txt);border:1px solid var(--roxo);box-shadow:0 0 24px var(--brilho);font-weight:600;font-size:14px}
 body.com-barra .recado{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 body.com-barra{padding-bottom:70px}
-.atalho-bib{display:flex;align-items:center;gap:14px;padding:14px 16px;margin:0 0 18px;border-radius:16px;border:1px solid var(--roxo);background:linear-gradient(135deg,color-mix(in srgb,var(--roxo) 26%,var(--painel)),var(--painel));box-shadow:0 0 18px var(--brilho)}
-.atalho-bib>svg{width:28px;height:28px;flex:none;color:var(--lilas)}
-.atalho-bib span{display:grid;flex:1}.atalho-bib b{font-family:var(--disp);font-size:18px}.atalho-bib small{color:var(--mut);font-size:13px}
+.atalho-bib{display:flex;align-items:center;gap:14px;padding:12px 14px;margin:18px 0 24px;border-radius:18px;border:1px solid var(--linha);background:var(--painel);transition:border-color .2s,background .2s}
+.atalho-bib:hover{border-color:var(--roxo);background:var(--painel2)}
+.atalho-bib .ab-ic{flex:none;width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,var(--roxo) 22%,transparent);color:var(--lilas)}
+.atalho-bib .ab-ic svg{width:24px;height:24px}
+.atalho-bib .ab-txt{display:grid;flex:1;min-width:0;gap:1px}.atalho-bib b{font-family:var(--disp);font-size:16.5px}
+.atalho-bib small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.atalho-bib .ab-seta{flex:none;color:var(--mut);font-size:24px;line-height:1}
 button.baixar{cursor:pointer;font:inherit;color:#fff}button.baixar:hover{filter:brightness(1.12)}
 .veu{display:none}
 
@@ -425,7 +457,7 @@ button.baixar{cursor:pointer;font:inherit;color:#fff}button.baixar:hover{filter:
 }
 @media (max-width:620px){
   .ficha,.editor{grid-template-columns:minmax(0,1fr)}
-  .ficha .capa,.col-capa,.col-ficha{max-width:260px;width:100%;justify-self:center}
+  .ficha .capa,.col-capa{max-width:260px;width:100%;justify-self:center}
   .campos{grid-template-columns:minmax(0,1fr)}
   .grade{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .tabela th{width:132px;font-size:13px}
@@ -513,6 +545,7 @@ button.pilula:hover{border-color:var(--roxo)}
 /* captura ampliada */
 .luz{touch-action:pinch-zoom}
 .luz img{max-width:100%}
+.luz video{max-width:100%;max-height:86vh;border-radius:12px;background:#000}.luz [hidden]{display:none}
 .luz .redondo{position:absolute;background:#12082bdd;color:#fff;border-color:#8b2cff;font-size:26px}
 .luz-x{top:calc(12px + env(safe-area-inset-top,0px));right:12px}
 .luz-ant,.luz-prox{top:50%;translate:0 -50%}.luz-ant{left:10px}.luz-prox{right:10px}
@@ -540,9 +573,9 @@ html{-webkit-tap-highlight-color:transparent}
 .btn.cheio:hover:not(:disabled)::after{translate:120% 0;transition:translate .65s}
 
 /* inclinação 3D que segue o dedo ou o mouse */
-.carta,.plano,.cat3d,.dl,.porque,.atalho-bib,.convite{--rx:0deg;--ry:0deg;transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
+.carta,.plano,.cat3d,.dl,.porque,.convite{--rx:0deg;--ry:0deg;transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));transition:transform .5s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
 .carta:hover{transform:perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-6px)}
-.carta.inclina,.plano.inclina,.cat3d.inclina,.dl.inclina,.porque.inclina,.atalho-bib.inclina,.convite.inclina{transition:transform .09s linear,box-shadow .25s,border-color .25s}
+.carta.inclina,.plano.inclina,.cat3d.inclina,.dl.inclina,.porque.inclina,.convite.inclina{transition:transform .09s linear,box-shadow .25s,border-color .25s}
 .plano,.cat3d,.dl,.convite{position:relative}
 .carta::after,.plano::after,.cat3d::after,.dl::after,.convite::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(55% 45% at var(--mx,50%) var(--my,0%),rgba(225,190,255,.28),transparent 70%);opacity:0;transition:opacity .25s}
 .inclina::after{opacity:1}
@@ -1295,6 +1328,67 @@ function videoDoJogo(j) { // o que toca no topo da página: o arquivo anexado ve
 }
 // galeria: o vídeo anexado vem primeiro, com botão de play; depois as imagens
 const midias = j => [...(videoOk(j.clipe) ? [{ video: j.clipe, poster: j.poster || j.imagens?.[0] || j.capa }] : []), ...(j.imagens || []).map(src => ({ src }))];
+
+const clipeLocal = new Map(); // id do jogo -> endereço do vídeo que ainda não foi publicado (existe só neste aparelho)
+function topoFundo(j) { // fundo do topo da página do jogo: vídeo por cima, imagem embaixo (aparece enquanto o vídeo carrega)
+  const v = videoDoJogo(j), poster = imgOk(j.poster);
+  const imagem = poster || (v?.tipo === 'yt' ? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` : '') || imgOk(j.imagens?.[0]) || imgOk(j.capa);
+  const camada = v?.tipo === 'arquivo' ? `<video class="topo-video" muted loop playsinline preload="metadata"${poster ? ` poster="${poster}"` : ''} src="${h(v.src)}"></video>`
+    : v?.tipo === 'yt' ? `<div class="topo-yt" data-yt="${v.id}"></div>` : '';
+  return `<div class="topo-fundo" aria-hidden="true">${imagem ? `<img class="topo-img" src="${imagem}" alt="">` : ''}${camada}</div>`
+    + (v ? `<div class="topo-ctl"><button type="button" class="redondo" data-acao="topo-pausa" aria-pressed="false" aria-label="Pausar o vídeo">${ic('pausa')}</button><button type="button" class="redondo" data-acao="topo-som" aria-pressed="false" aria-label="Ligar o som">${ic('mudo')}</button></div>` : '');
+}
+let topoObs = null, topoVisibilidade = false;
+function ligarTopo() { // liga o vídeo do topo: toca mudo e em loop, pausa fora da tela e respeita "menos efeitos" e economia de dados
+  topoObs?.disconnect(); topoObs = null;
+  const topo = $('.topo-jogo.com-video'); if (!topo) return;
+  const video = topo.querySelector('video'), yt = topo.querySelector('.topo-yt'), bp = topo.querySelector('[data-acao="topo-pausa"]'), bs = topo.querySelector('[data-acao="topo-som"]');
+  const ctl = topo._ctl = { quer: !semEfeitos() && navigator.connection?.saveData !== true, visivel: true, mudo: true };
+  const botoes = () => {
+    bp.innerHTML = ic(ctl.quer ? 'pausa' : 'tocar'); bp.setAttribute('aria-label', ctl.quer ? 'Pausar o vídeo' : 'Tocar o vídeo'); bp.setAttribute('aria-pressed', String(!ctl.quer));
+    bs.innerHTML = ic(ctl.mudo ? 'mudo' : 'som'); bs.setAttribute('aria-label', ctl.mudo ? 'Ligar o som' : 'Desligar o som'); bs.setAttribute('aria-pressed', String(!ctl.mudo));
+  };
+  const falar = func => yt?.firstChild?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube-nocookie.com');
+  const criarYT = () => {
+    if (yt.firstChild) return;
+    const id = yt.dataset.yt, f = document.createElement('iframe');
+    f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}&playsinline=1&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3&fs=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    f.allow = 'autoplay; encrypted-media'; f.tabIndex = -1; f.title = ''; f.referrerPolicy = 'strict-origin-when-cross-origin';
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    f.addEventListener('load', () => { f.classList.add('pronto'); falar(ctl.mudo ? 'mute' : 'unMute'); });
+    yt.append(f);
+  };
+  ctl.atualizar = () => {
+    const tocar = ctl.quer && ctl.visivel && !document.hidden;
+    if (video) {
+      video.muted = ctl.mudo;
+      if (tocar && video.getAttribute('src')) video.play().catch(() => { ctl.quer = false; botoes(); }); else video.pause();
+    } else {
+      if (tocar) criarYT();
+      falar(tocar ? 'playVideo' : 'pauseVideo'); falar(ctl.mudo ? 'mute' : 'unMute');
+    }
+    botoes();
+  };
+  if (video) {
+    video.addEventListener('playing', () => video.classList.add('rodando'));
+    const semVideo = () => { topo.querySelector('.topo-ctl')?.remove(); topo.classList.remove('com-video'); }; // arquivo sumiu: fica a imagem
+    video.addEventListener('error', semVideo);
+    const id = topo.dataset.jogo, pendente = pend.jogos[id] && !pend.jogos[id].enviado;
+    if (pendente && videoOk(video.getAttribute('src'))) { // ainda não publicado: o arquivo só existe neste aparelho, então não pede o endereço do site (daria 404)
+      video.removeAttribute('src');
+      banco.ler('vid:' + id).then(b => {
+        if (!topo.isConnected) return;
+        if (!b) return semVideo();
+        if (!clipeLocal.has(id)) clipeLocal.set(id, URL.createObjectURL(b));
+        video.src = clipeLocal.get(id); ctl.atualizar();
+      }).catch(() => topo.isConnected && semVideo());
+    }
+  }
+  topoObs = new IntersectionObserver(([e]) => { ctl.visivel = e.isIntersecting; ctl.atualizar(); }, { threshold: 0.1 });
+  topoObs.observe(topo);
+  if (!topoVisibilidade) { topoVisibilidade = true; document.addEventListener('visibilitychange', () => $('.topo-jogo')?._ctl?.atualizar()); }
+  ctl.atualizar();
+}
 const memoria = {};
 const guardado = k => { try { return localStorage.getItem('lonely-' + k) ?? memoria[k] ?? ''; } catch { return memoria[k] ?? ''; } };
 const guardar = (k, v) => { memoria[k] = v; try { v ? localStorage.setItem('lonely-' + k, v) : localStorage.removeItem('lonely-' + k); } catch {} };
@@ -1860,7 +1954,14 @@ function telaBiblioteca() {
   ${meus.length ? lista(meus) : '<div class="vazio" style="margin-bottom:22px">Os jogos que você baixar aparecem aqui.</div>'}
   ${outros.length ? titulo('controle', 'Disponíveis para baixar') + lista(outros) : ''}`;
 }
-const atalhoBiblioteca = () => `<a class="atalho-bib" href="#biblioteca">${ic('baixar')}<span><b>Minha Biblioteca</b><small>Baixe os jogos e acompanhe o progresso</small></span><span style="flex:none">›</span></a>`;
+function atalhoBiblioteca() { // faixa discreta no feed: mostra o que está baixando ou quantos jogos você já tem
+  const ativos = [...downloads].filter(([, s]) => dlAtivo(s)), marcas = biblioteca();
+  const meus = new Set([...lista_('historico').map(x => x.id), ...Object.keys(marcas)].filter(id => acharJogo(id)));
+  const [id, s] = ativos[0] || [];
+  const texto = ativos.length ? (ativos.length > 1 ? `${ativos.length} downloads em andamento` : `Baixando ${h(acharJogo(id)?.nome || 'jogo')}${s.total ? ' · ' + Math.floor(s.recebido / s.total * 100) + '%' : ''}`)
+    : meus.size ? `${meus.size} ${meus.size === 1 ? 'jogo' : 'jogos'} na sua biblioteca` : 'Seus downloads e jogos marcados ficam aqui';
+  return `<a class="atalho-bib" href="#biblioteca"><span class="ab-ic">${ic('baixar')}</span><span class="ab-txt"><b>Minha Biblioteca</b><small>${texto}</small></span><span class="ab-seta" aria-hidden="true">›</span></a>`;
+}
 
 const pinturas = new Set();
 function pedirPintura(id) {
@@ -1944,9 +2045,15 @@ function desenhar() {
 let luzIndice = 0, luzVoltarPara = null;
 function mostrarLuz(i) {
   const j = acharJogo(rotaAtual().slice(5)), luz = $('.luz'); if (!j || !luz) return;
-  const n = j.imagens.length; luzIndice = (i + n) % n;
-  const img = luz.querySelector('img'), u = j.imagens[luzIndice];
-  img.src = imgOk(u) ? u : ''; img.alt = `Captura ${luzIndice + 1} de ${j.nome}`;
+  const lista = midias(j), n = lista.length; luzIndice = (i + n) % n;
+  const m = lista[luzIndice], img = luz.querySelector('img'), vid = luz.querySelector('video');
+  if (m.video) { // vídeo do jogo: toca com os controles do navegador
+    img.hidden = true; vid.hidden = false; vid.poster = imgOk(m.poster) ? m.poster : '';
+    vid.src = clipeLocal.get(j.id) && pend.jogos[j.id] && !pend.jogos[j.id].enviado ? clipeLocal.get(j.id) : m.video; vid.play().catch(() => {});
+  } else {
+    vid.pause(); vid.removeAttribute('src'); vid.removeAttribute('poster'); vid.load(); vid.hidden = true;
+    img.hidden = false; img.src = imgOk(m.src) ? m.src : ''; img.alt = `Captura ${luzIndice + 1} de ${j.nome}`;
+  }
   const c = luz.querySelector('.contador'); if (c) c.textContent = `${luzIndice + 1} / ${n}`;
 }
 
@@ -1976,12 +2083,15 @@ const acoes = {
   },
   ampliar: v => {
     const j = acharJogo(rotaAtual().slice(5)); if (!j || $('.luz')) return;
-    const varias = j.imagens.length > 1, d = document.createElement('div');
+    const varias = midias(j).length > 1, d = document.createElement('div');
     d.className = 'luz'; d.dataset.acao = 'fechar-luz'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Capturas de tela');
-    d.innerHTML = `<img alt=""><button class="redondo luz-x" data-acao="fechar-luz" aria-label="Fechar imagem">×</button>${varias ? '<button class="redondo luz-ant" data-acao="luz-passo" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo luz-prox" data-acao="luz-passo" data-v="1" aria-label="Próxima captura">›</button><span class="contador"></span>' : ''}`;
+    d.innerHTML = `<img alt=""><video data-acao="nada" controls playsinline hidden></video><button class="redondo luz-x" data-acao="fechar-luz" aria-label="Fechar imagem">×</button>${varias ? '<button class="redondo luz-ant" data-acao="luz-passo" data-v="-1" aria-label="Captura anterior">‹</button><button class="redondo luz-prox" data-acao="luz-passo" data-v="1" aria-label="Próxima captura">›</button><span class="contador"></span>' : ''}`;
     luzVoltarPara = document.activeElement; document.body.append(d); mostrarLuz(+v); d.querySelector('.luz-x').focus();
   },
   'luz-passo': v => mostrarLuz(luzIndice + +v),
+  nada: () => {}, // toque no vídeo da galeria não fecha a janela
+  'topo-pausa': () => { const c = $('.topo-jogo')?._ctl; if (!c) return; c.quer = !c.quer; c.atualizar(); },
+  'topo-som': () => { const c = $('.topo-jogo')?._ctl; if (!c) return; c.mudo = !c.mudo; if (!c.mudo) c.quer = true; c.atualizar(); },
   'fechar-luz': () => { const l = $('.luz'); if (!l) return; l.remove(); if (luzVoltarPara?.isConnected) luzVoltarPara.focus({ preventScroll: true }); }
 };
 /* primeiro toque pede confirmação; devolve true enquanto espera o segundo */
@@ -2077,9 +2187,9 @@ let aba = ['meus', 'aprovacoes', 'lonely', 'assinaturas', 'configurar'].includes
 const CAMPOS_GUARDADOS = ['c-titulo', 'c-chamada', 'c-frase', 'c-motivos', 'c-youtube', 'c-apoio', 'c-usuario', 'c-repo']; // chaves e token ficam de fora
 
 /* ===== Rascunho: gravado neste aparelho (IndexedDB), preso à conta que criou ===== */
-let relogioRascunho, mudancas = 0, salvas = 0, falhouRascunho = false, arquivoGravado = 0, restaurando = false;
+let relogioRascunho, mudancas = 0, salvas = 0, falhouRascunho = false, arquivoGravado = 0, clipeGravado = 0, restaurando = false;
 const chaveRascunho = uid => 'rascunho:' + uid;
-const temConteudo = d => !!d?.j && !!(d.mexido || (!d.editando && (d.j.nome || d.j.imagens?.length || d.envio)));
+const temConteudo = d => !!d?.j && !!(d.mexido || (!d.editando && (d.j.nome || d.j.imagens?.length || d.envio || d.clipe)));
 function mostrarEstadoRascunho() {
   const e = $('#rasc-estado'); if (!e) return;
   e.classList.toggle('erro', falhouRascunho);
@@ -2096,32 +2206,34 @@ function marcarRascunho(agora) {
 async function gravarRascunho() {
   clearTimeout(relogioRascunho);
   const d = rascunho; if (!d?.uid) return;
-  const chave = chaveRascunho(d.uid), versao = mudancas, quando = Date.now(), { sel, envio, ...resto } = d; // sel tem funções e não pode ser gravado
-  const tarefas = [banco.gravar(chave, { ...resto, processando: !d.j, temArquivo: !!envio, salvoEm: quando })];
+  const chave = chaveRascunho(d.uid), versao = mudancas, quando = Date.now(), { sel, envio, clipe, ...resto } = d; // sel tem funções e não pode ser gravado
+  const tarefas = [banco.gravar(chave, { ...resto, processando: !d.j, temArquivo: !!envio, temClipe: !!clipe, salvoEm: quando })];
   if (envio !== arquivoGravado) { arquivoGravado = envio; tarefas.push(envio ? banco.gravar(chave + ':arq', envio) : banco.apagar(chave + ':arq').then(() => true)); }
+  if ((clipe || 0) !== clipeGravado) { clipeGravado = clipe || 0; tarefas.push(clipe ? banco.gravar(chave + ':vid', clipe) : banco.apagar(chave + ':vid').then(() => true)); }
   const ok = (await Promise.all(tarefas)).every(Boolean);
   if (rascunho !== d) return;
   falhouRascunho = !ok; salvas = Math.max(salvas, versao);
-  if (ok) { d.salvoEm = quando; guardar('rascunho', '1'); } else arquivoGravado = 0;
+  if (ok) { d.salvoEm = quando; guardar('rascunho', '1'); } else arquivoGravado = clipeGravado = 0;
   mostrarEstadoRascunho();
 }
 function salvarRascunhoPendente() { if (rascunho?.uid && mudancas !== salvas) { recolher(); gravarRascunho(); } }
 function apagarRascunho(uid = rascunho?.uid) {
-  clearTimeout(relogioRascunho); salvas = mudancas; falhouRascunho = false; arquivoGravado = 0;
+  clearTimeout(relogioRascunho); salvas = mudancas; falhouRascunho = false; arquivoGravado = clipeGravado = 0;
   if (!uid) return;
   guardar('rascunho', '');
-  banco.apagar(chaveRascunho(uid)); banco.apagar(chaveRascunho(uid) + ':arq');
+  banco.apagar(chaveRascunho(uid)); banco.apagar(chaveRascunho(uid) + ':arq'); banco.apagar(chaveRascunho(uid) + ':vid');
 }
 async function restaurarRascunho() {
   const uid = criador?.uid; if (!uid || rascunho?.uid === uid) return;
   rascunho = null; restaurando = true;
-  const d = await banco.ler(chaveRascunho(uid)), arq = d?.temArquivo ? await banco.ler(chaveRascunho(uid) + ':arq') : null;
+  const d = await banco.ler(chaveRascunho(uid)), arq = d?.temArquivo ? await banco.ler(chaveRascunho(uid) + ':arq') : null, vid = d?.temClipe ? await banco.ler(chaveRascunho(uid) + ':vid') : null;
   restaurando = false;
   if (criador?.uid !== uid) return;
   if (!rascunho && d) {
     if (d.processando || !d.j) { apagarRascunho(uid); recado('A leitura dos arquivos foi interrompida. Escolha os arquivos de novo.', true); }
-    else { rascunho = { ...d, envio: arq || null }; delete rascunho.processando; delete rascunho.temArquivo; arquivoGravado = rascunho.envio; mudancas = salvas = 0; falhouRascunho = false;
-      recado(d.temArquivo && !arq ? 'Rascunho recuperado, mas o arquivo anexado não voltou. Anexe de novo.' : 'Rascunho recuperado', d.temArquivo && !arq); }
+    else { rascunho = { ...d, envio: arq || null, clipe: vid || null }; delete rascunho.processando; delete rascunho.temArquivo; delete rascunho.temClipe; arquivoGravado = rascunho.envio; clipeGravado = rascunho.clipe || 0; mudancas = salvas = 0; falhouRascunho = false;
+      const faltou = (d.temArquivo && !arq) || (d.temClipe && !vid);
+      recado(faltou ? `Rascunho recuperado, mas ${d.temClipe && !vid ? 'o vídeo' : 'o arquivo'} anexado não voltou. Anexe de novo.` : 'Rascunho recuperado', faltou); }
   }
   if (pronto && rotaAtual() === 'painel') desenhar();
 }
@@ -2214,7 +2326,15 @@ async function montar(indice) {
 
   const p3 = passo('Procurando imagens');
   for (const i of s.prints) try { j.imagens.push(await reduzir(await i.abrir())); } catch {}
-  if (s.video && j.imagens.length < 6) try { j.imagens.push(...(await quadrosDoVideo(await s.video.abrir(), 6 - j.imagens.length))); } catch { recado('Não consegui tirar imagens desse vídeo. Tente em .mp4.', true); }
+  if (s.video) { // trailer ou gameplay dentro do pacote: vira o vídeo do topo; se não servir (grande demais ou formato), vira fotos como antes
+    try {
+      const bruto = await s.video.abrir(), f = bruto.name ? bruto : new File([bruto], s.video.caminho.split('/').pop(), { type: bruto.type });
+      j.poster = await prepararClipe(f); rascunho.clipe = f;
+    } catch (err) {
+      recado(err.message, true);
+      if (j.imagens.length < 6) try { j.imagens.push(...(await quadrosDoVideo(await s.video.abrir(), 6 - j.imagens.length))); } catch { recado('Não consegui tirar imagens desse vídeo. Tente em .mp4.', true); }
+    }
+  }
   p3(j.imagens.length ? `${j.imagens.length} ${j.imagens.length === 1 ? 'imagem pronta' : 'imagens prontas'}` : 'Sem prints. Um .exe não traz capturas de tela: adicione imagens abaixo', j.imagens.length ? '' : 'falha');
 
   const p4 = passo('Preparando o arquivo para download');
@@ -2245,6 +2365,7 @@ async function montar(indice) {
   if (ja) {
     Object.assign(j, { id: ja.id, criado: ja.criado, destaque: ja.destaque, video: ja.video, requisitos: { ...ja.requisitos, so: j.requisitos.so, espaco: j.requisitos.espaco } });
     if (!j.imagens.length) { j.imagens = [...(ja.imagens || [])]; if (!capaPropria) j.capa = ja.capa; }
+    if (!rascunho.clipe && ja.clipe) Object.assign(j, { clipe: ja.clipe, poster: ja.poster }); // mantém o vídeo que já estava publicado
     if (!rascunho.envio && /^https?:/i.test(ja.link)) j.link = ja.link;
     passo('Este jogo já está no site: publicar vai atualizar a página. Confira o link de download', '');
   }
@@ -2486,6 +2607,19 @@ Object.assign(acoes, {
   'drive-tirar': () => { if (driveEnvio?.cancelar) return; driveEnvio = null; recolher(); editor(); }
 });
 
+/* vídeo do jogo anexado no painel: fica como vídeo (arquivo em videos/) e não vira fotos. Devolve a imagem de capa do vídeo. */
+async function prepararClipe(f) {
+  const nome = f.name || '';
+  if (!/^video\/(mp4|webm)$/.test(f.type) && !/\.(mp4|webm)$/i.test(nome)) throw new Error('Use um vídeo .mp4 (H.264) ou .webm: outros formatos podem não abrir para quem visita o site.');
+  if (f.size > LIMITE_ENVIO) throw new Error(`Esse vídeo tem ${mb(f.size)}, mais que os 95 MB que o GitHub aceita. Corte para uns 30 segundos ou cole o link do YouTube em "Link do vídeo".`);
+  let poster; try { [poster] = await quadrosDoVideo(f, 1); } catch { /* cai no erro abaixo */ }
+  if (!poster) throw new Error('Esse vídeo não abriu neste navegador. Use .mp4 (H.264) ou .webm.');
+  return poster;
+}
+function anexarClipe(f, poster) { // chamado depois de prepararClipe; troca o vídeo anterior, se houver
+  rascunho.clipe = f; rascunho.mexido = true; delete rascunho.j.clipe; rascunho.j.poster = poster;
+}
+
 function editor() {
   if (!$('#editor') || !rascunho?.j) return;
   const j = rascunho.j, r = j.requisitos || {}, s = rascunho.sel;
@@ -2505,11 +2639,13 @@ function editor() {
   <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior que isso vai para o seu Google Drive)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${driveAtivo() ? '<div class="campo todo drive" id="drive-caixa"></div>' : ''}
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive (compartilhar como "qualquer pessoa com o link") ou no Dropbox e cole o link normal: o site troca sozinho por download direto. MediaFire e itch.io também servem.')}
-  ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo')}
+  ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo', 'Link do YouTube: toca sozinho, sem som, no topo da página (sem pesar no site). Se você anexou um vídeo acima, o anexo tem prioridade.')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
   <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
   ${campo('rec-so', 'Sistema', r.rec?.so)}${campo('rec-espaco', 'Espaço em disco', r.rec?.espaco)}${campo('rec-cpu', 'Processador', r.rec?.cpu)}${campo('rec-ram', 'Memória RAM', r.rec?.ram)}${campo('rec-gpu', 'Placa de vídeo', r.rec?.gpu)}${campo('rec-notas', 'Notas', r.rec?.notas)}
-  <div class="campo todo"><span class="rot">Capturas de tela (até 8)</span><div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
+  <div class="campo todo"><span class="rot">Capturas de tela (até 8) e vídeo do jogo</span>
+  ${rascunho.clipe || videoOk(j.clipe) ? `<div class="clipe-card">${imgOk(j.poster) ? `<img src="${imgOk(j.poster)}" alt="">` : ''}<div><b>Vídeo do jogo</b><small>${rascunho.clipe ? `${h(rascunho.clipe.name || 'vídeo')} · ${mb(rascunho.clipe.size)}` : 'já publicado'}. Toca sozinho, sem som, no topo da página e aparece na galeria.</small></div><button type="button" class="btn peq" data-acao="tirar-clipe">Remover vídeo</button></div>` : ''}
+  <div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
   <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande">${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div><p class="rasc-estado" id="rasc-estado" role="status"></p></div></div></form>`;
@@ -2539,8 +2675,15 @@ function editor() {
   $('#f-capa').onchange = async e => { if (!e.target.files[0]) return; recolher(); try { j.capa = await reduzir(e.target.files[0], 900); if (rascunho?.j !== j) return; rascunho.capaManual = true; rascunho.mexido = true; editor(); marcarRascunho(); } catch { recado('Essa imagem não abriu. Use PNG ou JPG.', true); } };
   $('#f-prints').onchange = async e => {
     recolher();
-    for (const f of e.target.files) try { if (j.imagens.length >= 8) break; f.type.startsWith('video') ? j.imagens.push(...(await quadrosDoVideo(f, Math.min(5, 8 - j.imagens.length)))) : j.imagens.push(await reduzir(f)); } catch { recado('Não consegui abrir ' + f.name, true); }
-    if (rascunho?.j !== j) return; if (!rascunho.capaManual && j.imagens.length) await novaCapa(0); rascunho.mexido = true; editor(); marcarRascunho();
+    for (const f of e.target.files) {
+      if (f.type.startsWith('video') || /\.(mp4|webm|mov|mkv|avi)$/i.test(f.name)) { // vídeo fica como vídeo, no topo da página do jogo
+        try { const poster = await prepararClipe(f); if (rascunho?.j !== j) return; anexarClipe(f, poster); recado(f.size > 25e6 ? `Vídeo anexado, mas ${mb(f.size)} é pesado para quem abre a página. O ideal é até 20 MB (uns 15 a 30 segundos).` : 'Vídeo anexado. Ele toca sozinho, sem som, no topo da página do jogo.'); }
+        catch (err) { recado(err.message || 'Não consegui abrir ' + f.name, true); }
+        continue;
+      }
+      try { if (j.imagens.length >= 8) continue; j.imagens.push(await reduzir(f)); } catch { recado('Não consegui abrir ' + f.name, true); }
+    }
+    if (rascunho?.j !== j) return; if (!rascunho.capaManual && j.imagens.length) await novaCapa(0); rascunho.mexido = true; editor(); marcarRascunho(true);
   };
   const sel = $('#e-exe'); if (sel) sel.onchange = async () => { ocupado = true; const i = +sel.value; $('#editor').innerHTML = ''; try { await montar(i); } finally { ocupado = false; editor(); marcarRascunho(true); } };
 }
@@ -2593,6 +2736,10 @@ async function publicarJogo() {
   if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; await banco.gravar('arq:' + j.id, rascunho.envio); }
   else if (rascunho.envio) { delete j.envio; if (j.link.startsWith('arquivos/')) j.link = ''; await banco.apagar('arq:' + j.id); }
   if (j.envio && j.link !== 'arquivos/' + j.envio) delete j.envio;
+  if (rascunho.clipe) { // vídeo do jogo: vai para a pasta videos/ do repositório junto com a publicação
+    const ext = /webm/i.test(rascunho.clipe.type) || /\.webm$/i.test(rascunho.clipe.name || '') ? 'webm' : 'mp4';
+    j.clipe = `videos/${j.id}-${Date.now().toString(36)}.${ext}`; await banco.gravar('vid:' + j.id, rascunho.clipe);
+  } else if (!videoOk(j.clipe)) { delete j.clipe; await banco.apagar('vid:' + j.id); }
   const salvo = { ...j };
   salvando = true;
   try { await protegerLink(j, salvo); }
@@ -2643,6 +2790,7 @@ Object.assign(acoes, {
     desenhar(); marcarRascunho(true);
   },
   tirar: v => { recolher(); rascunho.j.imagens.splice(+v, 1); rascunho.mexido = true; editor(); marcarRascunho(); },
+  'tirar-clipe': () => { recolher(); rascunho.clipe = null; delete rascunho.j.clipe; delete rascunho.j.poster; rascunho.mexido = true; editor(); marcarRascunho(true); },
   'outra-capa': async () => { recolher(); await novaCapa(++rascunho.variante || (rascunho.variante = 1)); if (!rascunho) return; rascunho.mexido = true; editor(); marcarRascunho(); },
   reescrever: async (_, b) => {
     recolher();
@@ -2726,7 +2874,9 @@ async function separarArquivos(d) {
   const lista = [];
   for (const j of d.jogos) {
     const n = { ...j, capa: troca(j.id, j.capa), icone: troca(j.id, j.icone), imagens: (j.imagens || []).map(u => troca(j.id, u)) };
+    if (j.poster) n.poster = troca(j.id, j.poster);
     if (j.envio) { const b = await banco.ler('arq:' + j.id); if (b) saida.push(['arquivos/' + j.envio, b]); }
+    if (videoOk(j.clipe)) { const b = await banco.ler('vid:' + j.id); if (b) saida.push([j.clipe, b]); }
     lista.push(n);
   }
   return { dados: { config: d.config, jogos: lista }, arquivos: saida };
@@ -2762,9 +2912,9 @@ async function enviarGitHub() {
       const b = await api('/git/blobs', { method: 'POST', body: { content: await base64(blob), encoding: 'base64' } });
       entradas.push({ path: caminho, mode: '100644', type: 'blob', sha: b.sha });
     }
-    const usados = d => new Set(d.jogos.flatMap(j => [j.capa, j.icone, j.link, ...(j.imagens || [])]).filter(Boolean));
+    const usados = d => new Set(d.jogos.flatMap(j => [j.capa, j.icone, j.link, j.clipe, j.poster, ...(j.imagens || [])]).filter(Boolean));
     const antes = usados(remoto), depois = usados(novo);
-    for (const p of antes) if (!depois.has(p) && /^(img|arquivos)\//.test(p) && existentes.has(p)) entradas.push({ path: p, mode: '100644', type: 'blob', sha: null });
+    for (const p of antes) if (!depois.has(p) && /^(img|arquivos|videos)\//.test(p) && existentes.has(p)) entradas.push({ path: p, mode: '100644', type: 'blob', sha: null });
     status('Finalizando...');
     const t = await api('/git/trees', { method: 'POST', body: { base_tree: commit.tree.sha, tree: entradas } });
     const c = await api('/git/commits', { method: 'POST', body: { message: 'Atualiza Lonely.exe', tree: t.sha, parents: [ref.object.sha] } });
@@ -2786,8 +2936,8 @@ async function exportarZip() {
     recado('Montando o .zip...');
     const { dados: d, arquivos } = await separarArquivos(dados());
     const tem = new Set(arquivos.map(a => a[0])), faltando = [];
-    for (const j of d.jogos) for (const c of [j.capa, j.icone, j.link, ...(j.imagens || [])]) {
-      if (!/^(img|arquivos)\//.test(c || '') || tem.has(c)) continue;
+    for (const j of d.jogos) for (const c of [j.capa, j.icone, j.link, j.clipe, j.poster, ...(j.imagens || [])]) {
+      if (!/^(img|arquivos|videos)\//.test(c || '') || tem.has(c)) continue;
       tem.add(c);
       try { const r = await fetch(c); if (!r.ok) throw 0; arquivos.push([c, await r.blob()]); } catch { faltando.push(c); }
     }
@@ -2802,7 +2952,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ativar-plano', 'encerrar-plano', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -3009,7 +3159,7 @@ function ligarCeu() {
 }
 
 /* ----- cartões que inclinam seguindo o ponteiro ----- */
-const INCLINAVEIS = '.carta, .plano, .cat3d, .dl, .porque, .atalho-bib, .convite';
+const INCLINAVEIS = '.carta, .plano, .cat3d, .dl, .porque, .convite';
 let inclinado = null, ponteiro = null, pedidoInclinar = 0;
 function endireitar() {
   if (!inclinado) return;
@@ -3116,7 +3266,7 @@ const olheiro = window.IntersectionObserver ? new IntersectionObserver(l => {
 }, { threshold: .04 }) : null;
 function revelar() {
   if (!olheiro || semEfeitos()) return;
-  for (const e of document.querySelectorAll('#tela :is(.carta, .cat3d, .plano, .dl, .titulo, .secao, .bloco, .chips, .atalho-bib, .porque, .convite, .recursos .caixa)')) {
+  for (const e of document.querySelectorAll('#tela :is(.carta, .cat3d, .plano, .dl, .titulo, .secao, .bloco, .chips, .porque, .convite, .recursos .caixa)')) {
     if (emTransicao && e.getBoundingClientRect().top < innerHeight) continue; // a troca de tela já anima o que está visível
     e.classList.add('revela'); olheiro.observe(e);
   }
