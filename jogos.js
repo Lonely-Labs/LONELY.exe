@@ -9,30 +9,21 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
-   "nome": "Farm and Feast",
+   "nome": "Dumpster Gang",
    "versao": "",
-   "dev": "dummy dino",
-   "motor": "Unity",
+   "dev": "",
+   "motor": "Unreal Engine",
    "arquitetura": "64 bits",
-   "icone": "img/farm-feast-lr7q-1r5zdat4cji.png",
-   "arquivo": "Farm And Feast.steam",
-   "imagens": [
-    "img/farm-feast-lr7q-1d1vsbb1teb.jpg",
-    "img/farm-feast-lr7q-1ywskzp1ykb.jpg",
-    "img/farm-feast-lr7q-1ywskzp1ykb.jpg",
-    "img/farm-feast-lr7q-68lhrv1t8r.jpg",
-    "img/farm-feast-lr7q-1r6gk9n1ydj.jpg",
-    "img/farm-feast-lr7q-14yw3ut34rn.jpg",
-    "img/farm-feast-lr7q-108dtzm38if.jpg",
-    "img/farm-feast-lr7q-1t0d3c3aa7.jpg"
-   ],
-   "link": "arquivos/farm-feast-lr7q-Farm_And_Feast.steam",
+   "icone": "img/dumpster-gang-w3py-o2p0ivrma.png",
+   "arquivo": "RaccoonGame.exe",
+   "imagens": [],
+   "link": "https://drive.usercontent.google.com/download?id=1MYGBj95epbq2M7t21Hh-7Q3e2WU-gbv2&export=download&confirm=t",
    "video": "",
    "destaque": true,
-   "categoria": "Ação",
+   "categoria": "Aventura",
    "requisitos": {
     "so": "Windows 64 bits",
-    "espaco": "1,4 GB",
+    "espaco": "1001,8 MB",
     "cpu": "",
     "ram": "",
     "gpu": "",
@@ -46,21 +37,22 @@ window.LONELY_DADOS = {
      "notas": ""
     }
    },
-   "tamanho": 20,
-   "resumo": "Farm _ Feast: Prepare os reflexos e entre na ação.",
-   "descricao": "Farm _ Feast é um jogo de ação para Windows 64 bits, feito por dummy dino. Prepare os reflexos e entre na ação.\n\nCriado com Unity.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tamanho": 894510890,
+   "resumo": "Dumpster Gang: Uma aventura esperando você dar o primeiro passo.",
+   "descricao": "Dumpster Gang é um jogo de aventura para Windows 64 bits. Uma aventura esperando você dar o primeiro passo.\n\nCriado com Unreal Engine.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
    "tags": [
-    "Ação",
+    "Aventura",
     "Windows",
-    "Unity"
+    "Unreal Engine"
    ],
-   "capa": "img/farm-feast-lr7q-csl25ijxv.jpg",
+   "capa": "img/dumpster-gang-w3py-17po9l61zzf.jpg",
    "acesso": "",
    "plus": false,
-   "id": "farm-feast-lr7q",
-   "criado": 1796321028020,
-   "atualizado": 1796321110927,
-   "envio": "farm-feast-lr7q-Farm_And_Feast.steam"
+   "poster": "img/dumpster-gang-w3py-18vmiqw2gl7.jpg",
+   "id": "dumpster-gang-w3py",
+   "criado": 1796394473411,
+   "atualizado": 1796394473411,
+   "clipe": "videos/dumpster-gang-w3py-mx92vyrp.mp4"
   },
   {
    "nome": "The Rusted",
