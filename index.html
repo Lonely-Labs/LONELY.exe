@@ -48,6 +48,7 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       return createUserWithEmailAndPassword(auth, email, senha);
     },
     sair: () => signOut(auth),
+    token: async () => auth.currentUser ? auth.currentUser.getIdToken() : '',
     redefinir: email => sendPasswordResetEmail(auth, email),
     observar: f => onAuthStateChanged(auth, f)
   };
@@ -76,7 +77,8 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     config: async () => (await getDoc(col('config', 'loja'))).data() || null,
     salvarConfig: c => setDoc(col('config', 'loja'), c),
     link: async jogo => (await getDoc(col('protegidos', jogo))).data()?.link || '',
-    guardarLink: (jogo, link, dono) => setDoc(col('protegidos', jogo), { link, dono }),
+    guardarLink: (jogo, link, dono, preco) => setDoc(col('protegidos', jogo), { link, dono, ...(preco ? { preco } : {}) }),
+    guardarPreco: (jogo, preco) => updateDoc(col('protegidos', jogo), { preco }),
     apagarLink: jogo => deleteDoc(col('protegidos', jogo)),
     // comprador
     minhasCompras: uid => buscar('compras', where('uid', '==', uid)),
@@ -817,6 +819,7 @@ html{-webkit-tap-highlight-color:transparent}
 .comprar-resumo h3{font-size:20px;overflow-wrap:anywhere}
 .comprar-resumo small{color:var(--mut)}
 .passos-compra{display:grid;gap:8px;padding-left:22px;margin:8px 0 14px}
+.qr-pix{display:flex;justify-content:center;margin:6px 0 14px}.qr-pix img{width:min(240px,72vw);aspect-ratio:1;background:#fff;padding:10px;border-radius:16px;image-rendering:pixelated}
 textarea.regras.curta{min-height:96px;height:96px;font-size:12px}
 .baixar.comprar{background:linear-gradient(135deg,var(--roxo),var(--roxo2));color:#fff}
 .bloco-fin{margin-top:16px}
@@ -3017,7 +3020,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -3517,10 +3520,11 @@ function procurarIA(texto) {
    LOJA: preço por jogo, compra por Pix, carteira de quem vende e financeiro do ADM.
    Todo dinheiro é guardado em centavos (número inteiro). Quem libera de verdade é o
    Firebase, pelas regras do Painel > Financeiro: só o ADM confirma pagamento, repassa e paga saque.
-   Hoje o pagamento é por Pix copia e cola, conferido à mão pelo ADM. Quando houver uma API de
-   pagamento, ela entra no lugar de pixCopiaECola() e da confirmação (veja o LEIA-ME).
+   Dois modos de pagamento. Manual: Pix copia e cola com a chave do ADM, conferido à mão. Automático:
+   se o ADM colar o endereço do servidor (Worker do Mercado Pago, pasta worker/) em Painel > Financeiro,
+   o servidor gera o Pix e libera o download quando o pagamento cair. Se ele falhar, vale o manual.
    ===================================================================== */
-const LOJA_PADRAO = { taxa: 30, pixChave: '', pixNome: '', pixCidade: '', saqueMin: 1000, repasseAuto: false };
+const LOJA_PADRAO = { taxa: 30, pixChave: '', pixNome: '', pixCidade: '', saqueMin: 1000, repasseAuto: false, apiUrl: '' };
 const PRECO_MIN = 100, PRECO_MAX = 999900;
 let loja = { ...LOJA_PADRAO }, lojaPronta = false, compras = new Set(), pedidos = [], cart = null, fin = null;
 const reais = c => 'R$ ' + ((+c || 0) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -3543,7 +3547,8 @@ function precoDeTexto(t) {
 const cfgLoja = c => ({
   taxa: Number.isFinite(+c?.taxa) && c.taxa !== null && c.taxa !== '' ? Math.min(100, Math.max(0, +c.taxa)) : LOJA_PADRAO.taxa,
   pixChave: texto(c?.pixChave, 77).trim(), pixNome: texto(c?.pixNome, 25).trim(), pixCidade: texto(c?.pixCidade, 15).trim(),
-  saqueMin: Number.isInteger(c?.saqueMin) && c.saqueMin >= 100 ? c.saqueMin : LOJA_PADRAO.saqueMin, repasseAuto: c?.repasseAuto === true
+  saqueMin: Number.isInteger(c?.saqueMin) && c.saqueMin >= 100 ? c.saqueMin : LOJA_PADRAO.saqueMin, repasseAuto: c?.repasseAuto === true,
+  apiUrl: /^https:\/\/[^\s]{4,200}$/.test(c?.apiUrl || '') ? String(c.apiUrl).replace(/\/+$/, '') : ''
 });
 
 /* ----- Pix copia e cola (BR Code estático, padrão do Banco Central) ----- */
@@ -3601,6 +3606,65 @@ function sondarCompra() {
   if (!rotaAtual().startsWith('comprar-') || !pedidos.some(p => p.estado === 'aguardando')) return;
   sondaCompra = setTimeout(async () => { await carregarCompras(); sondarCompra(); }, 20000);
 }
+/* ----- pagamento automático (servidor Mercado Pago) ----- */
+let apiFalhou = false, autoPix = null, sondaAuto;
+const modoAuto = () => !!loja.apiUrl && !apiFalhou;
+async function chamarApi(rota, corpo) {
+  const tk = await window.fb?.token?.();
+  if (!tk) throw Object.assign(new Error('sem login'), { http: 401, msg: 'Entre na sua conta e tente de novo.' });
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(loja.apiUrl + rota, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk }, body: JSON.stringify(corpo), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.erro || 'erro ' + r.status), { http: r.status, msg: j.erro });
+    return j;
+  } finally { clearTimeout(t); }
+}
+const horaCurta = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function autoPixHtml(j, ultimo) {
+  const a = autoPix?.jogo === chaveLoja(j) ? autoPix : null;
+  const antes = ultimo?.estado === 'recusado' ? `<div class="aviso erro" role="alert"><span>O seu último pedido foi recusado${ultimo.motivo ? ': ' + h(texto(ultimo.motivo, 300)) : '.'} Se você pagou, fale com o ADM.</span></div>`
+    : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado.</span></div>' : '';
+  if (a?.estado === 'pronto') {
+    queueMicrotask(() => esperarPagamento(j));
+    return `${antes}<div class="bloco" role="status"><h3>Pague com Pix</h3>
+    ${a.qr ? `<div class="qr-pix"><img src="data:image/png;base64,${a.qr}" alt="QR Code do Pix de ${reais(a.valor)}"></div>` : ''}
+    <ol class="passos-compra"><li>${a.qr ? 'Leia o QR Code com o app do banco, ou toque' : 'Toque'} em <b>Copiar código Pix</b> e cole em <b>Pix &gt; Pix Copia e Cola</b>.</li><li>Confira o valor: <b>${reais(a.valor)}</b>.</li><li>Pague e fique nesta tela: o download abre sozinho.</li></ol>
+    <textarea class="regras curta" id="pix-codigo" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(a.pix)}</textarea>
+    <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">${ic('carteira')}Copiar código Pix</button><button class="btn grande" data-acao="auto-verificar">Já paguei: verificar</button></div>
+    <p class="hash" id="auto-estado">Aguardando o pagamento. Esta tela confere sozinha a cada poucos segundos.</p>
+    <small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}. Se pagou e o download não abrir em alguns minutos, fale com o ADM e informe o código do pedido.</small></div>`;
+  }
+  const retoma = ultimo?.estado === 'aguardando';
+  return `${antes}<div class="bloco"><h3>Pague com Pix</h3>
+  <p>O Pix é gerado na hora, com o valor certo. Quando o pagamento cair, o download abre aqui na sua conta, sem esperar ninguém conferir.</p>
+  ${a?.estado === 'erro' ? `<div class="aviso erro" role="alert"><span>${h(a.msg)}</span></div>` : ''}
+  <div class="acoes"><button class="btn cheio grande" data-acao="auto-gerar" data-v="${h(j.id)}" ${a?.estado === 'gerando' ? 'disabled' : ''}>${a?.estado === 'gerando' ? 'Gerando o Pix...' : retoma ? 'Continuar o pagamento' : 'Gerar Pix de ' + reais(preco(j))}</button></div></div>`;
+}
+// Confere se o pagamento já caiu: a cada 4 segundos olha as compras da conta, e a cada 16 pede ao servidor para conferir no Mercado Pago.
+function esperarPagamento(j) {
+  clearTimeout(sondaAuto);
+  const chave = chaveLoja(j), u = usuario, rota = 'comprar-' + j.id; let n = 0;
+  const volta = async () => {
+    if (rotaAtual() !== rota || autoPix?.jogo !== chave || autoPix.estado !== 'pronto' || !u || usuario?.uid !== u.uid) return;
+    n++;
+    try {
+      let pago = false;
+      if (n % 4 === 0) { const r = await chamarApi('/verificar', { vendaId: autoPix.vendaId }); pago = r.estado === 'pago' || r.estado === 'repassado'; }
+      if (!pago) pago = (await window.fbLoja.minhasCompras(u.uid)).some(x => String(x.jogo) === chave);
+      if (pago) return pagou(j);
+    } catch (e) { console.warn(e); }
+    if (autoPix?.expiraEm && Date.now() > autoPix.expiraEm + 90000) { autoPix = { jogo: chave, estado: 'erro', msg: 'O Pix venceu. Gere outro.' }; return desenhar(); }
+    sondaAuto = setTimeout(volta, 4000);
+  };
+  sondaAuto = setTimeout(volta, 4000);
+}
+async function pagou(j) {
+  clearTimeout(sondaAuto); autoPix = null;
+  await carregarCompras();
+  recado('Pagamento confirmado! O download está liberado.');
+  if (rotaAtual() === 'comprar-' + j.id) desenhar();
+}
 function telaComprar(id) {
   const j = acharJogo(id), chave = j ? chaveLoja(j) : '';
   const migalha = `<div class="migalha"><a href="#jogos">Jogos</a> / ${j ? `<a href="#jogo-${h(j.id)}">${h(j.nome)}</a> / ` : ''}<b>Comprar</b></div>${titulo('carteira', 'Comprar jogo')}`;
@@ -3610,10 +3674,10 @@ function telaComprar(id) {
   if (!usuario) return aviso('Entre na sua conta para comprar. É pela conta que o download é liberado.', '<a class="btn cheio" href="#entrar">Entrar ou criar conta</a>');
   if (acessoAoJogo(j) === 'liberado') return aviso(dono() || souAutor(j) ? 'Este jogo é seu.' : 'Você já comprou este jogo.', `<a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Baixar</a>`);
   if (!lojaPronta) return aviso('Carregando a loja...');
-  if (!loja.pixChave) return aviso('As compras ainda não foram ativadas neste site. Volte em breve.');
+  if (!modoAuto() && !loja.pixChave) return aviso('As compras ainda não foram ativadas neste site. Volte em breve.');
   const resumo = `<div class="comprar-resumo"><img src="${imgOk(j.capa)}" alt=""><div><h3>${h(j.nome)}</h3><small>${h(j.categoria || '')}${j.dev ? ' · ' + h(j.dev) : ''}</small></div><div class="preco"><b>${reais(preco(j))}</b></div></div>`;
   const ultimo = pedidoDe(j);
-  if (ultimo?.estado === 'aguardando') {
+  if (ultimo?.estado === 'aguardando' && (ultimo.metodo !== 'mercadopago' || !modoAuto())) {
     queueMicrotask(sondarCompra);
     return `${migalha}${resumo}<div class="bloco" role="status"><h3>Pagamento em análise</h3>
     <p>Recebemos o seu aviso de pagamento. Assim que o ADM conferir o Pix, o botão de baixar aparece na página do jogo. Pode demorar um pouco: o ADM confere à mão.</p>
@@ -3621,6 +3685,7 @@ function telaComprar(id) {
     <div class="acoes"><button class="btn cheio" data-acao="comprar-atualizar">Já foi confirmado? Atualizar</button><a class="btn" href="#carteira">Ver meus pedidos</a></div>
     <small>Se você não pagou de verdade, o pedido é recusado. Se pagou e demorar mais de um dia, fale com o ADM e informe o código do pedido.</small></div>`;
   }
+  if (modoAuto()) return `${migalha}${resumo}${autoPixHtml(j, ultimo)}`;
   const codigo = codigoDe(j), pix = pixCopiaECola({ chave: loja.pixChave, nome: loja.pixNome || 'Lonely Labs', cidade: loja.pixCidade || 'BRASIL', centavos: preco(j), txid: codigo });
   const antes = ultimo?.estado === 'recusado' ? `<div class="aviso erro" role="alert"><span>O seu último pedido foi recusado${ultimo.motivo ? ': ' + h(texto(ultimo.motivo, 300)) : '.'} Se você pagou, fale com o ADM.</span></div>`
     : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado.</span></div>' : '';
@@ -3706,7 +3771,8 @@ async function protegerLink(j, salvo) {
   }
   if (!j.link && !j.protegido) return;
   if (!window.fbLoja) throw new Error('sem Firebase');
-  if (j.link) await window.fbLoja.guardarLink(j.id, j.link, usuario.uid);
+  if (j.link) await window.fbLoja.guardarLink(j.id, j.link, usuario.uid, preco(j));
+  else await window.fbLoja.guardarPreco(j.id, preco(j));
   salvo.link = ''; salvo.protegido = true;
 }
 
@@ -4032,7 +4098,8 @@ function financeiroHtml() {
   const r = resumoFin(), abertos = fin.vendas.filter(v => v.estado === 'aguardando').reverse(), pedSaques = fin.saques.filter(s => s.estado === 'pedido').reverse();
   const pedido = v => {
     const j = jogos().find(x => chaveLoja(x) === v.jogo), atual = j ? preco(j) : 0, desvio = !j || atual !== v.valor;
-    return `<article class="item pedido-fin"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>Pedido <b>${h(v.codigo)}</b> · ${horaDe(v.criadoMs)} · ${reais(v.valor)}</small>
+    return `<article class="item pedido-fin"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>Pedido <b>${h(v.codigo)}</b> · ${horaDe(v.criadoMs)} · ${reais(v.valor)}${v.metodo === 'mercadopago' ? ' · Pix automático' : ''}</small>
+    ${v.metodo === 'mercadopago' ? '<small class="dica-analise">Este pedido libera sozinho quando o Mercado Pago confirmar o Pix. Só confirme à mão se você já viu o dinheiro na sua conta e ele não liberou.</small>' : ''}
     <small>Comprador: ${h(nomeDe(v.comprador))} <span class="hash">${h(String(v.comprador).slice(0, 10))}</span> · Criador: ${h(nomeDe(j ? (j.comunidade ? j.autor : '') : v.vendedor))}</small>
     ${desvio ? `<small class="ruim">${j ? `Atenção: o preço do jogo agora é ${reais(atual)} e o pedido é de ${reais(v.valor)}.` : 'Atenção: este jogo não está mais no catálogo.'}</small>` : ''}</div>
     <input class="curto" id="fm-${h(v.id)}" maxlength="300" placeholder="Motivo, se for recusar" autocomplete="off" aria-label="Motivo da recusa">
@@ -4058,13 +4125,15 @@ function financeiroHtml() {
 function abaFinanceiro() {
   queueMicrotask(carregarFinanceiro);
   const l = loja;
-  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica um jogo (você ou um usuário) escolhe o preço, ou deixa grátis. O comprador paga o Pix para a <b>sua</b> chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada e você repassa para a carteira dele com um toque. Quando ele pedir saque, você faz o Pix e marca como pago. A sua parte nunca sai da sua conta.</p></div>
+  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica um jogo (você ou um usuário) escolhe o preço, ou deixa grátis. O comprador paga o Pix para a <b>sua</b> chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada e você repassa para a carteira dele com um toque. Quando ele pedir saque, você faz o Pix e marca como pago. A sua parte nunca sai da sua conta. Com o servidor automático ligado, o Pix é gerado pelo Mercado Pago e o download abre sozinho; o dinheiro cai na sua conta do Mercado Pago e você não confere nada à mão.</p></div>
   <div class="bloco"><h3>Configuração da loja</h3>
   <div class="campos"><div class="campo"><label for="f-taxa">Minha parte em cada venda (%)</label><input id="f-taxa" inputmode="decimal" value="${String(l.taxa).replace('.', ',')}"><small>O criador recebe o resto. Vale para as vendas confirmadas daqui para frente.</small></div>
   <div class="campo"><label for="f-saque">Saque mínimo (R$)</label><input id="f-saque" inputmode="decimal" value="${precoEmTexto(l.saqueMin)}"></div>
-  <div class="campo todo"><label for="f-chave">Minha chave Pix (para receber as compras)</label><input id="f-chave" autocomplete="off" maxlength="77" value="${h(l.pixChave)}" placeholder="E-mail, telefone com +55, CPF só com números ou chave aleatória"><small>Esta chave aparece para quem for comprar. Sem ela, as compras ficam desligadas.</small></div>
+  <div class="campo todo"><label for="f-chave">Minha chave Pix (para receber as compras)</label><input id="f-chave" autocomplete="off" maxlength="77" value="${h(l.pixChave)}" placeholder="E-mail, telefone com +55, CPF só com números ou chave aleatória"><small>Esta chave aparece para quem for comprar no Pix manual. Sem ela e sem o servidor automático, as compras ficam desligadas.</small></div>
   <div class="campo"><label for="f-nome">Nome que aparece no Pix (até 25 letras)</label><input id="f-nome" autocomplete="off" maxlength="25" value="${h(l.pixNome)}" placeholder="Lonely Labs"></div>
-  <div class="campo"><label for="f-cidade">Cidade (até 15 letras)</label><input id="f-cidade" autocomplete="off" maxlength="15" value="${h(l.pixCidade)}" placeholder="Sua cidade"></div></div>
+  <div class="campo"><label for="f-cidade">Cidade (até 15 letras)</label><input id="f-cidade" autocomplete="off" maxlength="15" value="${h(l.pixCidade)}" placeholder="Sua cidade"></div>
+  <div class="campo todo"><label for="f-api">Servidor de pagamento automático (opcional)</label><input id="f-api" autocomplete="off" inputmode="url" maxlength="200" value="${h(l.apiUrl)}" placeholder="https://lonely-pagamentos.seunome.workers.dev"><small>Cole aqui o endereço do seu Worker (veja o PAGAMENTO-AUTOMATICO.txt). Preenchido, o comprador paga com Pix do Mercado Pago e o download abre sozinho. Vazio, vale o Pix manual com a chave acima.</small>
+  <div class="acoes"><button class="btn peq" data-acao="fin-testar-api">Testar o servidor</button><button class="btn peq" data-acao="fin-sincronizar">Enviar os preços dos meus jogos pagos</button></div><small id="f-api-estado" role="status"></small></div></div>
   <label class="marca-op"><input type="checkbox" id="f-auto" ${l.repasseAuto ? 'checked' : ''}><span>Repassar para a carteira do criador assim que eu confirmar o pagamento</span></label>
   <small>Desligado, você escolhe quando repassar (por exemplo, depois de uns dias, para o caso de estorno).</small>
   <div class="acoes"><button class="btn cheio" data-acao="fin-salvar">Salvar configuração</button></div></div>
@@ -4083,6 +4152,54 @@ Object.assign(acoes, {
   'ir-financeiro': () => { aba = 'financeiro'; guardar('aba', aba); },
   'copiar-pix': () => copiar($('#pix-codigo')?.value || '', 'Código Pix copiado. Cole no app do seu banco.'),
   'comprar-atualizar': async () => { await carregarCompras(); const r = rotaAtual(); if (r.startsWith('comprar-') && acessoAoJogo(acharJogo(r.slice(8)) || {}) === 'liberado') recado('Pagamento confirmado!'); else if (r.startsWith('comprar-')) recado('Ainda em análise.'); },
+  'auto-gerar': async (v) => {
+    const j = acharJogo(v); if (!j || !usuario || !preco(j) || autoPix?.estado === 'gerando') return;
+    const chave = chaveLoja(j), rota = 'comprar-' + v;
+    autoPix = { jogo: chave, estado: 'gerando' }; desenhar();
+    try {
+      const r = await chamarApi('/pix', { jogo: chave, nome: texto(j.nome, 80) });
+      if (r.liberado) { autoPix = null; await carregarCompras(); recado('Este jogo já está liberado na sua conta.'); }
+      else {
+        if (!/^[\x20-\x7E]{20,1000}$/.test(r.pix || '')) throw new Error('Pix inválido');
+        autoPix = { jogo: chave, estado: 'pronto', vendaId: String(r.vendaId), codigo: texto(r.codigo, 12), valor: +r.valor || preco(j), pix: r.pix, qr: /^[A-Za-z0-9+/=]{20,40000}$/.test(r.qr || '') ? r.qr : '', expiraEm: +r.expiraEm || 0 };
+      }
+    } catch (e) {
+      console.warn(e);
+      if ((!e.http || e.http >= 500) && loja.pixChave) { apiFalhou = true; autoPix = null; recado('O pagamento automático está fora do ar. Use o Pix manual.', true); }
+      else autoPix = { jogo: chave, estado: 'erro', msg: e.msg || 'Não consegui gerar o Pix agora. Confira a internet e tente de novo.' };
+    }
+    if (rotaAtual() === rota) desenhar();
+  },
+  'auto-verificar': async (_, b) => {
+    if (!autoPix?.vendaId) return; b.disabled = true;
+    const j = acharJogo(rotaAtual().slice(8));
+    try {
+      const r = await chamarApi('/verificar', { vendaId: autoPix.vendaId });
+      if (r.estado === 'pago' || r.estado === 'repassado') { if (j) return pagou(j); }
+      else recado('Ainda não recebemos o pagamento. Depois de pagar, pode levar alguns segundos.');
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui verificar agora. Tente de novo.', true); }
+    b.disabled = false;
+  },
+  'fin-testar-api': async (_, b) => {
+    const url = ($('#f-api')?.value || '').trim().replace(/\/+$/, ''), so = $('#f-api-estado');
+    if (!/^https:\/\/[^\s]{4,200}$/.test(url)) return recado('Escreva o endereço do servidor, começando com https://', true);
+    b.disabled = true; if (so) so.textContent = 'Testando...';
+    try {
+      const j = await (await fetch(url + '/saude', { cache: 'no-store' })).json();
+      const t = j.ok ? 'Servidor ok: o Mercado Pago e o Firebase responderam.' : `O servidor respondeu, mas: Mercado Pago "${texto(j.mercadopago, 60)}", Firebase "${texto(j.firebase, 60)}".`;
+      if (so) so.textContent = t + (j.config ? ' ' + texto(j.config, 80) + '.' : ''); recado(t, !j.ok);
+    } catch (e) { console.warn(e); if (so) so.textContent = 'Não consegui falar com o servidor. Confira o endereço.'; recado('Não consegui falar com o servidor.', true); }
+    b.disabled = false;
+  },
+  'fin-sincronizar': async (_, b) => {
+    const lista = jogos().filter(j => !j.comunidade && j.protegido && preco(j));
+    if (!lista.length) return recado('Você não tem jogo pago no catálogo.');
+    if (!window.fbLoja) return recado('O Firebase ainda não carregou.', true);
+    b.disabled = true; let feitos = 0, falhas = 0;
+    for (const j of lista) { try { await window.fbLoja.guardarPreco(j.id, preco(j)); feitos++; } catch (e) { console.warn(e); falhas++; } }
+    recado(falhas ? `${feitos} atualizados e ${falhas} com erro (salve esses jogos de novo no painel).` : `${feitos} ${feitos === 1 ? 'jogo atualizado' : 'jogos atualizados'} no servidor.`, !!falhas);
+    b.disabled = false;
+  },
   'comprar-pedir': async (v, b) => {
     const j = acharJogo(v); if (!j || !usuario || !preco(j)) return;
     if (!window.fbLoja) return recado('A loja ainda está carregando. Tente de novo.', true);
@@ -4118,16 +4235,17 @@ Object.assign(acoes, {
   },
   'fin-atualizar': () => carregarFinanceiro(),
   'fin-salvar': async (_, b) => {
-    const taxa = parseFloat($('#f-taxa').value.replace(',', '.')), saque = centavosDeTexto($('#f-saque').value), chave = $('#f-chave').value.trim(), nome = $('#f-nome').value.trim(), cidade = $('#f-cidade').value.trim();
+    const taxa = parseFloat($('#f-taxa').value.replace(',', '.')), saque = centavosDeTexto($('#f-saque').value), chave = $('#f-chave').value.trim(), nome = $('#f-nome').value.trim(), cidade = $('#f-cidade').value.trim(), api = ($('#f-api')?.value || '').trim();
     if (!(taxa >= 0 && taxa <= 100)) return recado('A sua parte vai de 0 a 100%.', true);
     if (!(saque >= 100 && saque <= 99999900)) return recado('Saque mínimo inválido (a partir de R$ 1,00).', true);
     if (chave && chave.length < 3) return recado('Chave Pix inválida.', true);
     if (chave && !/^[\x21-\x7E]+$/.test(chave)) return recado('A chave Pix não pode ter espaço nem acento.', true);
     if (chave && (!nome || !cidade)) return recado('Preencha o nome e a cidade que aparecem no Pix.', true);
+    if (api && !/^https:\/\/[^\s]{4,200}$/.test(api)) return recado('O endereço do servidor precisa começar com https:// e não ter espaço.', true);
     if (!window.fbLoja) return recado('O Firebase ainda não carregou.', true);
-    const novo = cfgLoja({ taxa: Math.round(taxa * 100) / 100, pixChave: chave, pixNome: nome, pixCidade: cidade, saqueMin: saque, repasseAuto: $('#f-auto').checked });
+    const novo = cfgLoja({ taxa: Math.round(taxa * 100) / 100, pixChave: chave, pixNome: nome, pixCidade: cidade, saqueMin: saque, repasseAuto: $('#f-auto').checked, apiUrl: api });
     b.disabled = true;
-    try { await window.fbLoja.salvarConfig(novo); loja = novo; recado('Configuração salva'); if (fin) $('#financeiro').innerHTML = financeiroHtml(); }
+    try { await window.fbLoja.salvarConfig(novo); loja = novo; apiFalhou = false; recado('Configuração salva'); if (fin) $('#financeiro').innerHTML = financeiroHtml(); }
     catch (e) { console.warn(e); recado(e?.code === 'permission-denied' ? 'Publique as regras do Firebase (no fim desta aba) e tente de novo.' : 'Não consegui salvar. Confira a internet.', true); }
     b.disabled = false;
   },
