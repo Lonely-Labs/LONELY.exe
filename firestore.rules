@@ -38,31 +38,92 @@ service cloud.firestore {
         && request.resource.data.nota >= 1 && request.resource.data.nota <= 5;
     }
 
-    // Assinaturas: só o dono ativa; o assinante Premium só acrescenta jogos, até o limite.
-    match /assinaturas/{conta} {
-      allow get: if criador() || (request.auth != null && request.auth.uid == conta);
-      allow list, create, delete: if criador();
-      allow update: if criador() || (
-        request.auth != null && request.auth.uid == conta
-        && resource.data.plano == 'premium'
-        && resource.data.validade > request.time
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['jogos'])
-        && request.resource.data.jogos is list
-        && request.resource.data.jogos.size() <= 8
-        && request.resource.data.jogos.hasAll(resource.data.jogos));
+    // Configuração pública da loja: divisão, chave Pix para pagar e saque mínimo. Só o dono muda.
+    match /config/loja {
+      allow read: if true;
+      allow write: if criador();
     }
 
-    // Links dos jogos para assinantes.
+    // Links dos jogos pagos. Só lê quem comprou, o autor do jogo e o dono do site.
     match /protegidos/{jogo} {
-      function plano() {
-        return get(/databases/$(database)/documents/assinaturas/$(request.auth.uid)).data;
+      function minhaVaga() {
+        return request.auth != null && jogo in [
+          request.auth.uid + '_1', request.auth.uid + '_2', request.auth.uid + '_3',
+          request.auth.uid + '_4', request.auth.uid + '_5'];
       }
+      allow get: if criador() || (request.auth != null && (
+        resource.data.dono == request.auth.uid
+        || exists(/databases/$(database)/documents/compras/$(request.auth.uid + '_' + jogo))));
+      allow create, update: if criador() || (minhaVaga()
+        && request.resource.data.keys().hasOnly(['link', 'dono'])
+        && request.resource.data.dono == request.auth.uid
+        && request.resource.data.link is string
+        && request.resource.data.link.size() <= 500
+        && request.resource.data.link.matches('https://.+'));
+      allow delete: if criador() || minhaVaga();
+    }
+
+    // Pedidos de compra. O comprador só cria o pedido (aguardando). Só o dono confirma, recusa ou estorna.
+    match /vendas/{venda} {
+      allow read: if criador() || (request.auth != null
+        && (resource.data.comprador == request.auth.uid || resource.data.vendedor == request.auth.uid));
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['comprador', 'jogo', 'nome', 'vendedor', 'valor', 'codigo', 'estado', 'criadoEm'])
+        && request.resource.data.comprador == request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.jogo is string
+        && request.resource.data.jogo.size() >= 1 && request.resource.data.jogo.size() <= 120
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 80
+        && request.resource.data.vendedor is string && request.resource.data.vendedor.size() <= 128
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z0-9]{4,12}');
+      allow update, delete: if criador();
+    }
+
+    // Quem comprou o quê. Só o dono escreve (ao confirmar o pagamento).
+    match /compras/{compra} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow write: if criador();
-      allow get: if criador() || (request.auth != null
-        && exists(/databases/$(database)/documents/assinaturas/$(request.auth.uid))
-        && plano().validade > request.time
-        && ((plano().plano == 'plus' && resource.data.plus == true)
-          || (plano().plano == 'premium' && jogo in plano().jogos)));
+    }
+
+    // Carteira de quem vende: saldo, extrato e pedidos de saque. Só o dono mexe no saldo.
+    match /carteiras/{conta} {
+      allow read: if criador() || (request.auth != null && request.auth.uid == conta);
+      allow write: if criador();
+    }
+    match /movimentos/{movimento} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow write: if criador();
+    }
+    match /saques/{saque} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'valor', 'chave', 'nome', 'estado', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.estado == 'pedido'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100
+        && request.resource.data.valor <= get(/databases/$(database)/documents/carteiras/$(request.auth.uid)).data.saldo
+        && request.resource.data.chave is string
+        && request.resource.data.chave.size() >= 3 && request.resource.data.chave.size() <= 120
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 80;
+      allow update, delete: if criador();
+    }
+
+    // Onde cada pessoa quer receber (chave Pix e nome do titular).
+    match /recebimento/{conta} {
+      allow read: if criador() || (request.auth != null && request.auth.uid == conta);
+      allow write: if request.auth != null && request.auth.uid == conta
+        && request.resource.data.keys().hasOnly(['chave', 'nome'])
+        && request.resource.data.chave is string
+        && request.resource.data.chave.size() >= 3 && request.resource.data.chave.size() <= 120
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 80;
     }
 
     // Jogos enviados por usuários. Cada conta tem 5 vagas: {conta}_1 até {conta}_5.
@@ -79,7 +140,7 @@ service cloud.firestore {
       function valido(d) {
         return d.keys().hasOnly([
             'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
-            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm'
+            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm', 'preco'
           ])
           && d.autor == request.auth.uid
           && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
@@ -95,7 +156,8 @@ service cloud.firestore {
           && d.arquivos is list && d.arquivos.size() <= 4
           && d.caminhos is list && d.caminhos.size() == d.arquivos.size()
           && d.caminhos.hasOnly([pasta() + 'p0', pasta() + 'p1', pasta() + 'p2', pasta() + 'p3'])
-          && d.direitos == true;
+          && d.direitos == true
+          && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900));
       }
       allow read: if criador() || resource.data.estado == 'aprovado'
         || (request.auth != null && resource.data.autor == request.auth.uid);
@@ -108,7 +170,9 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'enviadoEm'])
           && request.resource.data.estado == 'pendente'
           && request.resource.data.enviadoEm == request.time
-          && (resource.data.link != '') != (resource.data.caminhos.size() > 0))
+          && (((resource.data.link != '') != (resource.data.caminhos.size() > 0))
+            || (resource.data.get('preco', 0) >= 100 && resource.data.link == '' && resource.data.caminhos.size() == 0
+              && exists(/databases/$(database)/documents/protegidos/$(envio)))))
         // A aprovação vale só para a versão e os arquivos que o dono do site viu.
         || (criador()
           && request.resource.data.diff(resource.data).affectedKeys()

@@ -3,6 +3,38 @@ Versão SEM o plano pago do Firebase (Blaze). Tudo funciona, e o envio de jogos 
 
 Arquivos desta pasta: index.html, firestore.rules, storage.rules (este NÃO é para publicar agora), LEIA-ME.txt
 
+LOJA: PREÇO NO JOGO, CARTEIRA E REPASSE (novo)
+O que saiu: todo o sistema de assinatura (Plus, Premium, "Só assinantes", ativação por código e a aba Assinaturas). Os dados antigos de assinatura que ficaram no Firebase são ignorados; pode apagar depois.
+
+Como funciona
+- Preço: o jogo tem o campo "Preço (R$)", tanto no painel do criador (editar jogo) quanto em "Enviar jogo" (usuários). Vazio = grátis. De R$ 1,00 a R$ 9.999,00. Quem publica escolhe.
+- Jogo pago só aceita LINK de download (não arquivo anexado junto com o site, que ficaria público). O link não vai para o GitHub nem para o catálogo: fica guardado no Firebase e só quem comprou, o autor e você conseguem ler. Jogo pago de usuário só entra com o link, e o link aparece escondido para você na hora de aprovar.
+- Compra (modo manual, sem API): a pessoa entra na conta, toca em "Comprar", copia o código Pix copia-e-cola (já com o valor e o código do pedido, LX......), paga no app do banco e toca em "Já paguei". O pedido fica "em análise".
+- Você confirma: Painel > Financeiro > "Pedidos esperando confirmação". Confira no SEU banco o valor e o código do pedido e toque em "Recebi o Pix: confirmar". O download abre na conta do comprador. Se o Pix não chegou, escreva o motivo e toque em "Recusar". Se o preço do jogo mudou depois do pedido, o site avisa.
+- Divisão: começa em 70% para o criador e 30% para você. Para mudar: Financeiro > "Minha parte em cada venda (%)". Vale só para as vendas confirmadas daí em diante. Nos jogos que você mesmo publica, 100% é seu.
+- Repasse: as vendas do criador ficam registradas. Em Financeiro > Criadores toque em "Repassar R$ X" (ou "Repassar a todos"): a parte dele vai para a carteira dele no site. Se preferir automático, marque "Repassar para a carteira do criador assim que eu confirmar". Deixar manual dá tempo de resolver estorno antes de liberar o dinheiro.
+- Somas automáticas (Financeiro, no topo): "Minha parte (fica comigo)", total vendido, devo repassar, já repassado e saques pagos.
+- Carteira (menu de baixo, "Carteira"): para todo mundo e para você. Mostra disponível para sacar, a receber (falta você repassar), total ganho, já sacado, minhas vendas, extrato e minhas compras.
+- Saque: a pessoa informa a chave Pix, o nome do titular e o valor (mínimo R$ 10,00; dá para mudar em Financeiro). O pedido aparece em Financeiro > "Pedidos de saque" com a chave Pix e um botão para copiar. Você faz o Pix no seu banco e toca em "Já fiz o Pix: marcar pago": o valor sai da carteira dele. Recusar exige um motivo.
+- Estorno: Financeiro > "Últimas vendas" > Estornar. O comprador perde o acesso, e a parte do criador sai da carteira dele (o saldo pode ficar negativo; ele só consegue sacar de novo quando voltar a ser positivo). A devolução do Pix ao comprador você faz por fora, no seu banco.
+- Configurar uma vez: Financeiro > "Configuração da loja": sua chave Pix, o nome que aparece no Pix (até 25 letras) e a cidade (até 15). Sem a chave, as compras ficam desligadas e o site avisa o comprador.
+
+Importante
+- O dinheiro real das compras cai na SUA conta pelo Pix. O site só registra quem deve quanto. A "carteira" dos criadores é um saldo dentro do site: o dinheiro só sai quando você faz o Pix do saque.
+- REPUBLIQUE as regras do Firestore (firestore.rules desta pasta, passo 1 de "Como publicar"). Elas mudaram: sem isso a loja mostra "permission-denied". O texto também está no fim da aba Financeiro.
+- O link de um jogo pago protege o catálogo, mas quem comprou consegue repassar o link para outras pessoas. Nenhum link do Drive impede isso. Para segurar de verdade, só com o Lonely Launcher conferindo a compra.
+- Quem toca em "Já paguei" sem pagar só gera um pedido que você recusa. Se ficar muito pedido falso, é um sinal para trocar para pagamento automático.
+- Dinheiro de terceiros: ficar com o dinheiro de outras pessoas até repassar pode ter implicações legais e de imposto (nota fiscal, MEI/CNPJ, limite de faturamento). Não sou advogado nem contador: vale conversar com um contador antes de crescer.
+
+Quando você mandar a API de pagamento
+- Hoje só dois pontos mudam: gerar a cobrança (no lugar do código Pix copia-e-cola fixo) e confirmar o pagamento sozinho (no lugar do seu botão "confirmar"). O resto (vendas, compras liberadas, carteira, saque) continua igual.
+- A confirmação automática vem por "webhook", e isso precisa de um servidor pequeno. A chave secreta da API não pode ficar no index.html (o GitHub Pages é público). As opções são um Cloudflare Worker (tem plano grátis) ou o Firebase Functions (exige o Blaze).
+- Recomendo um gateway com divisão de pagamento (split), como Mercado Pago, Asaas ou Stripe Connect: o próprio gateway já separa a sua parte e a do criador. Assim você não segura o dinheiro dos outros.
+
+O que foi testado na loja e o que não foi
+- Testado no navegador, com um Firestore simulado na memória (as transações rodam de verdade, mas as regras não): configuração da loja e recusa de valores inválidos; jogo pago do ADM e jogo pago de usuário; código Pix copia-e-cola (o CRC bate com o exemplo oficial do Banco Central); pedido, "em análise", pedido repetido; confirmar, recusar e estornar; repasse manual e automático; repasse repetido não duplica; saque (acima do saldo, abaixo do mínimo, normal), pagar o saque e pagar de novo; saldo negativo depois do estorno; download liberado e bloqueado de novo; conta de taxa + parte do criador = valor, sem centavo perdido; telas em tamanho de celular.
+- NÃO testado: as regras no seu Firebase real (não há emulador aqui; foram lidas linha por linha contra o que o site grava), a quantidade grande de vendas, dois aparelhos confirmando o mesmo pedido ao mesmo tempo (a transação deve barrar, mas não foi provado), e o pagamento de verdade. Faça uma venda de R$ 1,00 entre duas contas suas antes de divulgar.
+
 O QUE ESTAVA ERRADO
 1. Biblioteca: "The Rusted" dizia "Não achei o arquivo guardado".
    Causa: o painel do criador mandava o arquivo anexado para o GitHub, mas o GitHub só aceita arquivo de até 100 MB. Com um arquivo de 512 MB, o navegador devolve um texto vazio na hora de preparar o envio, e o GitHub publicou um arquivo de 0 bytes. O site mostrava 512,0 MB, mas o arquivo no ar estava vazio. O download "terminava" com 0 bytes e a Biblioteca não sabia guardar nada.
@@ -61,7 +93,7 @@ Limites: o Drive grátis tem 15 GB divididos com Gmail e Fotos. O link de arquiv
 COMO PUBLICAR (nesta ordem)
 Antes: baixe uma cópia do index.html que está hoje no GitHub, para poder voltar atrás.
 1. Firebase Console > projeto lonelyexe > Firestore Database > Regras.
-   Guarde uma cópia do que está lá. Apague tudo, cole o conteúdo de firestore.rules e toque em Publicar.
+   Guarde uma cópia do que está lá. Apague tudo, cole o conteúdo de firestore.rules e toque em Publicar. (Estas regras incluem a loja: carteiras, vendas, saques e links protegidos.)
    Se aparecer erro vermelho no editor, NÃO publique: mande o texto do erro.
    (O Firestore funciona no plano gratuito. Não precisa pagar nada para isso.)
 2. NÃO ative o Storage e NÃO publique o storage.rules.
@@ -98,12 +130,6 @@ Envio para o Drive, testado com um "Google de mentira" (o login e a API do Drive
 Vídeo no topo, testado no Chromium com vídeo webm: toca sozinho, sem som, avança; pausa e som pelos botões; pausa fora da tela; "menos efeitos"; arquivo sumido; galeria e janela ampliada; YouTube com um player simulado; anexar, tirar e publicar vídeo pelo painel (o arquivo e a capa dele saem em videos/ e img/); vídeo recusado quando é inválido ou passa de 95 MB; prévia antes de publicar; barra da Biblioteca. NÃO testado: o YouTube de verdade, mp4 H.264 (o Chromium de teste não toca H.264; o celular toca) e o vídeo na pasta real do GitHub Pages.
 NÃO testado: as regras no seu projeto Firebase real (não há emulador aqui; foram conferidas linha por linha contra o que o site grava), o app Android, e o Google de verdade (aqui não alcança o Google). No envio ao Drive os pontos que só o seu teste real confirma: a janela de login no seu celular, e o link de download direto abrir para quem não está logado. Por isso os passos 4 e 5 são obrigatórios antes de divulgar o envio de jogos, e o item 5 do "Preparar o Google" vale antes de mandar o jogo de verdade.
 
-JOGOS POR ASSINATURA (como antes)
-- Painel do criador > Meus jogos > Editar > "Quem pode baixar" > "Só assinantes". Marque "Indicar este jogo no Plus" para o Plus.
-- Depois de confirmar o pagamento, peça o código da conta (Minha conta) e ative em Painel > Assinaturas.
-- Premium (R$ 500 por mês): a pessoa escolhe 8 jogos, que ficam travados até o plano vencer.
-- Os jogos enviados pela comunidade são sempre grátis.
-
 BYTE, O CACHORRO ROBÔ
 - Mascote em 3D desenhado por código no próprio index.html. Cada pessoa liga e desliga em Configurações > "Mostrar o Byte".
 
@@ -111,4 +137,4 @@ APP ANDROID
 - O app abre este mesmo site. O que você publicar aqui aparece no app sem gerar APK novo.
 
 O QUE AINDA NÃO EXISTE
-- Lonely Launcher (programa para Windows), app de celular com nome definido, pagamento automático e a IA administradora completa (hoje só a fase 1).
+- Lonely Launcher (programa para Windows), app de celular com nome definido, pagamento automático (falta a API; hoje o Pix é conferido por você) e a IA administradora completa (hoje só a fase 1).
