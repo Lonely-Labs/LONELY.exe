@@ -9,6 +9,52 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "StillWithMe",
+   "versao": "",
+   "dev": "",
+   "motor": "Unity",
+   "arquitetura": "64 bits",
+   "icone": "img/stillwithme-wvcz-188m6943co2.png",
+   "arquivo": "StillWithMe.exe",
+   "imagens": [
+    "img/stillwithme-wvcz-18mu28boa7.jpg"
+   ],
+   "link": "",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows 64 bits",
+    "espaco": "1,9 GB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 1201152386,
+   "resumo": "StillWithMe: Prepare os reflexos e entre na ação.",
+   "descricao": "StillWithMe é um jogo de ação para Windows 64 bits. Prepare os reflexos e entre na ação.\n\nCriado com Unity.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tags": [
+    "Ação",
+    "Windows",
+    "Unity"
+   ],
+   "capa": "img/stillwithme-wvcz-1ffhmeb1uiz.jpg",
+   "poster": "img/stillwithme-wvcz-1bfjdblxn3.jpg",
+   "id": "stillwithme-wvcz",
+   "criado": 1796508341135,
+   "atualizado": 1796508341135,
+   "clipe": "videos/stillwithme-wvcz-mxayojnz.mp4"
+  },
+  {
    "nome": "Dumpster Gang",
    "versao": "",
    "dev": "",
