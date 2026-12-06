@@ -106,7 +106,7 @@ window.LONELY_DADOS = {
    "icone": "img/dumpster-gang-w3py-o2p0ivrma.png",
    "arquivo": "RaccoonGame.exe",
    "imagens": [],
-   "link": "https://drive.usercontent.google.com/download?id=1MYGBj95epbq2M7t21Hh-7Q3e2WU-gbv2&export=download&confirm=t",
+   "link": "",
    "video": "",
    "destaque": true,
    "categoria": "Aventura",
@@ -135,13 +135,13 @@ window.LONELY_DADOS = {
     "Unreal Engine"
    ],
    "capa": "img/dumpster-gang-w3py-17po9l61zzf.jpg",
-   "acesso": "",
-   "plus": false,
    "poster": "img/dumpster-gang-w3py-18vmiqw2gl7.jpg",
    "id": "dumpster-gang-w3py",
    "criado": 1796394473411,
-   "atualizado": 1796394473411,
-   "clipe": "videos/dumpster-gang-w3py-mx92vyrp.mp4"
+   "atualizado": 1796520463827,
+   "clipe": "videos/dumpster-gang-w3py-mx92vyrp.mp4",
+   "preco": 100,
+   "protegido": true
   },
   {
    "nome": "The Rusted",
