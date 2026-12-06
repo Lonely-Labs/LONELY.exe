@@ -180,18 +180,20 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   dispatchEvent(new Event('perfil-pronto'));
 </script>
 
-<!-- ENVIOS DOS USUÁRIOS (Firestore + Storage) e biblioteca da conta -->
+<!-- ENVIOS DOS USUÁRIOS (Firestore + Backblaze B2) e biblioteca da conta -->
 <script type="module">
   import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-  import { getStorage, ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
-  const db = getFirestore(getApp()), balde = getStorage(getApp());
-  balde.maxOperationRetryTime = 30000;
+  const db = getFirestore(getApp());
   const registro = id => doc(db, 'envios', id), telas = id => doc(db, 'envios', id, 'extra', 'imagens');
   const ms = t => t?.toMillis?.() || 0;
   const ler = d => { const x = d.data(); return { ...x, id: d.id, criadoMs: ms(x.criadoEm), enviadoMs: ms(x.enviadoEm), analisadoMs: ms(x.analisadoEm) }; };
   const buscar = async (...filtros) => (await getDocs(query(collection(db, 'envios'), ...filtros))).docs.map(ler);
+
+  // ⚠️ TROQUE PELO LINK DO SEU WORKER DA CLOUDFLARE AQUI ⚠️
+  const WORKER_URL = 'https://lonelypagamento.kaiquecaldeira600.workers.dev'; 
+
   window.fbEnvios = {
     publicados: () => buscar(where('estado', '==', 'aprovado'), limit(200)),
     meus: uid => buscar(where('autor', '==', uid)),
@@ -203,21 +205,70 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     aprovar: (id, versao, selos) => updateDoc(registro(id), { estado: 'aprovado', motivo: '', versaoAprovada: versao, selos, analisadoEm: serverTimestamp() }),
     recusar: (id, motivo) => updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }),
     apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); },
-    // envio em partes: continua de onde parou quando a internet volta
+    
+    // ENVIO DIRETO PRO BACKBLAZE
     subir: (caminho, arquivo, nome, andamento) => {
-      balde.maxUploadRetryTime = 600000;
-      const t = uploadBytesResumable(ref(balde, caminho), arquivo, { contentType: 'application/octet-stream', contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(nome)}` });
-      const fim = new Promise((ok, erro) => t.on('state_changed', s => andamento(s.bytesTransferred, s.totalBytes), erro, () => ok()));
-      return { pausar: () => t.pause(), continuar: () => t.resume(), cancelar: () => { if (t.snapshot.state === 'paused') t.resume(); t.cancel(); }, fim };
+      let xhr = null;
+      let abortController = new AbortController();
+
+      const fim = (async () => {
+        const token = await window.fb.token();
+        const resp = await fetch(`${WORKER_URL}/b2/upload`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nome: nome }),
+          signal: abortController.signal
+        });
+        if (!resp.ok) throw new Error('Falha ao autorizar upload no Worker');
+        const { url } = await resp.json();
+
+        return new Promise((resolve, reject) => {
+          xhr = new XMLHttpRequest();
+          xhr.open('PUT', url, true);
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.upload.onprogress = (e) => { if (e.lengthComputable) andamento(e.loaded, e.total); };
+          xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('Erro B2: ' + xhr.status));
+          xhr.onerror = () => reject(new Error('Erro de rede ao enviar pro B2'));
+          xhr.onabort = () => reject(new Error('Upload cancelado'));
+          xhr.send(arquivo);
+        });
+      })();
+
+      return {
+        pausar: () => console.warn('Pausar indisponível no B2'),
+        continuar: () => console.warn('Continuar indisponível no B2'),
+        cancelar: () => { abortController.abort(); if (xhr) xhr.abort(); },
+        fim
+      };
     },
-    endereco: caminho => getDownloadURL(ref(balde, caminho)),
-    info: caminho => getMetadata(ref(balde, caminho)),
-    apagarArquivo: caminho => deleteObject(ref(balde, caminho)).catch(e => { if (e.code !== 'storage/object-not-found') throw e; })
+
+    // LINK DE DOWNLOAD DO BACKBLAZE
+    endereco: async (caminho) => {
+      const token = await window.fb.token();
+      const resp = await fetch(`${WORKER_URL}/b2/download`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ arquivo: caminho })
+      });
+      if (!resp.ok) throw new Error('Sem permissão para baixar');
+      const { url } = await resp.json();
+      return url;
+    },
+
+    info: async (caminho) => {
+        return { size: 0, contentType: 'application/octet-stream', name: caminho.split('/').pop() };
+    },
+    
+    apagarArquivo: async (caminho) => {
+        console.warn('Para apagar do B2, use o painel do Backblaze.');
+    }
   };
+
   window.fbBiblioteca = {
     ler: async uid => (await getDoc(doc(db, 'bibliotecas', uid))).data() || null,
     gravar: (uid, d) => setDoc(doc(db, 'bibliotecas', uid), d)
   };
+  
   dispatchEvent(new Event('envios-pronto'));
 </script>
 
