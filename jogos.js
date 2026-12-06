@@ -49,7 +49,7 @@ window.LONELY_DADOS = {
    "preco": 100,
    "id": "stillwithme-ez13",
    "criado": 1796573067200,
-   "atualizado": 1796573298214,
+   "atualizado": 1796573396992,
    "protegido": true
   }
  ]
