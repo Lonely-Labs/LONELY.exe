@@ -9,6 +9,49 @@ window.LONELY_DADOS = {
  },
  "jogos": [
   {
+   "nome": "Dirt Town Anker Games",
+   "versao": "",
+   "dev": "",
+   "motor": "",
+   "arquitetura": "",
+   "icone": null,
+   "arquivo": "dirttown.exe",
+   "imagens": [],
+   "link": "",
+   "video": "",
+   "destaque": true,
+   "categoria": "Ação",
+   "requisitos": {
+    "so": "Windows",
+    "espaco": "318,5 MB",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 306359108,
+   "resumo": "Dirt Town Anker Games: Pouca conversa e muita ação para você encarar.",
+   "descricao": "Dirt Town Anker Games é um jogo de ação para Windows. Pouca conversa e muita ação para você encarar.\n\nBaixe o arquivo, extraia se for um .zip e abra o executável para jogar.",
+   "tags": [
+    "Ação",
+    "Windows"
+   ],
+   "capa": "img/dirt-town-anker-games-crsn-hexue21c6b.jpg",
+   "preco": 100,
+   "id": "dirt-town-anker-games-crsn",
+   "criado": 1796515604529,
+   "atualizado": 1796515604529,
+   "protegido": true
+  },
+  {
    "nome": "StillWithMe",
    "versao": "",
    "dev": "",
