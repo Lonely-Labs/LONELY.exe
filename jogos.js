@@ -49,12 +49,12 @@ window.LONELY_DADOS = {
      "notas": ""
     }
    },
-   "tamanho": 9891598,
+   "tamanho": 9850435,
    "arquivo": "lonely-exe-app.apk",
    "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
    "id": "app-lonely-exe-cjwd",
    "criado": 1796615993127,
-   "atualizado": 1796635803155,
+   "atualizado": 1796644508909,
    "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk",
    "poster": "img/app-lonely-exe-cjwd-1ym962a5vjb.jpg",
    "clipe": "videos/app-lonely-exe-cjwd-mxd0fyfp.mp4"
