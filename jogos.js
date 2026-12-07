@@ -41,7 +41,7 @@ window.LONELY_DADOS = {
     "gpu": "",
     "notas": "",
     "rec": {
-     "so": "",
+     "so": "Aplicativo",
      "espaco": "",
      "cpu": "",
      "ram": "",
@@ -54,7 +54,7 @@ window.LONELY_DADOS = {
    "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
    "id": "app-lonely-exe-cjwd",
    "criado": 1796615993127,
-   "atualizado": 1796617489752,
+   "atualizado": 1796617579021,
    "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk"
   }
  ]
