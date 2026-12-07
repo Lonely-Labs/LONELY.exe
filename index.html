@@ -654,12 +654,12 @@ button.baixar{cursor:pointer;font:inherit;color:#fff}button.baixar:hover{filter:
   .entrar-arte h2{font-size:22px}
   .entrar-cartao{padding:24px 20px}
 }
-/* animações de entrada (usam translate para não brigar com o efeito de passar o mouse) */
-@keyframes entra{from{opacity:0;translate:0 14px}}
-#tela.entra{animation:entra .35s ease backwards}
+/* entrada da tela: só um fade curtíssimo, sem slide (o slide de 14px era parte da animação horrível na troca de aba) */
+@keyframes entra{from{opacity:0}}
+#tela.entra{animation:entra .12s ease-out backwards}
 /* banner: setas, barra de tempo e troca suave */
 .banner{touch-action:pan-y pinch-zoom}
-.banner.troca .banner-txt,.banner.troca .cena{animation:entra .5s ease backwards}
+.banner.troca .banner-txt,.banner.troca .cena{animation:entra .12s ease-out backwards}
 .pontos{align-items:center}
 .pontos button[aria-current="true"]{position:relative;overflow:hidden;background:#463077}
 .progresso{position:absolute;inset:0;background:#b673ff;transform-origin:left;animation:progresso 7s linear forwards}
@@ -727,11 +727,9 @@ html{-webkit-tap-highlight-color:transparent}
 .topo-jogo .estojo{view-transition-name:capa}
 ::view-transition-group(tela),::view-transition-group(lado),::view-transition-group(topo){animation:none}
 ::view-transition-old(tela),::view-transition-new(tela){transform-origin:50% 40vh;mix-blend-mode:normal;height:auto}
-::view-transition-old(tela){animation:vt-sai .22s ease both}
-::view-transition-new(tela){animation:vt-chega .5s cubic-bezier(.2,.8,.2,1) .08s both}
-::view-transition-group(capa){animation-duration:.55s;animation-timing-function:cubic-bezier(.2,.8,.2,1);z-index:5}
-@keyframes vt-sai{to{opacity:0;transform:perspective(1400px) translateZ(-120px) rotateY(7deg)}}
-@keyframes vt-chega{from{opacity:0;transform:perspective(1400px) translateX(70px) rotateY(-10deg)}}
+/* View Transition desativada para troca de rota (ver transicao()): sem slide/zoom na troca de aba */
+::view-transition-old(tela),::view-transition-new(tela){animation:none}
+::view-transition-group(capa){animation:none;z-index:5}
 
 /* banner: jogos em órbita ao redor da caixa de leite */
 .banner{--px:0;--py:0}
@@ -1015,7 +1013,7 @@ label.btn:focus-within{outline:2px solid var(--lilas);outline-offset:2px}
    Bloco adicionado sem apagar o CSS original: só reforços de visual,
    performance, mobile e acessibilidade. A identidade roxa/escura é a mesma. */
 :root{--raio:18px;--sombra-card:0 10px 28px -14px rgba(0,0,0,.55)}
-@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+html{scroll-behavior:auto} /* troca de aba/rota é instantânea: o smooth global fazia todo scrollTo(0,0) animar devagar, a tela "subindo" do rodapé */
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* link "pular para o conteúdo": só aparece com teclado */
 .pular{position:fixed;top:8px;left:8px;z-index:100;transform:translateY(-300%);background:var(--roxo);color:#fff;font-weight:700;padding:12px 18px;border-radius:12px;box-shadow:0 0 24px var(--brilho);transition:transform .2s}
@@ -1091,6 +1089,18 @@ input,textarea,select{font-size:15px}
 body.festa .leite-giro{animation-duration:1.2s}
 body.festa .leite{filter:drop-shadow(0 0 6px #b026ff) drop-shadow(0 0 26px rgba(160,50,255,.9)) hue-rotate(90deg)}
 @media (prefers-reduced-motion:reduce){.selo.novo{animation:none}.confete{display:none}}
+/* ================= TOPO TRANSPARENTE + EASTER EGGS 2 (2026-12-06) =================
+   body.rolando: ao rolar o feed o topo vira vidro (usa as variáveis do tema,
+   então funciona no claro também). Easter eggs 2-4: Konami, "fantasma" e
+   chuva de estrelas no banner. Tudo local, sem som, desligado com menos efeitos. */
+.topo{transition:background-color .25s ease,border-color .25s ease,backdrop-filter .25s ease,-webkit-backdrop-filter .25s ease}
+body.rolando .topo{background:color-mix(in srgb,var(--bg) 45%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid color-mix(in srgb,var(--linha) 60%,transparent)}
+:root[data-efeitos="menos"] body.rolando .topo{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
+body.arcade .leite-giro{animation-duration:.7s}
+.fantasma{position:fixed;top:28%;left:0;z-index:130;pointer-events:none;filter:drop-shadow(0 0 14px rgba(192,132,252,.8))}
+.chuva{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
+.chuva i{position:fixed;top:-24px;width:8px;height:8px;background:#fff;border-radius:50%;box-shadow:0 0 10px #c084fc,0 0 22px #a855f7}
+@media (prefers-reduced-motion:reduce){.topo{transition:none}.fantasma,.chuva{display:none}}
 /* impressão: só o conteúdo */
 @media print{.lado,.abas-baixo,.topo,.dl-barra,#ceu,.pular{display:none!important}.palco{margin:0;max-width:none}}
 </style>
@@ -2248,7 +2258,7 @@ function desenhar() {
   const nova = r !== rotaDesenhada; rotaDesenhada = r;
   pintarBarra();
   if (nova && r.startsWith('jogo-') && acharJogo(r.slice(5))) registrarVisto(r.slice(5));
-  tela.classList.remove('entra'); if (nova && !emTransicao && !semEfeitos() && !document.startViewTransition) { void tela.offsetWidth; tela.classList.add('entra'); }
+  tela.classList.remove('entra'); if (nova && !emTransicao && !semEfeitos()) { void tela.offsetWidth; tela.classList.add('entra'); }
   const cat = r.startsWith('cat-') && CATEGORIAS.find(c => slug(c) === r.slice(4));
   if (entrando) { if (dono()) location.replace('#painel'); else { telaEntrar(); efeitosDaTela(nova); } return; }
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
@@ -2256,7 +2266,7 @@ function desenhar() {
   else if (r === 'painel') telaPainel();
   else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, ia: telaIA, carteira: telaCarteira, launcher: telaLauncher, enviar: telaEnviar })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
   efeitosDaTela(nova);
-  if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => scrollTo(0, y)); }
+  if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => rolarInstantaneo(y)); }
 }
 
 /* captura de tela ampliada */
@@ -2360,11 +2370,16 @@ function ligar() {
   // lembra a posição da página para quando você voltar
   let esperaPosicao;
   addEventListener('scroll', () => { clearTimeout(esperaPosicao); const r = rotaAtual(); esperaPosicao = setTimeout(() => { if (!rolagemPendente && r === rotaAtual()) naAba('rolagem:' + r, Math.round(scrollY)); }, 150); }, { passive: true });
+  // topo transparente/vidro ao rolar o feed: barato, com rAF, sem redesenhar a cada pixel
+  let topoRolando = false, topoRaf = 0;
+  const pintarTopo = () => { topoRaf = 0; const rolando = scrollY > 24; if (rolando !== topoRolando) { topoRolando = rolando; document.body.classList.toggle('rolando', rolando); } };
+  addEventListener('scroll', () => { if (!topoRaf) topoRaf = requestAnimationFrame(pintarTopo); }, { passive: true });
+  pintarTopo();
   addEventListener('hashchange', () => {
     const voltou = !!history.state?.visto;
     clearTimeout(esperaPosicao); clearTimeout(esperaBusca); rolagemPendente = 0; acoes['fechar-luz'](); acoes['fechar-menu']();
     const y = voltou ? +daAba('rolagem:' + rotaAtual()) || 0 : 0;
-    history.replaceState({ visto: 1 }, ''); transicao(() => { desenhar(); scrollTo(0, y); });
+    history.replaceState({ visto: 1 }, ''); transicao(() => { desenhar(); rolarInstantaneo(y); });
   });
   // ao sair do app ou trocar de aba, grava o que ainda falta
   const guardarAoSair = () => { naAba('rolagem:' + rotaAtual(), Math.round(scrollY)); salvarRascunhoPendente(); };
@@ -3504,12 +3519,19 @@ function revelar() {
 
 /* ----- troca de tela ----- */
 let emTransicao = false;
+/* Troca de rota instantânea: sem View Transition — o slide/zoom dela + o scroll
+   suave global eram a "animação horrível" ao trocar de aba estando no rodapé.
+   emTransicao continua marcando a troca para o revelar() não animar o que já
+   está visível na tela nova. */
 function transicao(fazer) {
-  if (!document.startViewTransition || semEfeitos() || document.hidden) return fazer();
   emTransicao = true;
-  const vt = document.startViewTransition(() => fazer());
-  vt.ready.catch(() => {}); vt.updateCallbackDone.catch(e => console.warn(e));
-  vt.finished.catch(() => {}).finally(() => emTransicao = false);
+  try { fazer(); } finally { emTransicao = false; }
+}
+/* Rola para y de uma vez, sem animação. O 'instant' é o padrão novo; o segundo
+   scrollTo é o fallback caso o navegador o ignore. */
+function rolarInstantaneo(y) {
+  try { scrollTo({ top: y, left: 0, behavior: 'instant' }); } catch { scrollTo(0, y); }
+  if (Math.round(scrollY) !== Math.round(y)) scrollTo(0, y);
 }
 function efeitosDaTela(nova) {
   endireitar(); posicionarOrbita(); girarGaleria(); animarContadores();
@@ -4522,9 +4544,9 @@ function pintarPerfil() {
   const nome = p?.nome || 'Seu perfil', editar = meu && (editandoPerfil || !p);
   const campoFoto = ([tipo, f]) => STORAGE_ATIVO
     ? `<div class="campo"><label for="p-${tipo}">${f.rotulo}</label><input id="p-${tipo}" type="file" accept="${f.aceita}"><small>${f.dica}</small></div>`
-    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Sem Storage no momento: cole o link https da imagem. Para enviar arquivo, ative o plano Blaze e o Storage.</small></div>`;
-  alvo.innerHTML = `<div class="perfil-capa">${imgOk(p?.capa) ? `<img src="${imgOk(p.capa)}" alt="">` : ''}</div>
-  <div class="perfil-topo"><div class="avatar3d"><div>${imgOk(p?.avatar) ? `<img src="${imgOk(p.avatar)}" alt="Foto de ${h(nome)}">` : `<span>${h([...nome][0].toUpperCase())}</span>`}</div></div>
+    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Link direto da imagem (termina em .jpg/.png ou lh3.googleusercontent.com). Link de compartilhamento do Google Fotos não funciona. Para enviar arquivo, ative o plano Blaze e o Storage.</small></div>`;
+  alvo.innerHTML = `<div class="perfil-capa">${imgOk(p?.capa) ? `<img src="${imgOk(p.capa)}" alt="" onerror="this.remove()">` : ''}</div>
+  <div class="perfil-topo"><div class="avatar3d"><div>${imgOk(p?.avatar) ? `<img src="${imgOk(p.avatar)}" alt="Foto de ${h(nome)}" onerror="this.outerHTML='<span>${h([...nome][0].toUpperCase())}</span>'">` : `<span>${h([...nome][0].toUpperCase())}</span>`}</div></div>
   <div class="perfil-nome"><h1>${h(nome)}</h1>${p?.usuario ? `<span>@${h(p.usuario)}</span>` : ''}</div>
   <div class="acoes">${p ? `<button class="btn" data-acao="compartilhar">${ic('elo')}Compartilhar</button>` : ''}${meu && !editar ? '<button class="btn cheio" data-acao="perfil-editar">Editar perfil</button>' : ''}</div></div>
   ${p?.bio ? `<p class="texto perfil-bio">${h(p.bio)}</p>` : ''}
@@ -4552,6 +4574,7 @@ async function salvarPerfil() {
     if (campoUrl) {
       const url = campoUrl.value.trim().slice(0, 2048);
       if (url && !/^https:\/\//.test(url)) return msg(`${f.rotulo}: o link precisa começar com https://`, true);
+      if (url && /photos\.app\.goo\.gl|photos\.google\.com|drive\.google\.com\/file\/d\//.test(url)) return msg(`${f.rotulo}: esse link do Google Fotos/Drive é uma página, não a imagem. Abra a foto, copie o endereço direto da imagem (lh3.googleusercontent.com) ou use outro host de imagem.`, true);
       if (url) novo[tipo] = url;
     }
     const arq = $('#p-' + tipo)?.files?.[0]; if (!arq) continue;
@@ -4914,7 +4937,7 @@ async function enviarJogo() {
   const passo = (t, parte = 0, numeros = '') => { Object.assign(subindo, { texto: t, parte, numeros }); pintarEnvio(); };
   const seguir = () => { if (subindo.cancelado || usuario?.uid !== conta) throw new Falha('Envio cancelado.'); };
   const agora = subindo = { texto: 'Preparando o envio...', parte: 0, numeros: '', dica: '', tarefa: null, pausado: false, cancelado: false };
-  avisoEnvio = ''; desenhar(); scrollTo(0, 0);
+  avisoEnvio = ''; desenhar(); rolarInstantaneo(0);
   try {
     let meus = await etapa('ler os seus envios', () => window.fbEnvios.meus(conta)); seguir();
     const sobra = meus.find(m => m.id === e.registro && m.estado === 'rascunho'); // tentativa que falhou antes
@@ -5312,8 +5335,66 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.target.closest?.('input, textarea, select, [contenteditable]') || e.key.length !== 1) return;
-  digitado = (digitado + e.key.toLowerCase()).slice(-5);
-  if (digitado === 'leite') { digitado = ''; festaLeite(); }
+  digitado = (digitado + e.key.toLowerCase()).slice(-8);
+  if (digitado.endsWith('leite')) { digitado = ''; festaLeite(); }
+  else if (digitado.endsWith('fantasma')) { digitado = ''; festaFantasma(); }
+});
+// easter egg 2: código Konami (↑↑↓↓←→←→BA) — modo arcade curto
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let konamiIdx = 0;
+function festaKonami() {
+  if (semEfeitos()) { recado('Código Konami! Modo arcade!'); return; }
+  document.body.classList.add('festa', 'arcade'); confeteEm(document.querySelector('.logo'));
+  setTimeout(() => confeteEm(document.querySelector('.banner')), 250);
+  setTimeout(() => confeteEm(document.querySelector('.logo')), 500);
+  recado('Código Konami! Modo arcade!');
+  setTimeout(() => document.body.classList.remove('festa', 'arcade'), 4000);
+}
+document.addEventListener('keydown', e => {
+  if ($('.luz') || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  konamiIdx = k === KONAMI[konamiIdx] ? konamiIdx + 1 : (k === KONAMI[0] ? 1 : 0);
+  if (konamiIdx === KONAMI.length) { konamiIdx = 0; festaKonami(); }
+});
+// easter egg 3: palavra secreta "fantasma" — um fantasma atravessa a tela
+function festaFantasma() {
+  if (semEfeitos() || document.hidden) { recado('Você invocou o fantasma da Lønely Labs!'); return; }
+  const f = document.createElement('div'); f.className = 'fantasma'; f.setAttribute('aria-hidden', 'true');
+  f.innerHTML = '<svg viewBox="0 0 100 120" width="72" height="86" aria-hidden="true"><path d="M50 4C26 4 8 24 8 50v58l12-10 12 10 12-10 12 10 12-10 12 10 12-10V50C92 24 74 4 50 4z" fill="#f5f1ff"/><circle cx="34" cy="48" r="8" fill="#07030f"/><circle cx="66" cy="48" r="8" fill="#07030f"/><ellipse cx="50" cy="72" rx="7" ry="10" fill="#07030f"/></svg>';
+  document.body.append(f);
+  f.animate([
+    { transform: 'translate(-140px, 0)', opacity: 0 },
+    { transform: 'translate(20vw, -18px)', opacity: 1, offset: .25 },
+    { transform: 'translate(55vw, 10px)', opacity: 1, offset: .6 },
+    { transform: 'translate(calc(100vw + 140px), -8px)', opacity: 0 }
+  ], { duration: 3200, easing: 'ease-in-out' }).onfinish = () => f.remove();
+  setTimeout(() => f.remove(), 3600);
+  recado('Você invocou o fantasma da Lønely Labs!');
+}
+// easter egg 4: 3 toques rápidos no banner (fora de botões/links) — chuva de estrelas
+let toquesBanner = [];
+function chuvaEstrelas() {
+  if (semEfeitos() || document.hidden) { recado('Chuva de estrelas!'); return; }
+  const palco = document.createElement('div'); palco.className = 'chuva'; palco.setAttribute('aria-hidden', 'true');
+  document.body.append(palco);
+  for (let i = 0; i < 28; i++) {
+    const s = document.createElement('i');
+    s.style.left = Math.random() * 100 + 'vw';
+    palco.append(s);
+    s.animate([
+      { transform: 'translateY(-24px) rotate(0deg)', opacity: 0 },
+      { transform: `translateY(${innerHeight * .4}px) rotate(180deg)`, opacity: 1, offset: .3 },
+      { transform: `translateY(${innerHeight + 40}px) rotate(360deg)`, opacity: 0 }
+    ], { duration: 1100 + Math.random() * 1100, easing: 'cubic-bezier(.3,.6,.4,1)' }).onfinish = () => s.remove();
+  }
+  setTimeout(() => palco.remove(), 2600);
+  recado('Chuva de estrelas!');
+}
+document.addEventListener('click', e => {
+  if (e.target.closest?.('a, button, input, textarea, select')) return;
+  if (!e.target.closest?.('#banner')) return;
+  const agora = Date.now(); toquesBanner = toquesBanner.filter(t => agora - t < 2000); toquesBanner.push(agora);
+  if (toquesBanner.length >= 3) { toquesBanner = []; chuvaEstrelas(); }
 });
 partida();
 </script>
