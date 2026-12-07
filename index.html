@@ -143,8 +143,26 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
         t.set(col('carteiras', x.vendedor), { saldo: (a.saldo || 0) - x.liquido, ganho: (a.ganho || 0) - x.liquido, sacado: a.sacado || 0 });
         t.set(col('movimentos', 'e_' + id), { uid: x.vendedor, tipo: 'estorno', valor: -x.liquido, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
       }
+      // o valor integral da venda volta para a carteira do COMPRADOR (o dinheiro não fica no Mercado Pago)
+      const rc = col('carteiras', x.comprador), cb = await t.get(rc), b = cb.data() || {};
+      t.set(rc, { saldo: (b.saldo || 0) + x.valor, ganho: b.ganho || 0, sacado: b.sacado || 0 });
+      t.set(col('movimentos', 'r_' + id), { uid: x.comprador, tipo: 'reembolso', valor: x.valor, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
+      const rec = await t.get(col('recebimento', x.comprador)), r = rec.data() || {};
       t.delete(col('compras', x.comprador + '_' + x.jogo));
-      t.update(rv, { estado: 'estornado', motivo, estornadoEm: serverTimestamp() });
+      t.update(rv, { estado: 'estornado', motivo, estornadoEm: serverTimestamp(), devolvido: x.valor, devolvidoEm: serverTimestamp() });
+      return { comprador: x.comprador, valor: x.valor, chave: r.chave || '', nome: r.nome || '' };
+    }),
+    // devolve ao comprador o valor de uma venda recusada (o dinheiro dele ficou preso)
+    devolver: id => runTransaction(db, async t => {
+      const rv = col('vendas', id), v = await t.get(rv);
+      if (!v.exists() || v.data().estado !== 'recusado' || v.data().devolvido) throw falta('loja/mudou');
+      const x = v.data();
+      const rc = col('carteiras', x.comprador), cb = await t.get(rc), b = cb.data() || {};
+      t.set(rc, { saldo: (b.saldo || 0) + x.valor, ganho: b.ganho || 0, sacado: b.sacado || 0 });
+      t.set(col('movimentos', 'r_' + id), { uid: x.comprador, tipo: 'reembolso', valor: x.valor, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
+      const rec = await t.get(col('recebimento', x.comprador)), r = rec.data() || {};
+      t.update(rv, { devolvido: x.valor, devolvidoEm: serverTimestamp() });
+      return { comprador: x.comprador, valor: x.valor, chave: r.chave || '', nome: r.nome || '' };
     }),
     pagarSaque: id => runTransaction(db, async t => {
       const rs = col('saques', id), s = await t.get(rs);
@@ -3472,7 +3490,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar', 'com-aprovar', 'com-rejeitar', 'cm-aprovar', 'cm-rejeitar', 'cm-apagar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-devolver', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar', 'com-aprovar', 'com-rejeitar', 'cm-aprovar', 'cm-rejeitar', 'cm-apagar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -4095,7 +4113,7 @@ const horaCurta = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digi
 function autoPixHtml(j, ultimo) {
   const a = autoPix?.jogo === chaveLoja(j) ? autoPix : null;
   const antes = ultimo?.estado === 'recusado' ? `<div class="aviso erro" role="alert"><span>O seu último pedido foi recusado${ultimo.motivo ? ': ' + h(texto(ultimo.motivo, 300)) : '.'} Se você pagou, fale com o ADM.</span></div>`
-    : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado.</span></div>' : '';
+    : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado. O valor voltou para a sua carteira e você pode sacar por Pix na Carteira.</span></div>' : '';
   if (a?.estado === 'pronto') {
     queueMicrotask(() => esperarPagamento(j));
     return `${antes}<div class="bloco" role="status"><h3>Pague com Pix</h3>
@@ -4160,7 +4178,7 @@ function telaComprar(id) {
   if (modoAuto()) return `${migalha}${resumo}${autoPixHtml(j, ultimo)}`;
   const codigo = codigoDe(j), pix = pixCopiaECola({ chave: loja.pixChave, nome: loja.pixNome || 'Lonely Labs', cidade: loja.pixCidade || 'BRASIL', centavos: preco(j), txid: codigo });
   const antes = ultimo?.estado === 'recusado' ? `<div class="aviso erro" role="alert"><span>O seu último pedido foi recusado${ultimo.motivo ? ': ' + h(texto(ultimo.motivo, 300)) : '.'} Se você pagou, fale com o ADM.</span></div>`
-    : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado.</span></div>' : '';
+    : ultimo?.estado === 'estornado' ? '<div class="aviso"><span>O seu último pedido foi estornado. O valor voltou para a sua carteira e você pode sacar por Pix na Carteira.</span></div>' : '';
   return `${migalha}${resumo}${antes}<div class="bloco"><h3>Pague com Pix</h3>
   <ol class="passos-compra"><li>Toque em <b>Copiar código Pix</b>.</li><li>No app do seu banco, abra <b>Pix &gt; Pix Copia e Cola</b>, cole o código e confira o valor: <b>${reais(preco(j))}</b>.</li><li>Pague e volte aqui. Toque em <b>Já paguei</b>.</li><li>O ADM confere o pagamento e libera o download na sua conta.</li></ol>
   <textarea class="regras curta" id="pix-codigo" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(pix)}</textarea>
@@ -4184,7 +4202,7 @@ async function carregarCarteira() {
   if (pronto && rotaAtual() === 'carteira') desenhar();
 }
 const rotuloSaque = { pedido: 'Aguardando o ADM', pago: 'Pago', recusado: 'Recusado' };
-const rotuloMov = { venda: 'Venda', saque: 'Saque', estorno: 'Estorno' };
+const rotuloMov = { venda: 'Venda', saque: 'Saque', estorno: 'Estorno', reembolso: 'Reembolso' };
 function telaCarteira() {
   const topo = titulo('carteira', 'Carteira');
   if (!usuario) return `${topo}<div class="vazio">Entre na sua conta para ver a sua carteira.<a class="btn cheio" href="#entrar">Entrar ou criar conta</a></div>`;
@@ -4289,31 +4307,18 @@ service cloud.firestore {
         && request.resource.data.nota >= 1 && request.resource.data.nota <= 5;
     }
 
-    // Comentários: quem tem conta comenta. O filtro anti-spam roda no navegador e manda o
-    // suspeito para 'pendente'; as regras garantem que ninguém publica direto como 'rejeitado',
-    // que o texto tem de 2 a 500 caracteres e que só o dono aprova/rejeita. O autor apaga o
-    // próprio; qualquer pessoa logada pode denunciar (só manda o comentário para 'pendente').
-    // Atenção: a moderação de terceiros é só do dono do site — a regra não consegue validar
-    // o "dono do jogo" sem ler o documento do jogo, então o autor do jogo da comunidade
-    // não aprova comentários de outras pessoas (ele pode denunciar e apagar os próprios).
+    // Comentários: comentar à vontade. Quem tem conta pode comentar qualquer texto,
+    // sem limite de tamanho nas regras e sem travar por status ou data — a regra só
+    // impede que uma pessoa comente se passando por outra conta. Todo mundo lê os
+    // comentários; só o dono aprova/rejeita. O autor apaga o próprio; qualquer pessoa
+    // logada pode denunciar (só manda o comentário para 'pendente').
     match /comentarios/{comentario} {
-      function valido(d) {
-        return d.keys().hasOnly(['jogoId', 'uid', 'nome', 'texto', 'criadoEm', 'status', 'motivo'])
-          && d.jogoId is string && d.jogoId.size() >= 1 && d.jogoId.size() <= 120
-          && d.uid == request.auth.uid
-          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
-          && d.texto is string && d.texto.size() >= 2 && d.texto.size() <= 500
-          && d.status in ['aprovado', 'pendente']
-          && d.motivo is string && d.motivo.size() <= 20
-          && d.criadoEm == request.time;
-      }
-      allow read: if criador()
-        || resource.data.status == 'aprovado'
-        || (request.auth != null && resource.data.uid == request.auth.uid);
-      allow create: if request.auth != null && valido(request.resource.data);
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId is string
+        && request.resource.data.texto is string;
       allow update: if criador()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo'])
-          && request.resource.data.status in ['aprovado', 'rejeitado', 'pendente']
         || (request.auth != null
           && resource.data.status == 'aprovado'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo'])
@@ -4384,6 +4389,7 @@ service cloud.firestore {
     }
     match /saques/{saque} {
       allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if criador();
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['uid', 'valor', 'chave', 'nome', 'estado', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
@@ -4624,13 +4630,13 @@ function financeiroHtml() {
   ${titulo('relogio', `Pedidos esperando confirmação (${abertos.length})`)}${abertos.length ? `<small class="dica-analise">Confira no seu banco que o Pix chegou, com o valor e o horário do pedido, e só então confirme. Confirmar libera o download para o comprador.</small><div class="lista">${abertos.map(pedido).join('')}</div>` : '<div class="vazio">Nenhum pedido esperando.</div>'}
   ${titulo('estrela', 'Criadores')}${r.criadores.length ? `<div class="lista">${r.criadores.map(criador).join('')}</div><small class="dica-analise">Sua parte já está descontada na conta de cada criador (hoje ${loja.taxa}% de cada venda). "Repassar" põe o dinheiro dele na carteira dele, no site. O Pix do saque você faz depois, quando ele pedir.</small>` : '<div class="vazio">Ainda não há vendas de criadores.</div>'}
   ${titulo('baixar', `Pedidos de saque (${pedSaques.length})`)}${pedSaques.length ? `<div class="lista">${pedSaques.map(saque).join('')}</div>` : '<div class="vazio">Nenhum pedido de saque.</div>'}
-  ${recentes.length ? `${titulo('relogio', 'Últimas vendas')}<div class="lista">${recentes.map(v => `<div class="item"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>${horaDe(v.pagoMs || v.criadoMs)} · ${reais(v.valor)} · ${h(nomeDe(v.comprador))} comprou de ${h(nomeDe(v.vendedor))}</small>${v.estado === 'recusado' ? `<small>Recusado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''}</small>` : v.estado === 'estornado' ? `<small>Estornado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''}</small>` : `<small>Minha parte ${reais(v.taxa)} · criador ${reais(v.liquido)} · ${v.estado === 'repassado' ? 'na carteira' : 'a repassar'}</small>`}</div>
-    ${v.estado === 'pago' || v.estado === 'repassado' ? `<button class="btn peq perigo" data-acao="fin-estornar" data-v="${h(v.id)}">Estornar</button>` : `<span class="estado-envio ${v.estado === 'recusado' || v.estado === 'estornado' ? 'recusado' : 'aprovado'}">${rotuloPedido[v.estado] || h(v.estado)}</span>`}</div>`).join('')}</div>` : ''}`;
+  ${recentes.length ? `${titulo('relogio', 'Últimas vendas')}<div class="lista">${recentes.map(v => `<div class="item"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>${horaDe(v.pagoMs || v.criadoMs)} · ${reais(v.valor)} · ${h(nomeDe(v.comprador))} comprou de ${h(nomeDe(v.vendedor))}</small>${v.estado === 'recusado' ? `<small>Recusado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''}${v.devolvido ? ` · ${reais(v.devolvido)} devolvido ao comprador` : ''}</small>` : v.estado === 'estornado' ? `<small>Estornado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''} · ${reais(v.devolvido ?? v.valor)} devolvido para a carteira do comprador</small>` : `<small>Minha parte ${reais(v.taxa)} · criador ${reais(v.liquido)} · ${v.estado === 'repassado' ? 'na carteira' : 'a repassar'}</small>`}</div>
+    ${v.estado === 'pago' || v.estado === 'repassado' ? `<button class="btn peq perigo" data-acao="fin-estornar" data-v="${h(v.id)}">Estornar</button>` : v.estado === 'recusado' && !v.devolvido ? `<button class="btn peq" data-acao="fin-devolver" data-v="${h(v.id)}">Devolver ao comprador</button>` : `<span class="estado-envio ${v.estado === 'recusado' || v.estado === 'estornado' ? 'recusado' : 'aprovado'}">${rotuloPedido[v.estado] || h(v.estado)}</span>`}</div>`).join('')}</div>` : ''}`;
 }
 function abaFinanceiro() {
   queueMicrotask(carregarFinanceiro);
   const l = loja;
-  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica um jogo (você ou um usuário) escolhe o preço, ou deixa grátis. O comprador paga o Pix para a <b>sua</b> chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada e você repassa para a carteira dele com um toque. Quando ele pedir saque, você faz o Pix e marca como pago. A sua parte nunca sai da sua conta. Com o servidor automático ligado, o Pix é gerado pelo Mercado Pago e o download abre sozinho; o dinheiro cai na sua conta do Mercado Pago e você não confere nada à mão.</p></div>
+  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica um jogo (você ou um usuário) escolhe o preço, ou deixa grátis. O comprador paga o Pix para a <b>sua</b> chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada e você repassa para a carteira dele com um toque. Quando ele pedir saque, você faz o Pix e marca como pago. A sua parte nunca sai da sua conta. Se uma venda for estornada, o valor volta para a carteira do comprador e ele pode sacar por Pix — o Pix só sai quando você pagar o saque, nunca sozinho pelo Mercado Pago. Com o servidor automático ligado, o Pix é gerado pelo Mercado Pago e o download abre sozinho; o dinheiro cai na sua conta do Mercado Pago e você não confere nada à mão.</p></div>
   <div class="bloco"><h3>Configuração da loja</h3>
   <div class="campos"><div class="campo"><label for="f-taxa">Minha parte em cada venda (%)</label><input id="f-taxa" inputmode="decimal" value="${String(l.taxa).replace('.', ',')}"><small>O criador recebe o resto. Vale para as vendas confirmadas daqui para frente.</small></div>
   <div class="campo"><label for="f-saque">Saque mínimo (R$)</label><input id="f-saque" inputmode="decimal" value="${precoEmTexto(l.saqueMin)}"></div>
@@ -4791,8 +4797,25 @@ Object.assign(acoes, {
   'fin-estornar': async (id, b) => {
     if (confirmar(b, 'Estornar? Toque de novo')) return;
     b.disabled = true;
-    try { await window.fbLoja.estornar(id, 'Estornado pelo ADM'); recado('Venda estornada: o comprador perdeu o acesso e a parte do criador foi tirada da carteira dele.'); }
+    try {
+      const r = await window.fbLoja.estornar(id, 'Estornado pelo ADM');
+      let saqueOk = false;
+      if (r?.chave) { try { await window.fbLoja.pedirSaque(r.comprador, r.valor, r.chave, r.nome); saqueOk = true; } catch (e) { console.warn(e); } }
+      recado(`Venda estornada: ${reais(r.valor)} voltou para a carteira do comprador${saqueOk ? ' e o pedido de saque já está pronto para você pagar o Pix' : ' e ele pode pedir o saque na Carteira quando quiser'}.`);
+    }
     catch (e) { console.warn(e); recado('Não consegui estornar. Atualizando.', true); }
+    await carregarFinanceiro();
+  },
+  'fin-devolver': async (id, b) => {
+    if (confirmar(b, 'Devolver? Toque de novo')) return;
+    b.disabled = true;
+    try {
+      const r = await window.fbLoja.devolver(id);
+      let saqueOk = false;
+      if (r?.chave) { try { await window.fbLoja.pedirSaque(r.comprador, r.valor, r.chave, r.nome); saqueOk = true; } catch (e) { console.warn(e); } }
+      recado(`${reais(r.valor)} devolvido para a carteira do comprador${saqueOk ? ' e o pedido de saque já está pronto para você pagar o Pix' : ' e ele pode pedir o saque na Carteira quando quiser'}.`);
+    }
+    catch (e) { console.warn(e); recado('Não consegui devolver. Atualizando.', true); }
     await carregarFinanceiro();
   },
   'fin-saque-pago': async (id, b) => {
