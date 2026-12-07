@@ -1835,7 +1835,7 @@ const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
 // Arquivo enviado junto com o site (Painel do criador) vai para o GitHub, que recusa arquivo acima de 100 MB
-// (e, perto de 400 MB, o navegador nem consegue preparar o envio). Acima disso o jogo precisa de um link.
+// Acima de 95 MB o jogo precisa de um link.
 const LIMITE_ENVIO = 95 * 1048576;
 // O Storage do Firebase só funciona no plano Blaze (pago). Enquanto estiver false, as fotos de perfil
 // por arquivo ficam desligadas (só por link). Depois de ativar o Storage e publicar o storage.rules,
@@ -2048,6 +2048,7 @@ function telaJogo(id) {
     : acessoAoJogo(j) === 'bloqueado' ? trancado()
     : j.comunidade && j.arquivos.length ? botoesComunidade(j)
     : j.protegido ? `<button class="baixar" data-acao="dl-protegido" data-v="${h(j.id)}">${miolo('Pegar link de download', detalhes)}</button>`
+    : tipoLink(j) === 'b2' ? `<button class="baixar" data-acao="dl-b2" data-v="${h(j.id)}">${miolo('Baixar jogo', detalhes)}</button>`
     : tipoLink(j) === 'direto' ? `<button class="baixar" data-acao="dl-ficha" data-v="${h(j.id)}" data-dl-ficha="${h(j.id)}">${miolo(rotuloNaFicha(baixando(j.id)), detalhes)}</button>`
     : urlOk(j.link) ? `<a class="baixar" data-acao="baixou" data-v="${h(j.id)}" href="${h(linkDireto(j.link))}" ${j.link.startsWith('arquivos/') ? 'download' : 'target="_blank" rel="noopener"'}>${miolo('Baixar jogo', detalhes)}</a>`
     : parado('Download em breve');
@@ -2185,7 +2186,7 @@ async function mostrarComentarios() {
     if (campo) campo.addEventListener('input', () => { $('#com-conta').textContent = campo.value.length; });
   } catch (e) {
     console.warn(e);
-    if (caixa.isConnected && caixa.pedido === pedido) caixa.innerHTML = `<small>${e?.code === 'permission-denied' ? 'Os comentários ainda não foram ativados. O dono precisa publicar as regras novas do Firestore.' : 'Não consegui carregar os comentários.'}</small> <button class="btn peq" data-acao="com-atualizar">Tentar de novo</button>`;
+    if (caixa.isConnected && caixa.pedido === pedido) caixa.innerHTML = `<small>${e?.code === 'permission-denied' ? 'Comentários desativados: publique as regras novas do Firestore.' : 'Não consegui carregar os comentários.'}</small> <button class="btn peq" data-acao="com-atualizar">Tentar de novo</button>`;
   }
 }
 addEventListener('comentarios-prontos', mostrarComentarios);
@@ -2374,6 +2375,7 @@ function tipoLink(j) {
   if (acessoAoJogo(j) === 'bloqueado') return 'bloqueado';
   if (j.protegido) return preco(j) ? 'protegido' : 'nenhum';
   if (j.comunidade) return j.arquivos.length ? 'comunidade' : j.link ? 'externo' : 'nenhum';
+  if (j.b2) return 'b2';
   if (!urlOk(j.link)) return 'nenhum';
   if (j.link.startsWith('arquivos/')) return 'direto';
   try {
@@ -2532,6 +2534,7 @@ function cartaBaixar(j, em) {
     : tipo === 'comunidade' ? `<small>Jogo da comunidade. Os arquivos ficam na página do jogo.</small><div class="acoes"><a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Ver arquivos</a></div>`
     : tipo === 'bloqueado' ? `<small>Jogo pago: ${reais(preco(j))}.</small><div class="acoes"><a class="btn cheio" href="#comprar-${h(j.id)}">${ic('carteira')}Comprar</a></div>`
     : tipo === 'protegido' ? `<small>Liberado pelo seu acesso. O download abre em outro site.</small><div class="acoes"><button class="btn cheio" data-acao="dl-protegido" data-v="${h(j.id)}">${ic('baixar')}Pegar link</button></div>`
+    : tipo === 'b2' ? `<div class="acoes"><button class="btn cheio" data-acao="dl-b2" data-v="${h(j.id)}">${ic('baixar')}Baixar jogo</button></div>`
     : tipo === 'externo' ? `<small>Este jogo é baixado em outro site, sem a barra de progresso.</small><div class="acoes"><a class="btn cheio" ${externo}>${ic('baixar')}Abrir download</a></div>`
     : `<div class="acoes"><button class="btn" disabled>${j.exemplo ? 'Exemplo, sem arquivo' : tipo === 'espera' ? 'Publique para liberar' : 'Download em breve'}</button></div>`}
   </article>`;
@@ -2977,11 +2980,11 @@ async function montar(indice) {
   j.tamanho = envio ? envio.size : s.total;
   if (envio && envio.size < 300e6 && crypto.subtle) try { j.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await envio.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch {}
   rascunho.envio = envio && envio.size <= LIMITE_ENVIO ? envio : null;
-  const grande = envio && envio.size > LIMITE_ENVIO; // acima de 95 MB o GitHub não aceita: o painel oferece mandar para o Google Drive
+  const grande = envio && envio.size > LIMITE_ENVIO; // acima de 95 MB o GitHub não aceita: o painel manda para o Backblaze (criador) ou oferece o Google Drive
   if (grande) driveOferecer(envio);
   p4(rascunho.envio ? 'Arquivo pequeno: pode ir junto com o site'
-    : grande ? 'Arquivo grande: use o botão do Google Drive abaixo (ou cole um link de download)'
-    : pasta && s.total > LIMITE_ENVIO ? 'Pasta grande: compacte em .zip e escolha o .zip em "Arquivo para download", ou cole um link' : 'Arquivo grande: você vai colar o link de download');
+    : grande ? 'Arquivo grande: envie pelo Drive ou cole um link.'
+    : pasta && s.total > LIMITE_ENVIO ? 'Pasta grande: compacte em .zip.' : 'Arquivo grande: cole o link de download.');
 
   Object.assign(j, textoSimples(j));
   const capaPropria = s.capa ? await reduzir(await s.capa.abrir(), 900).catch(() => null) : null;
@@ -2998,6 +3001,7 @@ async function montar(indice) {
     if (!j.imagens.length) { j.imagens = [...(ja.imagens || [])]; if (!capaPropria) j.capa = ja.capa; }
     if (!rascunho.clipe && ja.clipe) Object.assign(j, { clipe: ja.clipe, poster: ja.poster }); // mantém o vídeo que já estava publicado
     if (!rascunho.envio && /^https?:/i.test(ja.link)) j.link = ja.link;
+    if (ja.b2 && !rascunho.envio && !grande) j.b2 = ja.b2; // mantém o arquivo grande que já estava no Backblaze
     passo('Este jogo já está no site: publicar vai atualizar a página. Confira o link de download', '');
   }
   passo('Capa criada. Confira e publique', '');
@@ -3012,6 +3016,7 @@ const GOOGLE_ESCOPO = 'https://www.googleapis.com/auth/drive.file'; // o site s�
 const DRIVE_PEDACO = 8 * 1048576; // o Drive exige múltiplo de 256 KiB
 class Cancelado extends Error { constructor() { super('Cancelado'); } }
 let driveEnvio = null, tokenDrive = null, clienteDrive = null, pendenteToken = null, scriptGoogle = null;
+let b2Criador = null; // envio do arquivo grande do criador para o Backblaze (painel do criador)
 const googlePronto = () => !!window.google?.accounts?.oauth2;
 const idDrive = id => /^[\w-]{10,}$/.test(id || '');
 
@@ -3218,12 +3223,12 @@ function pintarDrive() { // desenha a caixa pela mudança de estado; o andamento
   const botoes = (...b) => `<div class="acoes">${b.join('')}</div>`;
   const arq = `<p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p>`, pronto = googlePronto();
   let html;
-  if (d.estado === 'entrando') html = `<span class="rot">Google Drive</span><p>Abrindo o login do Google...</p><small>Escolha a conta, toque em Continuar e deixe as caixas marcadas. Se a janela não abriu, permita pop-ups neste site.</small>${botoes(btn('drive-cancelar', 'Cancelar'))}`;
+  if (d.estado === 'entrando') html = `<span class="rot">Google Drive</span><p>Abrindo o login do Google...</p><small>Escolha a conta e deixe as caixas marcadas.</small>${botoes(btn('drive-cancelar', 'Cancelar'))}`;
   else if (d.estado === 'enviando') html = `<span class="rot">Enviando para o Google Drive</span>${arq}<div class="dl-andamento"><div class="dl-num"><span id="dr-txt"></span><b id="dr-pct">0%</b></div><div class="dl-trilho"><i id="dr-barra"></i></div></div><small id="dr-msg" class="dl-msg aviso-leve"></small><small>Deixe esta aba aberta até acabar.${d.conta ? ' Conta: ' + h(d.conta) + '.' : ''}</small>${botoes(btn('drive-cancelar', 'Cancelar envio'))}`;
-  else if (d.estado === 'feito') html = `<span class="rot">Google Drive</span><p class="drive-ok">✔ ${h(d.arquivo.name)} está no seu Drive${d.publico ? ' e aberto para quem tem o link' : ''}.</p>${d.aviso ? `<p class="dl-msg">${h(d.aviso)}</p>` : ''}<small>O link de download já está preenchido aqui embaixo. <a class="link" href="https://drive.google.com/file/d/${d.id}/view" target="_blank" rel="noopener">Abrir no Drive</a></small>${botoes(btn('drive-tirar', 'Fechar'))}`;
+  else if (d.estado === 'feito') html = `<span class="rot">Google Drive</span><p class="drive-ok">✔ ${h(d.arquivo.name)} está no seu Drive${d.publico ? ' e aberto para quem tem o link' : ''}.</p>${d.aviso ? `<p class="dl-msg">${h(d.aviso)}</p>` : ''}<small>Link preenchido abaixo. <a class="link" href="https://drive.google.com/file/d/${d.id}/view" target="_blank" rel="noopener">Abrir no Drive</a></small>${botoes(btn('drive-tirar', 'Fechar'))}`;
   else {
     const rotulo = d.id && !d.publico ? 'Entrar de novo e liberar o link' : d.sessao && d.enviado ? `Continuar o envio (${Math.floor(d.enviado / d.arquivo.size * 100)}%)` : d.erro ? 'Tentar de novo' : 'Entrar com o Google e enviar';
-    html = `<span class="rot">Enviar para o seu Google Drive</span>${arq}${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : '<small>O arquivo vai para o <b>seu</b> Drive, fica aberto para quem tem o link, e o link de download entra no campo logo abaixo. Quem baixa o jogo não precisa entrar em nada. Pode demorar: deixe esta aba aberta.</small>'}
+    html = `<span class="rot">Enviar para o seu Google Drive</span>${arq}${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : '<small>O link de download entra no campo abaixo. Deixe esta aba aberta.</small>'}
       ${botoes(btn('drive-enviar', pronto ? rotulo : 'Preparando o login do Google...', 'cheio', '', !pronto), d.sessao || d.id ? '' : btn('drive-enviar', 'Usar outra conta', '', 'trocar', !pronto), btn('drive-tirar', 'Não usar'))}`;
   }
   caixa.innerHTML = html; pintarProgresso();
@@ -3238,11 +3243,66 @@ Object.assign(acoes, {
   'drive-tirar': () => { if (driveEnvio?.cancelar) return; driveEnvio = null; recolher(); editor(); }
 });
 
+/* ---------- Arquivo grande do criador: vai para o Backblaze (não para o GitHub nem para o Drive) ----------
+   O GitHub recusa arquivos acima de 100 MB, então o arquivo grande do painel do criador usa o mesmo
+   envio em partes da comunidade (window.fbEnvios.subir): até 10 GB, com pausa e cancelamento. */
+function b2CriadorAtivo() {
+  if (b2Criador && b2Criador.alvo !== rascunho) { b2Criador.tarefa?.cancelar(); b2Criador = null; }
+  return !!b2Criador;
+}
+function pintarB2() {
+  const caixa = $('#b2-caixa'); if (!caixa) return;
+  const d = b2Criador; if (!d || d.alvo !== rascunho) { caixa.remove(); return; }
+  const pct = d.arquivo.size ? Math.min(100, Math.floor(d.enviado / d.arquivo.size * 100)) : 0;
+  let html;
+  if (d.estado === 'enviando') html = `<span class="rot">Enviando para o Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="dl-andamento"><div class="dl-num"><span>${mb(d.enviado) || '0 KB'} de ${mb(d.arquivo.size)}</span><b>${pct}%</b></div><div class="dl-trilho"><i style="width:${pct}%"></i></div></div><small>Deixe esta aba aberta até acabar.</small><div class="acoes"><button type="button" class="btn" data-acao="b2-cancelar">Cancelar envio</button></div>`;
+  else if (d.estado === 'feito') html = `<span class="rot">Arquivo no Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
+  else html = `<span class="rot">Arquivo no Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p>${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : ''}<div class="acoes"><button type="button" class="btn" data-acao="b2-tentar">Tentar de novo</button><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
+  caixa.innerHTML = html;
+}
+function pintarB2Progresso() {
+  const d = b2Criador; if (!d || d.estado !== 'enviando') return;
+  const caixa = $('#b2-caixa'); if (!caixa) return;
+  const pct = d.arquivo.size ? Math.min(100, Math.floor(d.enviado / d.arquivo.size * 100)) : 0;
+  const barra = caixa.querySelector('.dl-trilho i'), num = caixa.querySelector('.dl-num b'), txt = caixa.querySelector('.dl-num span');
+  if (barra) barra.style.width = pct + '%';
+  if (num) num.textContent = pct + '%';
+  if (txt) txt.textContent = `${mb(d.enviado) || '0 KB'} de ${mb(d.arquivo.size)}`;
+}
+async function b2CriadorEnviar() {
+  const d = b2Criador; if (!d || d.alvo !== rascunho || d.estado === 'enviando' || !window.fbEnvios) return;
+  const j = rascunho.j;
+  d.estado = 'enviando'; d.enviado = 0; d.erro = '';
+  editor(); // desabilita o botão Publicar e mostra a barra
+  try {
+    d.tarefa = window.fbEnvios.subir(null, d.arquivo, d.nome, (feito, total) => { d.enviado = feito; pintarB2Progresso(); });
+    await d.tarefa.fim;
+    if (d.alvo !== rascunho) return; // o rascunho foi embora no meio do envio
+    d.estado = 'feito'; d.tarefa = null;
+    j.b2 = d.nomeB2; j.link = ''; j.tamanho = d.arquivo.size; j.arquivo = d.arquivo.name; delete j.sha256;
+    rascunho.mexido = true; editor(); marcarRascunho(true);
+  } catch (e) {
+    if (d.alvo !== rascunho) return;
+    if ((e.message || '') === 'Upload cancelado') { b2Criador = null; delete j.b2; editor(); marcarRascunho(true); return; }
+    d.estado = 'erro'; d.erro = e.message || 'O envio falhou.'; d.tarefa = null;
+    editor(); marcarRascunho(true);
+  }
+}
+Object.assign(acoes, {
+  'b2-cancelar': () => { b2Criador?.tarefa?.cancelar(); },
+  'b2-tentar': () => { b2CriadorEnviar(); },
+  'b2-tirar': () => {
+    if (b2Criador?.estado === 'enviando') return;
+    b2Criador = null; if (rascunho?.j) delete rascunho.j.b2;
+    if (rascunho) { rascunho.mexido = true; editor(); marcarRascunho(true); }
+  },
+});
+
 /* vídeo do jogo anexado no painel: fica como vídeo (arquivo em videos/) e não vira fotos. Devolve a imagem de capa do vídeo. */
 async function prepararClipe(f) {
   const nome = f.name || '';
   if (!/^video\/(mp4|webm)$/.test(f.type) && !/\.(mp4|webm)$/i.test(nome)) throw new Error('Use um vídeo .mp4 (H.264) ou .webm: outros formatos podem não abrir para quem visita o site.');
-  if (f.size > LIMITE_ENVIO) throw new Error(`Esse vídeo tem ${mb(f.size)}, mais que os 95 MB que o GitHub aceita. Corte para uns 30 segundos ou cole o link do YouTube em "Link do vídeo".`);
+  if (f.size > LIMITE_ENVIO) throw new Error(`Esse vídeo tem ${mb(f.size)} (limite: 95 MB). Corte ou cole o link do YouTube.`);
   let poster; try { [poster] = await quadrosDoVideo(f, 1); } catch { /* cai no erro abaixo */ }
   if (!poster) throw new Error('Esse vídeo não abriu neste navegador. Use .mp4 (H.264) ou .webm.');
   return poster;
@@ -3260,27 +3320,29 @@ function editor() {
   <button type="button" class="btn" data-acao="reescrever">${temIA() ? 'Gerar bio com IA' : 'Gerar bio automática'}</button>${temIA() ? '' : '<button type="button" class="btn peq" data-acao="ligar-ia">Ligar a IA</button>'}</div>
   <div class="campos">
   ${s?.exes.length > 1 ? `<div class="campo todo"><label for="e-exe">Executável principal</label><select id="e-exe">${s.exes.slice(0, 20).map((x, i) => `<option value="${i}" ${x.caminho.endsWith(j.arquivo) ? 'selected' : ''}>${h(x.caminho)}</option>`).join('')}</select></div>` : ''}
-  ${temIA() ? `<div class="campo todo"><label for="e-dica">Dica para a IA: conte sobre o jogo</label><textarea id="e-dica" placeholder="Ex.: o que o jogador faz, qual é o objetivo e o que tem de diferente">${h(rascunho.dica || '')}</textarea><small>Não aparece no site. Escreva e toque em Gerar bio com IA.</small></div>
+  ${temIA() ? `<div class="campo todo"><label for="e-dica">Dica para a IA: conte sobre o jogo</label><textarea id="e-dica" placeholder="Ex.: o que o jogador faz, qual é o objetivo e o que tem de diferente">${h(rascunho.dica || '')}</textarea><small>Só para a IA.</small></div>
   <div class="campo todo"><label for="e-tom">Tom do texto</label><select id="e-tom">${['Empolgante', 'Sombrio', 'Divertido', 'Épico', 'Direto'].map(t => `<option ${t === rascunho.tom ? 'selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
   ${campo('nome', 'Nome do jogo', j.nome)}<div class="campo"><label for="e-categoria">Categoria</label><select id="e-categoria">${CATEGORIAS.map(c => `<option ${c === j.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
   ${campo('resumo', 'Frase curta', j.resumo, 'todo')}${rascunho.frases?.length ? `<div class="campo todo"><span class="rot">Outras frases da IA (toque para usar)</span><div class="tags">${rascunho.frases.map((f, i) => `<button type="button" class="pilula" data-acao="frase-ia" data-v="${i}">${h(f)}</button>`).join('')}</div></div>` : ''}
-  <div class="campo"><label for="e-preco">Preço (R$)</label><input id="e-preco" inputmode="decimal" autocomplete="off" placeholder="Grátis" value="${preco(j) ? precoEmTexto(preco(j)) : ''}"><small>Deixe vazio para grátis. Jogo pago usa link externo, guardado no Firebase: só quem comprar vê o link. De R$ 1,00 a R$ 9.999,00.</small></div>
+  <div class="campo"><label for="e-preco">Preço (R$)</label><input id="e-preco" inputmode="decimal" autocomplete="off" placeholder="Grátis" value="${preco(j) ? precoEmTexto(preco(j)) : ''}"><small>Vazio = grátis. Pago: de R$ 1 a R$ 9.999.</small></div>
   <div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior que isso vai para o seu Google Drive)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior vai para o Backblaze)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || j.b2 || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${driveAtivo() ? '<div class="campo todo drive" id="drive-caixa"></div>' : ''}
-  ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Preencha só se não quiser enviar o arquivo junto.' : 'Suba o .zip no Google Drive (compartilhar como "qualquer pessoa com o link") ou no Dropbox e cole o link normal: o site troca sozinho por download direto. MediaFire e itch.io também servem.')}
-  ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo', 'Link do YouTube: toca sozinho, sem som, no topo da página (sem pesar no site). Se você anexou um vídeo acima, o anexo tem prioridade.')}
+  ${b2CriadorAtivo() ? '<div class="campo todo" id="b2-caixa"></div>' : ''}
+  ${j.b2 && !b2CriadorAtivo() ? `<div class="campo todo"><span class="rot">Arquivo no Backblaze</span><p><b>${h(j.arquivo || j.b2.split('/').pop())}</b>${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div></div>` : ''}
+  ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Opcional.' : 'Cole o link do Drive, Dropbox, MediaFire ou itch.io.')}
+  ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo', 'Link do YouTube. O anexo tem prioridade sobre o link.')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
   <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
   ${campo('rec-so', 'Sistema', r.rec?.so)}${campo('rec-espaco', 'Espaço em disco', r.rec?.espaco)}${campo('rec-cpu', 'Processador', r.rec?.cpu)}${campo('rec-ram', 'Memória RAM', r.rec?.ram)}${campo('rec-gpu', 'Placa de vídeo', r.rec?.gpu)}${campo('rec-notas', 'Notas', r.rec?.notas)}
   <div class="campo todo"><span class="rot">Capturas de tela (até 8) e vídeo do jogo</span>
-  ${rascunho.clipe || videoOk(j.clipe) ? `<div class="clipe-card">${imgOk(j.poster) ? `<img src="${imgOk(j.poster)}" alt="">` : ''}<div><b>Vídeo do jogo</b><small>${rascunho.clipe ? `${h(rascunho.clipe.name || 'vídeo')} · ${mb(rascunho.clipe.size)}` : 'já publicado'}. Toca sozinho, sem som, no topo da página e aparece na galeria.</small></div><button type="button" class="btn peq" data-acao="tirar-clipe">Remover vídeo</button></div>` : ''}
+  ${rascunho.clipe || videoOk(j.clipe) ? `<div class="clipe-card">${imgOk(j.poster) ? `<img src="${imgOk(j.poster)}" alt="">` : ''}<div><b>Vídeo do jogo</b><small>${rascunho.clipe ? `${h(rascunho.clipe.name || 'vídeo')} · ${mb(rascunho.clipe.size)}` : 'já publicado'}. Sem som, no topo da página.</small></div><button type="button" class="btn peq" data-acao="tirar-clipe">Remover vídeo</button></div>` : ''}
   <div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
-  <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande">${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div><p class="rasc-estado" id="rasc-estado" role="status"></p></div></div></form>`;
-  mostrarEstadoRascunho(); pintarDrive();
+  <div class="campo todo"><div class="acoes"><button type="submit" class="btn cheio grande"${b2Criador?.alvo === rascunho && b2Criador.estado === 'enviando' ? ' disabled' : ''}>${rascunho.editando ? 'Salvar e publicar' : 'Publicar jogo'}</button><button type="button" class="btn" data-acao="descartar">Cancelar</button></div><p class="rasc-estado" id="rasc-estado" role="status"></p></div></div></form>`;
+  mostrarEstadoRascunho(); pintarDrive(); pintarB2();
   $('#form').oninput = e => { if (e.target.type === 'file') return; rascunho.mexido = true; recolher(); marcarRascunho(); };
   $('#form').onchange = async e => {
     if (e.target.id === 'e-link') { // cola o link normal do Drive ou do Dropbox: vira download direto na hora
@@ -3294,11 +3356,23 @@ function editor() {
   };
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
-    if (f.size > LIMITE_ENVIO) { // grande demais para o GitHub: vai para o Drive do criador
+    if (f.size > LIMITE_ENVIO) { // grande demais para o GitHub
+      if (dono() && window.fbEnvios) { // criador: vai para o Backblaze (até 10 GB), não para o Drive
+        if (b2Criador?.estado === 'enviando') return recado('Espere o envio atual acabar ou toque em Cancelar envio.', true);
+        if (driveEnvio) { driveEnvio.cancelar?.abort(); driveEnvio = null; }
+        recolher(); rascunho.envio = null; rascunho.enviar = false; rascunho.mexido = true; Object.assign(j, { tamanho: f.size, arquivo: f.name }); delete j.sha256;
+        j.id ||= slug(j.nome || 'jogo') + '-' + Math.random().toString(36).slice(2, 6);
+        const nomeEnvio = ('criador-' + j.id + '-' + f.name).replace(/[\u0000-\u001f\u007f]+/g, '').replace(/^\/+/, '').slice(0, 200) || 'arquivo';
+        b2Criador = { alvo: rascunho, arquivo: f, nome: nomeEnvio, nomeB2: `envios/${usuario.uid}/${nomeEnvio}`, estado: 'pronto', enviado: 0, erro: '', tarefa: null };
+        delete j.b2; // o arquivo antigo no Backblaze fica órfão (não há apagar); o novo substitui
+        editor(); marcarRascunho(true); b2CriadorEnviar(); return;
+      }
       if (driveEnvio?.cancelar) return recado('Espere o envio atual para o Drive acabar ou toque em Cancelar envio.', true);
       recolher(); rascunho.envio = null; rascunho.enviar = false; rascunho.mexido = true; Object.assign(j, { tamanho: f.size, arquivo: f.name }); delete j.sha256;
       driveEnvio = null; driveOferecer(f); editor(); marcarRascunho(true); return;
     }
+    if (b2Criador?.tarefa) b2Criador.tarefa.cancelar();
+    b2Criador = null; delete j.b2;
     if (driveEnvio) { driveEnvio.cancelar?.abort(); driveEnvio = null; }
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
@@ -3356,10 +3430,13 @@ async function publicarJogo() {
   const dr = driveEnvio?.alvo === rascunho ? driveEnvio : null;
   if (dr?.cancelar) return recado('Espere o envio para o Google Drive terminar (ou toque em Cancelar envio).', true);
   if (dr && dr.estado !== 'feito' && !j.link) return recado('O arquivo grande ainda não foi para o Drive. Toque em "Entrar com o Google e enviar" ou cole um link de download.', true);
+  const b2 = b2Criador?.alvo === rascunho ? b2Criador : null;
+  if (b2?.estado === 'enviando') return recado('Espere o envio para o Backblaze terminar (ou toque em Cancelar envio).', true);
+  if (b2 && b2.estado !== 'feito' && !j.b2 && !j.link) return recado('O arquivo ainda não foi para o Backblaze. Toque em "Tentar de novo" ou cole um link de download.', true);
   if (j.link && !/^https?:\/\//i.test(j.link) && !j.link.startsWith('arquivos/')) return recado('O link de download precisa começar com https://', true);
   const enviar = $('#e-enviar')?.checked && !(j.link && !j.link.startsWith('arquivos/'));
   if (j.preco === -1 || (j.preco && !preco(j))) return recado('Preço inválido. Use de R$ 1,00 a R$ 9.999,00, por exemplo 19,90. Deixe vazio para grátis.', true);
-  if (preco(j) && ((enviar && rascunho.envio) || (j.link || '').startsWith('arquivos/'))) return recado('Arquivo enviado junto com o site fica público. Para jogo pago, desmarque o envio e cole um link externo.', true);
+  if (preco(j) && ((enviar && rascunho.envio) || (j.link || '').startsWith('arquivos/') || j.b2)) return recado('Jogo pago não vai junto com o site. Desmarque e cole um link externo.', true);
   if (preco(j) && !j.link && !j.protegido) return recado('Jogo pago precisa do link de download. Cole um link externo: ele fica protegido e só quem comprar vê.', true);
   salvando = true;
   try { await completar(j); } finally { salvando = false; }
@@ -3367,7 +3444,7 @@ async function publicarJogo() {
   if (!dono()) return recado('Sua sessão terminou antes de publicar. O rascunho está salvo: entre de novo.', true);
   j.id ||= slug(j.nome) + '-' + Math.random().toString(36).slice(2, 6);
   j.criado ||= Date.now(); j.atualizado = Date.now();
-  if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; await banco.gravar('arq:' + j.id, rascunho.envio); }
+  if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; delete j.b2; await banco.gravar('arq:' + j.id, rascunho.envio); }
   else if (rascunho.envio) { delete j.envio; if (j.link.startsWith('arquivos/')) j.link = ''; await banco.apagar('arq:' + j.id); }
   if (j.envio && j.link !== 'arquivos/' + j.envio) delete j.envio;
   if (rascunho.clipe) { // vídeo do jogo: vai para a pasta videos/ do repositório junto com a publicação
@@ -3416,7 +3493,7 @@ function abaConfig() {
 
 Object.assign(acoes, {
   aba: v => { if (ocupado) return; recolher(); aba = v; desenhar(); },
-  descartar: (_, b) => { if (salvando || (temConteudo(rascunho) && confirmar(b, 'Apagar rascunho?'))) return; driveEnvio?.cancelar?.abort(); driveEnvio = null; apagarRascunho(); rascunho = null; desenhar(); },
+  descartar: (_, b) => { if (salvando || (temConteudo(rascunho) && confirmar(b, 'Apagar rascunho?'))) return; driveEnvio?.cancelar?.abort(); driveEnvio = null; b2Criador?.tarefa?.cancelar(); b2Criador = null; apagarRascunho(); rascunho = null; desenhar(); },
   'ligar-ia': () => { recolher(); aba = 'configurar'; desenhar(); },
   manual: () => {
     if (restaurando) return;
@@ -3542,7 +3619,7 @@ async function enviarGitHub() {
     for (let i = 0; i < arquivos.length; i++) {
       status(`Enviando arquivo ${i + 1} de ${arquivos.length}...`);
       const [caminho, blob] = arquivos[i];
-      if (blob.size > LIMITE_ENVIO) throw new Error(`O arquivo ${caminho.replace(/^arquivos\//, '')} passa de 95 MB, o limite do GitHub. Edite o jogo, cole um link de download no lugar do arquivo e publique de novo.`);
+      if (blob.size > LIMITE_ENVIO) throw new Error(`O arquivo ${caminho.replace(/^arquivos\//, '')} passa de 95 MB (limite do GitHub). Cole um link de download e publique de novo.`);
       const b = await api('/git/blobs', { method: 'POST', body: { content: await base64(blob), encoding: 'base64' } });
       entradas.push({ path: caminho, mode: '100644', type: 'blob', sha: b.sha });
     }
@@ -4218,7 +4295,7 @@ function autoPixHtml(j, ultimo) {
     <textarea class="regras curta" id="pix-codigo" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(a.pix)}</textarea>
     <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">${ic('carteira')}Copiar código Pix</button><button class="btn grande" data-acao="auto-verificar">Já paguei: verificar</button></div>
     <p class="hash" id="auto-estado">Aguardando o pagamento. Esta tela confere sozinha a cada poucos segundos.</p>
-    <small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}. Se pagou e o download não abrir em alguns minutos, fale com o ADM e informe o código do pedido.</small></div>`;
+    <small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}. Se pagou e não liberou, fale com o ADM e informe o código.</small></div>`;
   }
   const retoma = ultimo?.estado === 'aguardando';
   return `${antes}<div class="bloco"><h3>Pague com Pix</h3>
@@ -4269,7 +4346,7 @@ function telaComprar(id) {
     <p>Recebemos o seu aviso de pagamento. Assim que o ADM conferir o Pix, o botão de baixar aparece na página do jogo. Pode demorar um pouco: o ADM confere à mão.</p>
     <p class="hash">Pedido ${h(ultimo.codigo)} · ${reais(ultimo.valor)} · ${dia(ultimo.criadoMs)}</p>
     <div class="acoes"><button class="btn cheio" data-acao="comprar-atualizar">Já foi confirmado? Atualizar</button><a class="btn" href="#carteira">Ver meus pedidos</a></div>
-    <small>Se você não pagou de verdade, o pedido é recusado. Se pagou e demorar mais de um dia, fale com o ADM e informe o código do pedido.</small></div>`;
+    <small>Pagou e não liberou em 1 dia? Fale com o ADM e informe o código.</small></div>`;
   }
   if (modoAuto()) return `${migalha}${resumo}${autoPixHtml(j, ultimo)}`;
   const codigo = codigoDe(j), pix = pixCopiaECola({ chave: loja.pixChave, nome: loja.pixNome || 'Lonely Labs', cidade: loja.pixCidade || 'BRASIL', centavos: preco(j), txid: codigo });
@@ -4280,7 +4357,7 @@ function telaComprar(id) {
   <textarea class="regras curta" id="pix-codigo" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(pix)}</textarea>
   <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">${ic('carteira')}Copiar código Pix</button><button class="btn grande" data-acao="comprar-pedir" data-v="${h(j.id)}">Já paguei</button></div>
   <small>Prefere digitar? Chave Pix: <code>${h(loja.pixChave)}</code>${loja.pixNome ? ', de ' + h(loja.pixNome) : ''}. Valor: ${reais(preco(j))}. Código do pedido: <b>${h(codigo)}</b>.</small>
-  <small>Só toque em "Já paguei" depois de pagar. O ADM confere o valor e o horário no banco.</small></div>`;
+  <small>Toque só depois de pagar.</small></div>`;
 }
 
 /* ----- carteira de quem vende (e lista de compras) ----- */
@@ -4311,7 +4388,7 @@ function telaCarteira() {
   const compras_ = pedidos.length ? `<div class="lista">${pedidos.map(p => { const g = jogos().find(x => chaveLoja(x) === p.jogo);
     return `<div class="item"><div class="nome"><b>${g ? `<a class="elo" href="#jogo-${h(g.id)}">${h(p.nome || g.nome)}</a>` : h(p.nome || 'Jogo')}</b><small>${dia(p.criadoMs)} · pedido ${h(p.codigo)}</small></div><span class="valor">${reais(p.valor)}</span><span class="estado-envio ${p.estado === 'recusado' || p.estado === 'estornado' ? 'recusado' : p.estado === 'aguardando' ? 'pendente' : 'aprovado'}">${rotuloPedido[p.estado] || h(p.estado)}</span>${p.estado === 'aguardando' && g ? `<a class="btn peq" href="#comprar-${h(g.id)}">Ver</a>` : ''}</div>`; }).join('')}</div>` : '<div class="vazio">Você ainda não comprou nenhum jogo.</div>';
   return `${topo}${dono() ? '<div class="aviso"><span>Você é o ADM: as vendas, os repasses e os saques ficam em Painel &gt; Financeiro.</span><a class="btn peq" href="#painel" data-acao="ir-financeiro">Abrir financeiro</a></div>' : ''}
-  <div class="cifras"><div class="cifra grande"><small>Disponível para sacar</small><b>${reais(livre)}</b></div><div class="cifra"><small>A receber (falta o ADM repassar)</small><b>${reais(aReceber)}</b></div><div class="cifra"><small>Total ganho</small><b>${reais(cart.ganho)}</b></div><div class="cifra"><small>Já sacado</small><b>${reais(cart.sacado)}</b></div></div>
+  <div class="cifras"><div class="cifra grande"><small>Disponível para sacar</small><b>${reais(livre)}</b></div><div class="cifra"><small>A receber</small><b>${reais(aReceber)}</b></div><div class="cifra"><small>Total ganho</small><b>${reais(cart.ganho)}</b></div><div class="cifra"><small>Já sacado</small><b>${reais(cart.sacado)}</b></div></div>
   <section class="bloco"><h3>Sacar por Pix</h3>
   <p>Você vende um jogo, o ADM confere o pagamento e repassa a sua parte (${100 - loja.taxa}% do valor) para cá. Depois é só pedir o saque: o ADM faz o Pix para a sua chave. Saque mínimo: ${reais(min)}.</p>
   <div class="campos"><div class="campo"><label for="c-chave">Sua chave Pix</label><input id="c-chave" autocomplete="off" maxlength="120" value="${h(cart.rec?.chave || '')}" placeholder="CPF, e-mail, telefone ou chave aleatória"></div>
@@ -4706,7 +4783,7 @@ function financeiroHtml() {
   const pedido = v => {
     const j = jogos().find(x => chaveLoja(x) === v.jogo), atual = j ? preco(j) : 0, desvio = !j || atual !== v.valor;
     return `<article class="item pedido-fin"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>Pedido <b>${h(v.codigo)}</b> · ${horaDe(v.criadoMs)} · ${reais(v.valor)}${v.metodo === 'mercadopago' ? ' · Pix automático' : ''}</small>
-    ${v.metodo === 'mercadopago' ? '<small class="dica-analise">Este pedido libera sozinho quando o Mercado Pago confirmar o Pix. Só confirme à mão se você já viu o dinheiro na sua conta e ele não liberou.</small>' : ''}
+    ${v.metodo === 'mercadopago' ? '<small class="dica-analise">Libera sozinho quando o Mercado Pago confirmar. Só confirme à mão se o dinheiro já caiu e não liberou.</small>' : ''}
     <small>Comprador: ${h(nomeDe(v.comprador))} <span class="hash">${h(String(v.comprador).slice(0, 10))}</span> · Criador: ${h(nomeDe(j ? (j.comunidade ? j.autor : '') : v.vendedor))}</small>
     ${desvio ? `<small class="ruim">${j ? `Atenção: o preço do jogo agora é ${reais(atual)} e o pedido é de ${reais(v.valor)}.` : 'Atenção: este jogo não está mais no catálogo.'}</small>` : ''}</div>
     <input class="curto" id="fm-${h(v.id)}" maxlength="300" placeholder="Motivo, se for recusar" autocomplete="off" aria-label="Motivo da recusa">
@@ -4721,10 +4798,10 @@ function financeiroHtml() {
     <input class="curto" id="sm-${h(s.id)}" maxlength="300" placeholder="Motivo, se for recusar" autocomplete="off" aria-label="Motivo da recusa">
     <div class="acoes"><button class="btn cheio peq" data-acao="fin-saque-pago" data-v="${h(s.id)}">Já fiz o Pix: marcar pago</button><button class="btn peq perigo" data-acao="fin-saque-recusar" data-v="${h(s.id)}">Recusar</button></div></article>`;
   const recentes = fin.vendas.filter(v => v.estado !== 'aguardando').slice(0, 30);
-  return `<div class="cifras"><div class="cifra grande"><small>Minha parte (fica comigo)</small><b>${reais(r.minha)}</b></div><div class="cifra"><small>Total vendido</small><b>${reais(r.vendido)}</b></div><div class="cifra"><small>Devo repassar aos criadores</small><b>${reais(r.aRepassar)}</b></div><div class="cifra"><small>Já repassado</small><b>${reais(r.repassado)}</b></div><div class="cifra"><small>Saques pagos</small><b>${reais(r.sacado)}</b></div></div>
+  return `<div class="cifras"><div class="cifra grande"><small>Minha parte</small><b>${reais(r.minha)}</b></div><div class="cifra"><small>Total vendido</small><b>${reais(r.vendido)}</b></div><div class="cifra"><small>A repassar</small><b>${reais(r.aRepassar)}</b></div><div class="cifra"><small>Já repassado</small><b>${reais(r.repassado)}</b></div><div class="cifra"><small>Saques pagos</small><b>${reais(r.sacado)}</b></div></div>
   <div class="acoes"><button class="btn peq" data-acao="fin-atualizar">Atualizar</button>${r.criadores.filter(c => c.aRepassar).length > 1 ? '<button class="btn peq" data-acao="fin-repassar-todos">Repassar a todos</button>' : ''}</div>
-  ${titulo('relogio', `Pedidos esperando confirmação (${abertos.length})`)}${abertos.length ? `<small class="dica-analise">Confira no seu banco que o Pix chegou, com o valor e o horário do pedido, e só então confirme. Confirmar libera o download para o comprador.</small><div class="lista">${abertos.map(pedido).join('')}</div>` : '<div class="vazio">Nenhum pedido esperando.</div>'}
-  ${titulo('estrela', 'Criadores')}${r.criadores.length ? `<div class="lista">${r.criadores.map(criador).join('')}</div><small class="dica-analise">Sua parte já está descontada na conta de cada criador (hoje ${loja.taxa}% de cada venda). "Repassar" põe o dinheiro dele na carteira dele, no site. O Pix do saque você faz depois, quando ele pedir.</small>` : '<div class="vazio">Ainda não há vendas de criadores.</div>'}
+  ${titulo('relogio', `Pedidos esperando confirmação (${abertos.length})`)}${abertos.length ? `<small class="dica-analise">Confira o Pix no banco antes de confirmar.</small><div class="lista">${abertos.map(pedido).join('')}</div>` : '<div class="vazio">Nenhum pedido esperando.</div>'}
+  ${titulo('estrela', 'Criadores')}${r.criadores.length ? `<div class="lista">${r.criadores.map(criador).join('')}</div><small class="dica-analise">Sua parte já está descontada. "Repassar" põe o dinheiro na carteira dele.</small>` : '<div class="vazio">Ainda não há vendas de criadores.</div>'}
   ${titulo('baixar', `Pedidos de saque (${pedSaques.length})`)}${pedSaques.length ? `<div class="lista">${pedSaques.map(saque).join('')}</div>` : '<div class="vazio">Nenhum pedido de saque.</div>'}
   ${recentes.length ? `${titulo('relogio', 'Últimas vendas')}<div class="lista">${recentes.map(v => `<div class="item"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>${horaDe(v.pagoMs || v.criadoMs)} · ${reais(v.valor)} · ${h(nomeDe(v.comprador))} comprou de ${h(nomeDe(v.vendedor))}</small>${v.estado === 'recusado' ? `<small>Recusado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''}${v.devolvido ? ` · ${reais(v.devolvido)} devolvido ao comprador` : ''}</small>` : v.estado === 'estornado' ? `<small>Estornado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''} · ${reais(v.devolvido ?? v.valor)} devolvido para a carteira do comprador</small>` : `<small>Minha parte ${reais(v.taxa)} · criador ${reais(v.liquido)} · ${v.estado === 'repassado' ? 'na carteira' : 'a repassar'}</small>`}</div>
     ${v.estado === 'pago' || v.estado === 'repassado' ? `<button class="btn peq perigo" data-acao="fin-estornar" data-v="${h(v.id)}">Estornar</button>` : v.estado === 'recusado' && !v.devolvido ? `<button class="btn peq" data-acao="fin-devolver" data-v="${h(v.id)}">Devolver ao comprador</button>` : `<span class="estado-envio ${v.estado === 'recusado' || v.estado === 'estornado' ? 'recusado' : 'aprovado'}">${rotuloPedido[v.estado] || h(v.estado)}</span>`}</div>`).join('')}</div>` : ''}`;
@@ -4732,17 +4809,17 @@ function financeiroHtml() {
 function abaFinanceiro() {
   queueMicrotask(carregarFinanceiro);
   const l = loja;
-  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica um jogo (você ou um usuário) escolhe o preço, ou deixa grátis. O comprador paga o Pix para a <b>sua</b> chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada e você repassa para a carteira dele com um toque. Quando ele pedir saque, você faz o Pix e marca como pago. A sua parte nunca sai da sua conta. Se uma venda for estornada, o valor volta para a carteira do comprador e ele pode sacar por Pix — o Pix só sai quando você pagar o saque, nunca sozinho pelo Mercado Pago. Com o servidor automático ligado, o Pix é gerado pelo Mercado Pago e o download abre sozinho; o dinheiro cai na sua conta do Mercado Pago e você não confere nada à mão.</p></div>
+  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica escolhe o preço ou deixa grátis. O comprador paga o Pix para a sua chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada; você repassa para a carteira dele. Quando ele pedir saque, você faz o Pix e marca como pago. Estorno volta para a carteira do comprador. Com o servidor automático, o Pix é do Mercado Pago e o download abre sozinho.</p></div>
   <div class="bloco"><h3>Configuração da loja</h3>
-  <div class="campos"><div class="campo"><label for="f-taxa">Minha parte em cada venda (%)</label><input id="f-taxa" inputmode="decimal" value="${String(l.taxa).replace('.', ',')}"><small>O criador recebe o resto. Vale para as vendas confirmadas daqui para frente.</small></div>
+  <div class="campos"><div class="campo"><label for="f-taxa">Minha parte em cada venda (%)</label><input id="f-taxa" inputmode="decimal" value="${String(l.taxa).replace('.', ',')}"><small>O criador recebe o resto.</small></div>
   <div class="campo"><label for="f-saque">Saque mínimo (R$)</label><input id="f-saque" inputmode="decimal" value="${precoEmTexto(l.saqueMin)}"></div>
-  <div class="campo todo"><label for="f-chave">Minha chave Pix (para receber as compras)</label><input id="f-chave" autocomplete="off" maxlength="77" value="${h(l.pixChave)}" placeholder="E-mail, telefone com +55, CPF só com números ou chave aleatória"><small>Esta chave aparece para quem for comprar no Pix manual. Sem ela e sem o servidor automático, as compras ficam desligadas.</small></div>
+  <div class="campo todo"><label for="f-chave">Minha chave Pix (para receber as compras)</label><input id="f-chave" autocomplete="off" maxlength="77" value="${h(l.pixChave)}" placeholder="E-mail, telefone com +55, CPF só com números ou chave aleatória"><small>Aparece para quem compra no Pix manual.</small></div>
   <div class="campo"><label for="f-nome">Nome que aparece no Pix (até 25 letras)</label><input id="f-nome" autocomplete="off" maxlength="25" value="${h(l.pixNome)}" placeholder="Lonely Labs"></div>
   <div class="campo"><label for="f-cidade">Cidade (até 15 letras)</label><input id="f-cidade" autocomplete="off" maxlength="15" value="${h(l.pixCidade)}" placeholder="Sua cidade"></div>
-  <div class="campo todo"><label for="f-api">Servidor de pagamento automático (opcional)</label><input id="f-api" autocomplete="off" inputmode="url" maxlength="200" value="${h(l.apiUrl)}" placeholder="https://lonely-pagamentos.seunome.workers.dev"><small>Cole aqui o endereço do seu Worker (veja o PAGAMENTO-AUTOMATICO.txt). Preenchido, o comprador paga com Pix do Mercado Pago e o download abre sozinho. Vazio, vale o Pix manual com a chave acima.</small>
+  <div class="campo todo"><label for="f-api">Servidor de pagamento automático (opcional)</label><input id="f-api" autocomplete="off" inputmode="url" maxlength="200" value="${h(l.apiUrl)}" placeholder="https://lonely-pagamentos.seunome.workers.dev"><small>Endereço do seu Worker. Vazio = Pix manual.</small>
   <div class="acoes"><button class="btn peq" data-acao="fin-testar-api">Testar o servidor</button><button class="btn peq" data-acao="fin-sincronizar">Enviar os preços dos meus jogos pagos</button></div><small id="f-api-estado" role="status"></small></div></div>
   <label class="marca-op"><input type="checkbox" id="f-auto" ${l.repasseAuto ? 'checked' : ''}><span>Repassar para a carteira do criador assim que eu confirmar o pagamento</span></label>
-  <small>Desligado, você escolhe quando repassar (por exemplo, depois de uns dias, para o caso de estorno).</small>
+  <small>Desligado, você escolhe quando repassar.</small>
   <div class="acoes"><button class="btn cheio" data-acao="fin-salvar">Salvar configuração</button></div></div>
   <div id="financeiro" class="bloco-fin">${financeiroHtml()}</div>
   <div class="bloco"><h3>Regras do Firebase (faça isto primeiro)</h3><ol><li>Abra o <a class="link" href="https://console.firebase.google.com/project/lonelyexe/firestore/rules" target="_blank" rel="noopener">console do Firebase</a>, em <b>Firestore Database &gt; Regras</b>.</li><li>Guarde uma cópia das regras atuais.</li><li>Cole as de baixo no lugar e toque em <b>Publicar</b>. São elas que impedem alguém de se dar saldo, de liberar um jogo sem pagar ou de pegar o link de um jogo pago.</li></ol>
@@ -4983,7 +5060,7 @@ function pintarPerfil() {
   const nome = p?.nome || 'Seu perfil', editar = meu && (editandoPerfil || !p);
   const campoFoto = ([tipo, f]) => STORAGE_ATIVO
     ? `<div class="campo"><label for="p-${tipo}">${f.rotulo}</label><input id="p-${tipo}" type="file" accept="${f.aceita}"><small>${f.dica}</small></div>`
-    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Link direto da imagem (termina em .jpg/.png ou lh3.googleusercontent.com). Link de compartilhamento do Google Fotos não funciona. Para enviar arquivo, ative o plano Blaze e o Storage.</small></div>`;
+    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Link direto da imagem (.jpg/.png). Link de compartilhamento do Google Fotos não funciona.</small></div>`;
   alvo.innerHTML = `<div class="perfil-capa">${imgOk(p?.capa) ? `<img src="${imgOk(p.capa)}" alt="" onerror="this.remove()">` : ''}</div>
   <div class="perfil-topo"><div class="avatar3d"><div>${imgOk(p?.avatar) ? `<img src="${imgOk(p.avatar)}" alt="Foto de ${h(nome)}" onerror="this.outerHTML='<span>${h([...nome][0].toUpperCase())}</span>'">` : `<span>${h([...nome][0].toUpperCase())}</span>`}</div></div>
   <div class="perfil-nome"><h1>${h(nome)}</h1>${p?.usuario ? `<span>@${h(p.usuario)}</span>` : ''}</div>
@@ -5129,7 +5206,7 @@ function abaLonely() {
   return `<section class="ia-topo adm"><div class="orbe${pausada ? ' parada' : ''}" aria-hidden="true"><b></b><div><i></i><i></i><i></i></div></div><div><h2>Lonely AI</h2>
     <p role="status">${pausada ? 'Pausada. Nada é analisado nem alterado.' : !dados().jogos.length ? 'Ainda não há jogos publicados para analisar.' : `${faceis.length} ${faceis.length === 1 ? 'correção simples' : 'correções simples'} e ${seus.length} ${seus.length === 1 ? 'ponto que precisa' : 'pontos que precisam'} de você.`}</p>
     <div class="sugestoes" role="group" aria-label="Modo de trabalho">${[['supervisionado', 'Supervisionado'], ['automatico', 'Automático']].map(([v, n]) => `<button class="pilula opcao" data-acao="adm-modo" data-v="${v}" aria-pressed="${modo === v}">${n}</button>`).join('')}<button class="btn peq${pausada ? ' cheio' : ' perigo'}" data-acao="adm-pausa">${pausada ? 'Retomar a IA' : 'Pausar a IA'}</button></div>
-    <p><small>${modo === 'automatico' ? 'Automático: preenche campos vazios de baixo risco quando esta aba está aberta. Publicar continua sendo com você.' : 'Supervisionado: nada muda sem você aprovar.'}</small></p></div></section>
+    <p><small>${modo === 'automatico' ? 'Automático: preenche campos vazios de baixo risco. Publicar continua com você.' : 'Supervisionado: nada muda sem você aprovar.'}</small></p></div></section>
   ${naoEnviados && !PREVIA ? `<div class="aviso" style="margin-top:18px"><span>${naoEnviados} ${naoEnviados === 1 ? 'jogo alterado ainda não está' : 'jogos alterados ainda não estão'} na internet.</span><button class="btn cheio peq" data-acao="enviar">Publicar na internet</button></div>` : '<div style="height:18px"></div>'}
   ${pausada ? '' : `<div class="bloco"><h3>Correções para aprovar</h3>${faceis.length ? `<div class="lista">${faceis.map(a => linha(a, `<button class="btn peq cheio" data-acao="adm-aprovar" data-v="${h(a.id + '|' + a.campo)}">Aprovar</button>`, `<small class="proposta">Proposta: ${h(proposta(a))}</small>`)).join('')}</div>` : '<p class="dica-vazia">Nenhum campo vazio para preencher.</p>'}</div>
   <div class="bloco"><h3>Precisa de você</h3>${seus.length ? `<div class="lista">${seus.slice(0, 30).map(a => linha(a, `<button class="btn peq" data-acao="editar" data-v="${h(a.id)}">Editar</button>`)).join('')}</div>` : '<p class="dica-vazia">Nada pendente no catálogo.</p>'}</div>
@@ -5317,14 +5394,14 @@ function formularioEnvio() {
   ${campo('resumo', 'Frase curta (opcional)', 'maxlength="160"', 'todo')}
   <div class="campo todo"><label for="v-descricao">Descrição</label><textarea id="v-descricao" data-env="descricao" maxlength="3000">${h(c.descricao)}</textarea></div>
   ${campo('tags', 'Etiquetas, separadas por vírgula (opcional)', 'maxlength="200"')}${campo('versao', 'Versão (opcional)', 'maxlength="30"')}
-  <div class="campo todo"><label for="v-preco">Preço em R$ (vazio = grátis)</label><input id="v-preco" data-env="preco" value="${h(c.preco)}" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Grátis"><small>Jogo pago só pode ser enviado por link, que fica escondido até a pessoa comprar. Você recebe ${100 - loja.taxa}% de cada venda na sua Carteira. De R$ 1,00 a R$ 9.999,00.</small></div>
+  <div class="campo todo"><label for="v-preco">Preço em R$ (vazio = grátis)</label><input id="v-preco" data-env="preco" value="${h(c.preco)}" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Grátis"><small>Pago: só por link (escondido até a compra). Você recebe ${100 - loja.taxa}% por venda. De R$ 1 a R$ 9.999.</small></div>
   ${escolher('capa', 'Capa (opcional)', 'image/png,image/jpeg,image/webp', 'Sem capa, o site cria uma para você.', envio.capa ? [envio.capa] : [])}
   ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
-    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive e Dropbox (o site troca por download direto), MediaFire, itch.io e outros</small></span></label>
-    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até ${LIMITE.arquivos} arquivos de até 10 GB cada, enviados direto para o Backblaze, em partes de 100 MB, com barra de progresso. Dá para pausar e continuar. Arquivo grande é para PC com internet boa.` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
+    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Drive, Dropbox, MediaFire, itch.io e outros</small></span></label>
+    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até 10 GB cada.` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
-    : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Para um jogo com várias pastas, compacte tudo em um .zip. Não feche o site durante o envio.', envio.arquivos, true)}</div>
+    : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Várias pastas? Compacte tudo em um .zip.', envio.arquivos, true)}</div>
   <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
   <p class="envio-aviso" id="envio-aviso" role="alert">${h(avisoEnvio)}</p>
   <div class="acoes"><button class="btn cheio grande" type="submit">${ic('enviar')}Enviar para análise</button></div></form>`;
@@ -5486,7 +5563,7 @@ async function contarPendentes() {
 function abaAprovacoes() {
   queueMicrotask(carregarAnalise);
   return `<div class="teste-bloco"><button class="btn peq" data-acao="ap-testar">Testar o sistema de envios</button>
-  <small>Cria um jogo de teste na sua conta, envia um arquivo de 16 bytes, aprova, tira do ar e apaga tudo. Mostra qual etapa o Firebase recusa.</small><ul id="teste-envios" class="teste-envios" role="status"></ul></div>
+  <small>Cria um jogo de teste e mostra qual etapa o Firebase recusa.</small><ul id="teste-envios" class="teste-envios" role="status"></ul></div>
   <div id="aprovacoes">${analiseHtml()}</div>`;
 }
 const PNG_TESTE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -5555,7 +5632,7 @@ function analiseHtml() {
   return `<div class="acoes"><button class="btn peq" data-acao="ap-atualizar">Atualizar lista</button></div>
   ${analise.pendente.length ? analise.pendente.map(cartaAnalise).join('') : '<div class="vazio">Nenhum jogo esperando aprovação.</div>'}
   ${resto(analise.aprovado, 'No ar', m => `<button class="btn peq" data-acao="ap-retirar" data-v="${h(m.id)}">Tirar do ar</button>`)}
-  ${analise.aprovado.length ? '<small class="dica-analise">Tirar do ar bloqueia novos downloads pelo site. Os arquivos ficam guardados no Backblaze: para apagá-los de vez, exclua o envio aqui e depois apague o arquivo no painel do Backblaze.</small>' : ''}
+  ${analise.aprovado.length ? '<small class="dica-analise">Tirar do ar bloqueia novos downloads. Para apagar o arquivo, exclua aqui e no painel do Backblaze.</small>' : ''}
   ${resto(analise.recusado, 'Recusados', () => '')}`;
 }
 function cartaAnalise(m) {
@@ -5572,8 +5649,8 @@ function cartaAnalise(m) {
     <small>Informado: ${mb(+a?.tamanho || 0)} · no servidor: <span data-real="${i}">conferindo...</span></small><code class="hash">SHA-256 informado: ${sha || 'ausente'}</code>
     <div class="acoes"><button class="btn peq" data-acao="ap-baixar" data-v="${h(m.id)}" data-i="${i}">Baixar para conferir</button>
     ${sha ? `<label class="btn peq">Conferir arquivo baixado<input type="file" class="so-leitor" data-conferir="${sha}"></label><a class="btn peq" href="https://www.virustotal.com/gui/file/${sha}" target="_blank" rel="noopener noreferrer">Buscar no VirusTotal</a>` : ''}</div><p class="conferido" role="status"></p></div>`; }).join('')}
-  ${arquivos.length ? '<small class="dica-analise">Antes de aprovar: baixe, confira a verificação e envie o próprio arquivo a um antivírus, como o VirusTotal.</small>'
-    : Number.isInteger(m.preco) && m.preco >= PRECO_MIN ? `<div class="analise-arq" data-pago><b>Jogo pago: ${reais(m.preco)}</b><div class="hash" data-linkpago>carregando o link protegido...</div><small class="dica-analise">O link fica escondido: só quem comprar vê. Abra e confira antes de aprovar. Quem enviou pode trocar o arquivo depois. Quando alguém comprar, ${100 - loja.taxa}% vai para a carteira de quem enviou.</small></div>`
+  ${arquivos.length ? '<small class="dica-analise">Antes de aprovar: baixe e passe num antivírus (ex.: VirusTotal).</small>'
+    : Number.isInteger(m.preco) && m.preco >= PRECO_MIN ? `<div class="analise-arq" data-pago><b>Jogo pago: ${reais(m.preco)}</b><div class="hash" data-linkpago>carregando o link protegido...</div><small class="dica-analise">Só quem comprar vê o link. Confira antes de aprovar.</small></div>`
     : link ? `<div class="analise-arq"><b>Download por link</b><code class="hash">${h(link)}</code><div class="acoes"><a class="btn peq" href="${h(link)}" target="_blank" rel="noopener noreferrer">Abrir o link</a></div><small class="dica-analise">Quem enviou pode trocar o arquivo desse link depois da aprovação.</small></div>`
     : '<p class="conferido erro">Este envio não tem um download válido.</p>'}
   <div class="campo"><label for="m-${h(m.id)}">Motivo (obrigatório para recusar)</label><input id="m-${h(m.id)}" maxlength="500" autocomplete="off"></div>
@@ -5671,6 +5748,17 @@ Object.assign(acoes, {
     try {
       const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
       acoes.baixou(id); recado('O download vai começar');
+    } catch (e) { console.warn(e); recado('Não consegui buscar o arquivo. Tente de novo.', true); }
+    b.disabled = false;
+  },
+  'dl-b2': async (v, b) => { // download do arquivo grande do criador, guardado no Backblaze
+    const j = acharJogo(v);
+    if (!j?.b2 || !window.fbEnvios) return recado('Não achei esse arquivo.', true);
+    if (!usuario) return recado('Entre na sua conta para baixar este jogo.', true);
+    b.disabled = true;
+    try {
+      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(j.b2); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
+      acoes.baixou(v); recado('O download vai começar');
     } catch (e) { console.warn(e); recado('Não consegui buscar o arquivo. Tente de novo.', true); }
     b.disabled = false;
   },
