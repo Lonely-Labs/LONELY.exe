@@ -13,7 +13,11 @@ window.LONELY_DADOS = {
    "categoria": "Ação",
    "resumo": "Aplicativo oficial da lø",
    "descricao": "Baixe agora 😚🤩",
-   "tags": [],
+   "tags": [
+    "App",
+    "lonely",
+    "roxinhadosgames"
+   ],
    "imagens": [
     "img/app-lonely-exe-cjwd-l9l47t1guj.jpg",
     "img/app-lonely-exe-cjwd-1q27e672ieb.jpg",
@@ -26,11 +30,11 @@ window.LONELY_DADOS = {
    ],
    "link": "arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk",
    "video": "",
-   "versao": "",
-   "dev": "",
+   "versao": "2.0",
+   "dev": "Kaique Caldeira",
    "destaque": true,
    "requisitos": {
-    "so": "Windows",
+    "so": "Aplicativo",
     "espaco": "",
     "cpu": "",
     "ram": "",
@@ -50,7 +54,7 @@ window.LONELY_DADOS = {
    "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
    "id": "app-lonely-exe-cjwd",
    "criado": 1796615993127,
-   "atualizado": 1796615993127,
+   "atualizado": 1796617489752,
    "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk"
   }
  ]
