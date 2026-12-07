@@ -54,8 +54,10 @@ window.LONELY_DADOS = {
    "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
    "id": "app-lonely-exe-cjwd",
    "criado": 1796615993127,
-   "atualizado": 1796617579021,
-   "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk"
+   "atualizado": 1796632231956,
+   "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk",
+   "poster": "img/app-lonely-exe-cjwd-1ym962a5vjb.jpg",
+   "clipe": "videos/app-lonely-exe-cjwd-mxd0fyfp.mp4"
   }
  ]
 };
