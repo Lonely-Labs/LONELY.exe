@@ -7,5 +7,51 @@ window.LONELY_DADOS = {
   "youtube": "",
   "apoio": "https://vaquinhaja.com/pix/d8de6f"
  },
- "jogos": []
+ "jogos": [
+  {
+   "nome": "App Lonely.exe",
+   "categoria": "Ação",
+   "resumo": "Aplicativo oficial da lø",
+   "descricao": "Baixe agora 😚🤩",
+   "tags": [],
+   "imagens": [
+    "img/app-lonely-exe-cjwd-l9l47t1guj.jpg",
+    "img/app-lonely-exe-cjwd-1q27e672ieb.jpg",
+    "img/app-lonely-exe-cjwd-dt8v441hwj.jpg",
+    "img/app-lonely-exe-cjwd-1daeohx2li3.jpg",
+    "img/app-lonely-exe-cjwd-1k6jmbu23an.jpg",
+    "img/app-lonely-exe-cjwd-jp45fv1a7n.jpg",
+    "img/app-lonely-exe-cjwd-gsh6z81ox3.jpg",
+    "img/app-lonely-exe-cjwd-vx49rk1up7.jpg"
+   ],
+   "link": "arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk",
+   "video": "",
+   "versao": "",
+   "dev": "",
+   "destaque": true,
+   "requisitos": {
+    "so": "Windows",
+    "espaco": "",
+    "cpu": "",
+    "ram": "",
+    "gpu": "",
+    "notas": "",
+    "rec": {
+     "so": "",
+     "espaco": "",
+     "cpu": "",
+     "ram": "",
+     "gpu": "",
+     "notas": ""
+    }
+   },
+   "tamanho": 9635195,
+   "arquivo": "lonely-exe-app.apk",
+   "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
+   "id": "app-lonely-exe-cjwd",
+   "criado": 1796615993127,
+   "atualizado": 1796615993127,
+   "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk"
+  }
+ ]
 };
