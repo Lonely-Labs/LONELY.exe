@@ -164,6 +164,40 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   dispatchEvent(new Event('notas-prontas'));
 </script>
 
+<!-- COMENTÁRIOS (Firestore). Mesmo padrão das avaliações: coleção top-level `comentarios`.
+     O filtro anti-spam roda no navegador (não substitui as regras do Firestore, que barram
+     texto maior que 500 caracteres, status inicial inválido e edição por quem não é dono). -->
+<script type="module">
+  import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getFirestore, collection, doc, getDocs, addDoc, updateDoc, deleteDoc, query, where, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  const db = getFirestore(getApp());
+  const ms = t => t?.toMillis?.() || 0;
+  const lido = d => { const x = d.data(); return { ...x, id: d.id, criadoMs: ms(x.criadoEm) }; };
+  const porData = (a, b) => b.criadoMs - a.criadoMs;
+  window.fbComentarios = {
+    // só os aprovados, para o público (ordenado no servidor; sem índice, ordena na memória)
+    listar: async jogo => {
+      try { return (await getDocs(query(collection(db, 'comentarios'), where('jogoId', '==', jogo), where('status', '==', 'aprovado'), orderBy('criadoEm', 'desc'), limit(100)))).docs.map(lido); }
+      catch { return (await getDocs(query(collection(db, 'comentarios'), where('jogoId', '==', jogo), where('status', '==', 'aprovado'), limit(100)))).docs.map(lido).sort(porData); }
+    },
+    // todos do jogo (só o dono do site consegue ler os pendentes/rejeitados — as regras barram o resto)
+    listarJogo: async jogo => (await getDocs(query(collection(db, 'comentarios'), where('jogoId', '==', jogo), limit(100)))).docs.map(lido).sort(porData),
+    // fila de moderação do painel (só o dono do site)
+    pendentes: async () => (await getDocs(query(collection(db, 'comentarios'), where('status', '==', 'pendente'), limit(100)))).docs.map(lido).sort(porData),
+    // últimos comentários do usuário neste jogo (para o filtro de repetido e de envio rápido)
+    meusRecentes: async (uid, jogo) => {
+      try { return (await getDocs(query(collection(db, 'comentarios'), where('uid', '==', uid), where('jogoId', '==', jogo), orderBy('criadoEm', 'desc'), limit(5)))).docs.map(lido); }
+      catch { return (await getDocs(query(collection(db, 'comentarios'), where('uid', '==', uid), where('jogoId', '==', jogo), limit(5)))).docs.map(lido).sort(porData); }
+    },
+    criar: d => addDoc(collection(db, 'comentarios'), { ...d, criadoEm: serverTimestamp() }),
+    moderar: (id, status, motivo = '') => updateDoc(doc(db, 'comentarios', id), { status, motivo }),
+    denunciar: id => updateDoc(doc(db, 'comentarios', id), { status: 'pendente', motivo: 'denunciado' }),
+    apagar: id => deleteDoc(doc(db, 'comentarios', id))
+  };
+  dispatchEvent(new Event('comentarios-prontos'));
+</script>
+
 <!-- PERFIS (Firestore + Storage). Separado: se o Storage falhar, o resto do site continua -->
 <script type="module">
   import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -419,6 +453,22 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .votar button{width:40px;height:40px;font-size:28px;line-height:1;color:var(--linha)}
 .votar button.on,.votar div:hover button{color:var(--aviso)}
 .votar button:hover~button{color:var(--linha)}
+/* comentários */
+.comentarios{display:grid;gap:14px}
+.comentarios .campo textarea{min-height:84px}
+.com-rodape{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.com-rodape small{color:var(--mut)}
+.com-total{color:var(--mut);font-size:13px}
+.com-lista{display:grid;gap:10px}
+.com-item{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:12px;border:1px solid var(--linha);border-radius:14px;background:var(--painel)}
+.com-avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--roxo),var(--roxo2));color:#fff;font-weight:700;font-size:18px}
+.com-corpo{display:grid;gap:6px;min-width:0}
+.com-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.com-meta small{color:var(--mut)}
+.com-badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--painel2);border:1px solid var(--linha);color:var(--mut)}
+.com-texto{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.com-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.com-acoes:empty{display:none}
 .ficha h1{font-size:clamp(28px,4vw,44px);overflow-wrap:anywhere;min-width:0}
 .ficha-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ficha-botoes{display:flex;gap:10px}
@@ -794,8 +844,15 @@ html{-webkit-tap-highlight-color:transparent}
 /* tela de abertura */
 #abertura{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:10px;background:radial-gradient(80% 70% at 50% 40%,#2a0b6b,#07030f 72%);color:#f5f1ff;cursor:pointer;transition:opacity .5s ease,scale .6s ease}
 #abertura.sai{opacity:0;scale:1.14;pointer-events:none}
-.abre-leite{position:relative;width:220px;height:260px;--u:1px;animation:abre .8s cubic-bezier(.2,.8,.2,1) backwards}
+.abre-leite{position:relative;width:220px;height:260px;--u:1px;animation:abre .8s cubic-bezier(.2,.8,.2,1) backwards;cursor:pointer}
 @keyframes abre{from{opacity:0;scale:.5;translate:0 40px}}
+.abre-leite.pulando{animation:lo-pula .55s ease}
+@keyframes lo-pula{30%{translate:0 -26px;rotate:-4deg}60%{translate:0 4px;rotate:3deg}}
+.abre-leite.rapido .leite-giro{animation-duration:1.2s}
+.fala-lo{position:relative;background:var(--painel);border:1px solid var(--lilas);color:var(--txt);font-weight:600;padding:10px 16px;border-radius:16px;max-width:280px;text-align:center;box-shadow:0 0 24px var(--brilho)}
+.fala-lo::after{content:"";position:absolute;left:50%;bottom:-8px;translate:-50% 0;border:8px solid transparent;border-top-color:var(--lilas);border-bottom:0}
+#abertura .dica-lo{color:var(--mut);font-size:13px}
+@media (prefers-reduced-motion:reduce){.abre-leite.pulando{animation:none}}
 #abertura strong{font-family:var(--disp);font-size:44px;letter-spacing:-.02em;line-height:1.1}
 #abertura strong b{color:#c084fc}
 #abertura small{color:#cfc2f2}
@@ -1101,6 +1158,51 @@ body.arcade .leite-giro{animation-duration:.7s}
 .chuva{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
 .chuva i{position:fixed;top:-24px;width:8px;height:8px;background:#fff;border-radius:50%;box-shadow:0 0 10px #c084fc,0 0 22px #a855f7}
 @media (prefers-reduced-motion:reduce){.topo{transition:none}.fantasma,.chuva{display:none}}
+
+/* ================= LEITE 100 (2026-12-06) =================
+   100 interações da mascote Lo Exe. Cada toque numa caixa de leite
+   dispara a próxima da lista (cíclica, 1..100). Tudo temporário,
+   sem som, sem backend, desligado com menos efeitos. */
+.logo-leite,.entrar-leite,.abre-leite{cursor:pointer}
+.lo-particulas{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}
+.lo-particulas i{position:fixed;font-style:normal;line-height:1;text-align:center}
+.lo-anel{position:fixed;pointer-events:none;z-index:120;border:3px solid #c084fc;border-radius:50%;width:80px;height:80px}
+@keyframes lo-flutuar{from{translate:0 -8px}to{translate:0 10px}}
+@keyframes lo-danca{from{transform:rotate(-2deg) translateY(0)}to{transform:rotate(2deg) translateY(-8px)}}
+@keyframes lo-treme{25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-3px,-2px)}}
+@keyframes lo-arcoiris-bg{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes lo-giro-card{from{transform:perspective(600px) rotateY(0)}to{transform:perspective(600px) rotateY(360deg)}}
+@keyframes lo-pulso-btn{50%{transform:scale(1.08)}}
+body.lo-arcoiris{background:linear-gradient(120deg,#8b2cff,#ff6b8a,#ffd166,#2ee58a,#3fe6ff,#8b2cff);background-size:300% 300%;animation:lo-arcoiris-bg 3s linear infinite}
+body.lo-aurora{background:linear-gradient(160deg,#0f0524,#3b0d8f,#0a5c4a,#0f0524);background-size:200% 200%;animation:lo-arcoiris-bg 3s linear infinite}
+body.lo-grade-neon{background-image:linear-gradient(rgba(139,44,255,.25) 1px,transparent 1px),linear-gradient(90deg,rgba(139,44,255,.25) 1px,transparent 1px);background-size:44px 44px}
+body.lo-cards-flutuar .carta{animation:lo-flutuar 1.4s ease-in-out infinite alternate}
+body.lo-fonte-grande{font-size:18px}
+body.lo-fonte-pequena{font-size:13px}
+body.lo-espelho{transform:scaleX(-1)}
+body.lo-girar2{transform:rotate(2deg)}
+body.lo-girar-2{transform:rotate(-2deg)}
+body.lo-retro{filter:contrast(1.35) saturate(1.5)}
+body.lo-retro img{image-rendering:pixelated}
+body.lo-redondo .carta,body.lo-redondo .btn,body.lo-redondo .redondo,body.lo-redondo .busca{border-radius:50px}
+body.lo-sem-menu .lado{translate:-105% 0;visibility:hidden}
+body.lo-sem-menu .palco{margin-left:0}
+body.lo-menu-danca .lado{animation:lo-danca .5s ease infinite alternate}
+body.lo-banner-danca .banner{animation:lo-danca .5s ease infinite alternate}
+body.lo-cards-giro .carta{animation:lo-giro-card 1.2s ease}
+body.lo-botoes-pulso .btn{animation:lo-pulso-btn .7s ease infinite}
+body.lo-busca-brilho .busca{box-shadow:0 0 0 3px var(--lilas),0 0 30px var(--brilho);border-color:var(--lilas)}
+body.lo-titulo-gigante .banner h1{scale:1.15}
+body.lo-cards-3d .carta{transform:perspective(600px) rotateY(14deg)}
+body.lo-inverter-tela{filter:invert(1) hue-rotate(180deg)}
+body.lo-pb-tela{filter:grayscale(1)}
+body.lo-sepia-tela{filter:sepia(1)}
+body.lo-matiz-tela{filter:hue-rotate(180deg)}
+body.lo-treme-tela{animation:lo-treme .35s linear infinite}
+body.lo-zoom-tela{transform:scale(1.06)}
+body.lo-topo-vidro .topo{background:transparent;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+body.lo-topo-some .topo{opacity:0}
+@media (prefers-reduced-motion:reduce){body.lo-cards-flutuar .carta,body.lo-banner-danca .banner,body.lo-menu-danca .lado,body.lo-cards-giro .carta,body.lo-botoes-pulso .btn,body.lo-treme-tela,body.lo-arcoiris,body.lo-aurora{animation:none}}
 /* impressão: só o conteúdo */
 @media print{.lado,.abas-baixo,.topo,.dl-barra,#ceu,.pular{display:none!important}.palco{margin:0;max-width:none}}
 </style>
@@ -1749,14 +1851,13 @@ function banner() {
   const txt = j ? `<h1>${h(j.nome)}</h1><p>${h(j.resumo)}</p><div class="acoes"><a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Ver e baixar</a></div>`
     : `<h1>${cfg.titulo ? h(cfg.titulo) : 'Lonely<b>.exe</b>'}</h1><h2>${cfg.chamada ? h(cfg.chamada) : 'Baixe agora, <b>jogue no seu PC!</b>'}</h2><p>${h(cfg.frase || 'Meus jogos para Windows, direto de quem criou.')}</p><div class="acoes"><a class="btn cheio" href="${l[0] ? '#jogo-' + h((dest[0] || l[0]).id) : '#jogos'}">${ic('jogar')}Jogar agora</a><a class="btn" href="#jogos">${ic('grade')}Explorar jogos</a></div>`;
   const cena = j ? estojo(j) : cenaSvg(l.slice(0, 6));
-  return `<div class="banner-txt">${txt}</div><div class="cena">${cena}</div>${total > 1 ? `<div class="pontos"><button class="seta" data-acao="slide-passo" data-v="-1" aria-label="Destaque anterior">‹</button>${Array.from({ length: total }, (_, i) => `<button data-acao="slide" data-v="${i}" aria-current="${i === slide}" aria-label="Destaque ${i + 1}">${i === slide ? '<i class="progresso"></i>' : ''}</button>`).join('')}<button class="seta" data-acao="slide-passo" data-v="1" aria-label="Próximo destaque">›</button></div>` : ''}`;
+  return `<div class="banner-txt">${txt}</div><div class="cena">${cena}</div>`;
 }
 function trocarSlide() {
   const b = $('#banner'); if (!b) return;
-  const foco = b.contains(document.activeElement) && document.activeElement.dataset;
-  const seletor = foco && foco.acao && `[data-acao="${foco.acao}"][data-v="${foco.acao === 'slide' ? slide : foco.v}"]`;
   b.innerHTML = banner(); posicionarOrbita(); b.classList.remove('troca'); void b.offsetWidth; b.classList.add('troca');
-  if (seletor) b.querySelector(seletor)?.focus({ preventScroll: true });
+  clearTimeout(window._slideTimer);
+  window._slideTimer = setTimeout(() => { if (document.querySelector('#banner') && !document.hidden && !document.querySelector('.luz')) passarSlide(1); }, 7000);
 }
 function passarSlide(p) { const n = jogos().filter(j => j.destaque).slice(0, 3).length + 1; slide = (slide + p + n) % n; trocarSlide(); }
 function telaInicio() {
@@ -1839,6 +1940,7 @@ function telaJogo(id) {
   const dados_ = [['escudo', 'Criador', j.dev], ['bandeira', 'Publicado em', j.exemplo ? '' : dia(j.criado)], ['relogio', 'Atualizado', j.exemplo || !j.atualizado ? '' : haQuanto(j.atualizado)], ['engrenagem', 'Motor', j.motor]].filter(x => x[2]);
   const longo = (j.descricao || '').length > 320;
   if (!j.exemplo) setTimeout(mostrarNotas); // preenche as estrelas depois que a página aparece
+  setTimeout(mostrarComentarios); // preenche os comentários depois que a página aparece
   setTimeout(ligarTopo);
   const sub = [j.categoria, j.versao && 'v' + j.versao, j.tamanho && mb(j.tamanho)].filter(Boolean).map(h).join(' • ');
   return `<div class="migalha"><a href="#jogos">Jogos</a> / <a href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a> / <b>${h(j.nome)}</b></div>
@@ -1868,7 +1970,8 @@ function telaJogo(id) {
   ${minimo ? `<div data-req="min">${minimo}</div>` : ''}${recomendado ? `<div data-req="rec" ${minimo ? 'hidden' : ''}>${recomendado}</div>` : ''}</section>` : ''}
   <section class="secao">${secao('controle', 'Sobre o jogo')}<p class="texto${longo ? ' curto' : ''}" id="sobre">${h(j.descricao)}</p>
   ${longo ? '<button class="btn peq" data-acao="ler-mais">Ler descrição completa</button>' : ''}
-  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}</section>${secaoParecidos(j)}`;
+  ${j.sha256 ? `<p class="hash" style="margin-top:18px">SHA-256 do arquivo: ${h(j.sha256)}</p>` : ''}</section>${secaoParecidos(j)}
+  <section class="secao">${secao('controle', 'Comentários')}<div class="comentarios" id="caixa-comentarios" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando comentários...</small></div></section>`;
 }
 function secaoParecidos(j) {
   const tags = new Set((j.tags || []).map(semAcento));
@@ -1895,6 +1998,84 @@ async function mostrarNotas() {
 }
 addEventListener('notas-prontas', mostrarNotas);
 setTimeout(() => { const c = $('#notas'); if (c && !window.fbNotas) c.innerHTML = '<small>Não consegui carregar as avaliações.</small>'; }, 10000);
+
+/* ===== Comentários: quem tem conta comenta. Filtro anti-spam no navegador (não substitui
+   as regras do Firestore): suspeito vai para 'pendente' e só o dono do site aprova. ===== */
+const COM_MAX = 500, COM_MIN_SEG = 30, COM_MAX_10MIN = 5;
+const COM_SPAM = ['ganhe dinheiro', 'ganhar dinheiro', 'dinheiro fácil', 'dinheiro facil', 'promoção', 'promocao', 'aposta', 'cassino', 'casino', 'tigrinho', 'fortune tiger', 'pix grátis', 'pix gratis', 'clique aqui', 'link na bio', 'seguidores', 'compre seguidores', 'cripto', 'bitcoin', 'renda extra', 'trabalhe em casa', 'cupom', 'desconto', 'vendo conta', 'compro conta', 'troco conta', 'diamantes grátis', 'diamantes gratis', 'free fire', 'porra', 'caralho', 'merda', 'bosta', 'fdp', 'filho da puta', 'cacete', 'otário', 'otario'];
+const rotuloMotivo = { link: 'link', spam: 'spam', maiusculas: 'maiúsculas', repetido: 'repetido', emoji: 'emojis', denunciado: 'denunciado' };
+function analisarComentario(textoBruto, recentes = []) {
+  const t = textoBruto.trim();
+  if (t.length < 2) return { motivo: 'curto' };
+  if (t.length > COM_MAX) return { motivo: 'longo' };
+  const baixo = t.toLowerCase();
+  if (/(https?:\/\/|www\.|bit\.ly|t\.me\/|wa\.me\/|\b[\w-]+\.(com|com\.br|net|org|io|gg|xyz|top|click|link|me|app|dev|online|site|store|shop|bet|casino)(\b|\/))/i.test(t)) return { motivo: 'link' };
+  if (COM_SPAM.some(p => baixo.includes(p))) return { motivo: 'spam' };
+  const letras = t.replace(/[^A-Za-zÀ-ú]/g, '');
+  if (letras.length >= 10 && letras.replace(/[^A-ZÀ-Ú]/g, '').length / letras.length > 0.7) return { motivo: 'maiusculas' };
+  if (/(.)\1{5,}/.test(t)) return { motivo: 'repetido' };
+  if (/\b(\w{2,})\b(?:\s+\1\b){3,}/i.test(t)) return { motivo: 'repetido' };
+  if ((t.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu) || []).length > 8) return { motivo: 'emoji' };
+  const norm = baixo.replace(/\s+/g, ' ');
+  if (recentes.some(r => (r.texto || '').toLowerCase().replace(/\s+/g, ' ') === norm)) return { motivo: 'repetido' };
+  return null; // limpo: publica na hora
+}
+const historicoComentarios = () => { try { return JSON.parse(guardado('comentarios-hist') || '[]'); } catch { return []; } };
+const podeComentar = () => {
+  const agora = Date.now(), hist = historicoComentarios().filter(t => agora - t < 10 * 60e3);
+  if (!hist.length) return null;
+  const ultimo = Math.max(...hist);
+  if (agora - ultimo < COM_MIN_SEG * 1000) return `Espere ${COM_MIN_SEG - Math.floor((agora - ultimo) / 1000)} segundos para comentar de novo.`;
+  if (hist.length >= COM_MAX_10MIN) return 'Você já comentou 5 vezes nos últimos 10 minutos. Espere um pouco.';
+  return null;
+};
+const registrarEnvioComentario = () => { const hist = historicoComentarios().filter(t => Date.now() - t < 10 * 60e3); hist.push(Date.now()); guardar('comentarios-hist', JSON.stringify(hist)); };
+
+async function mostrarComentarios() {
+  const caixa = $('#caixa-comentarios'); if (!caixa || !window.fbComentarios) return;
+  const jogo = caixa.dataset.jogo, pedido = caixa.pedido = (caixa.pedido || 0) + 1;
+  const eu = usuario, mod = dono();
+  try {
+    const [aprovados, todos] = await Promise.all([
+      window.fbComentarios.listar(jogo),
+      mod ? window.fbComentarios.listarJogo(jogo).catch(() => []) : Promise.resolve([])
+    ]);
+    if (!caixa.isConnected || caixa.pedido !== pedido) return;
+    const porId = new Map(aprovados.map(c => [c.id, c]));
+    todos.forEach(c => porId.set(c.id, c));
+    const lista = [...porId.values()]
+      .filter(c => c.status === 'aprovado' || (eu && c.uid === eu.uid) || mod)
+      .sort((a, b) => (a.status === 'pendente' ? 0 : 1) - (b.status === 'pendente' ? 0 : 1) || b.criadoMs - a.criadoMs);
+    const pendentes = lista.filter(c => c.status === 'pendente').length;
+    const item = c => {
+      const meu = eu && c.uid === eu.uid;
+      return `<article class="com-item"><span class="com-avatar" aria-hidden="true">${h((c.nome || '?')[0].toUpperCase())}</span><div class="com-corpo">
+      <div class="com-meta"><b>${h(c.nome || 'Usuário')}</b><small>${c.criadoMs ? horaDe(c.criadoMs) : 'agora mesmo'}</small>
+      ${c.status === 'pendente' ? `<span class="com-badge">Aguardando moderação${mod && c.motivo ? ' · ' + h(rotuloMotivo[c.motivo] || c.motivo) : ''}</span>` : ''}
+      ${c.status === 'rejeitado' ? `<span class="com-badge">Rejeitado${mod && c.motivo ? ' · ' + h(rotuloMotivo[c.motivo] || c.motivo) : ''}</span>` : ''}</div>
+      <p class="com-texto">${h(c.texto)}</p>
+      <div class="com-acoes">
+      ${mod && c.status === 'pendente' ? `<button class="btn peq cheio" data-acao="com-aprovar" data-v="${h(c.id)}">Aprovar</button><button class="btn peq perigo" data-acao="com-rejeitar" data-v="${h(c.id)}">Rejeitar</button>` : ''}
+      ${mod && c.status === 'rejeitado' ? `<button class="btn peq cheio" data-acao="com-aprovar" data-v="${h(c.id)}">Aprovar</button>` : ''}
+      ${meu ? `<button class="btn peq perigo" data-acao="com-apagar" data-v="${h(c.id)}">Apagar</button>` : ''}
+      ${eu && !meu && !mod && c.status === 'aprovado' ? `<button class="btn peq" data-acao="com-denunciar" data-v="${h(c.id)}">Denunciar</button>` : ''}
+      </div></div></article>`;
+    };
+    caixa.innerHTML = `${eu ? `<div class="campo"><label for="com-texto">Seu comentário</label><textarea id="com-texto" maxlength="${COM_MAX}" rows="3" placeholder="O que você achou deste jogo?"></textarea></div>
+      <div class="com-rodape"><small><span id="com-conta">0</span>/${COM_MAX}</small><button class="btn cheio" type="button" data-acao="com-enviar" data-v="${h(jogo)}">Comentar</button></div>
+      <small class="com-total">Sem links e sem spam: comentários suspeitos vão para moderação.</small>`
+      : `<div class="vazio">Entre com a sua conta para comentar.<a class="btn peq" href="#entrar">Entrar ou criar conta</a></div>`}
+    <p class="com-total">${aprovados.length} ${aprovados.length === 1 ? 'comentário' : 'comentários'}${pendentes ? ` · ${pendentes} aguardando moderação` : ''}</p>
+    ${lista.length ? `<div class="com-lista">${lista.map(item).join('')}</div>` : '<div class="vazio">Seja o primeiro a comentar!</div>'}`;
+    const campo = $('#com-texto');
+    if (campo) campo.addEventListener('input', () => { $('#com-conta').textContent = campo.value.length; });
+  } catch (e) {
+    console.warn(e);
+    if (caixa.isConnected && caixa.pedido === pedido) caixa.innerHTML = `<small>${e?.code === 'permission-denied' ? 'Os comentários ainda não foram ativados. O dono precisa publicar as regras novas do Firestore.' : 'Não consegui carregar os comentários.'}</small> <button class="btn peq" data-acao="com-atualizar">Tentar de novo</button>`;
+  }
+}
+addEventListener('comentarios-prontos', mostrarComentarios);
+setTimeout(() => { const c = $('#caixa-comentarios'); if (c && !window.fbComentarios) c.innerHTML = '<small>Não consegui carregar os comentários.</small>'; }, 10000);
 
 /* controles da página do jogo */
 const fotoAtual = g => {
@@ -1926,7 +2107,80 @@ const acoesFicha = {
   foto: v => irParaFoto(+v),
   'ir-requisitos': () => $('#requisitos')?.scrollIntoView({ behavior: 'smooth' }),
   req: v => { document.querySelectorAll('[data-req]').forEach(d => d.hidden = d.dataset.req !== v); document.querySelectorAll('.req-abas button').forEach(b => b.setAttribute('aria-selected', b.dataset.v === v)); },
-  'ler-mais': (_, b) => { $('#sobre').classList.remove('curto'); b.remove(); }
+  'ler-mais': (_, b) => { $('#sobre').classList.remove('curto'); b.remove(); },
+  /* comentários */
+  'com-atualizar': () => mostrarComentarios(),
+  'com-enviar': async (jogo, b) => {
+    const caixa = $('#caixa-comentarios'); if (!usuario || !window.fbComentarios || !caixa) return;
+    const campo = $('#com-texto'); if (!campo) return;
+    const textoBruto = campo.value.trim();
+    if (textoBruto.length < 2) return recado('Escreva um comentário com pelo menos 2 caracteres.', true);
+    const limite = podeComentar(); if (limite) return recado(limite, true);
+    b.disabled = true;
+    try {
+      const recentes = await window.fbComentarios.meusRecentes(usuario.uid, jogo).catch(() => []);
+      if (recentes.some(r => Date.now() - r.criadoMs < COM_MIN_SEG * 1000)) { b.disabled = false; return recado('Você comentou há poucos segundos. Espere 30 segundos.', true); }
+      const sus = analisarComentario(textoBruto, recentes);
+      let nome = '';
+      try { const p = await window.fbPerfil?.ler(usuario.uid); nome = texto(p?.nome, 40) || texto(p?.usuario, 40) || ''; } catch {}
+      if (!nome) nome = (usuario.email || 'Usuário').split('@')[0].slice(0, 40);
+      const status = sus ? 'pendente' : 'aprovado';
+      await window.fbComentarios.criar({ jogoId: jogo, uid: usuario.uid, nome, texto: textoBruto.slice(0, COM_MAX), status, motivo: sus ? sus.motivo : '' });
+      registrarEnvioComentario();
+      recado(sus ? 'Seu comentário foi enviado para moderação.' : 'Comentário publicado!');
+      if (!sus) confeteEm(caixa);
+      await mostrarComentarios();
+    } catch (e) { console.warn(e); b.disabled = false; recado(e?.code === 'permission-denied' ? 'O Firebase recusou. O dono precisa publicar as regras novas do Firestore.' : 'Não consegui publicar o comentário.', true); }
+  },
+  'com-aprovar': async (id, b) => {
+    if (!dono() || !window.fbComentarios) return;
+    b.disabled = true;
+    try { await window.fbComentarios.moderar(id, 'aprovado', ''); recado('Comentário aprovado'); await mostrarComentarios(); if (rotaAtual() === 'painel') desenhar(); }
+    catch (e) { console.warn(e); b.disabled = false; recado('Não consegui aprovar. Confira as regras do Firestore.', true); }
+  },
+  'com-rejeitar': async (id, b) => {
+    if (!dono() || !window.fbComentarios) return;
+    if (confirmar(b, 'Rejeitar?')) return;
+    b.disabled = true;
+    try { await window.fbComentarios.moderar(id, 'rejeitado', ''); recado('Comentário rejeitado'); await mostrarComentarios(); if (rotaAtual() === 'painel') desenhar(); }
+    catch (e) { console.warn(e); b.disabled = false; recado('Não consegui rejeitar. Confira as regras do Firestore.', true); }
+  },
+  'com-apagar': async (id, b) => {
+    if (!usuario || !window.fbComentarios) return;
+    if (confirmar(b, 'Apagar?')) return;
+    b.disabled = true;
+    try { await window.fbComentarios.apagar(id); recado('Comentário apagado'); await mostrarComentarios(); if (rotaAtual() === 'painel') desenhar(); }
+    catch (e) { console.warn(e); b.disabled = false; recado(e?.code === 'permission-denied' ? 'Só o autor ou o dono apaga este comentário.' : 'Não consegui apagar.', true); }
+  },
+  'com-denunciar': async (id, b) => {
+    if (!usuario || !window.fbComentarios) return;
+    if (confirmar(b, 'Denunciar?')) return;
+    b.disabled = true;
+    try { await window.fbComentarios.denunciar(id); recado('Obrigado! O comentário foi enviado para moderação.'); await mostrarComentarios(); }
+    catch (e) { console.warn(e); b.disabled = false; recado(e?.code === 'permission-denied' ? 'Não consegui denunciar. O dono precisa publicar as regras novas.' : 'Não consegui denunciar.', true); }
+  },
+  /* fila de moderação do painel */
+  'cm-atualizar': () => { comentariosPendentes = null; carregarComentariosPendentes(); },
+  'cm-aprovar': async (id, b) => {
+    if (!dono() || !window.fbComentarios) return;
+    b.disabled = true;
+    try { await window.fbComentarios.moderar(id, 'aprovado', ''); recado('Comentário aprovado'); comentariosPendentes = null; carregarComentariosPendentes(); }
+    catch (e) { console.warn(e); b.disabled = false; recado('Não consegui aprovar. Confira as regras do Firestore.', true); }
+  },
+  'cm-rejeitar': async (id, b) => {
+    if (!dono() || !window.fbComentarios) return;
+    if (confirmar(b, 'Rejeitar?')) return;
+    b.disabled = true;
+    try { await window.fbComentarios.moderar(id, 'rejeitado', ''); recado('Comentário rejeitado'); comentariosPendentes = null; carregarComentariosPendentes(); }
+    catch (e) { console.warn(e); b.disabled = false; recado('Não consegui rejeitar. Confira as regras do Firestore.', true); }
+  },
+  'cm-apagar': async (id, b) => {
+    if (!dono() || !window.fbComentarios) return;
+    if (confirmar(b, 'Apagar?')) return;
+    b.disabled = true;
+    try { await window.fbComentarios.apagar(id); recado('Comentário apagado'); comentariosPendentes = null; carregarComentariosPendentes(); }
+    catch (e) { console.warn(e); b.disabled = false; recado('Não consegui apagar.', true); }
+  }
 };
 
 /* ===== Biblioteca: gerenciador de downloads ===== */
@@ -2266,6 +2520,8 @@ function desenhar() {
   else if (r === 'painel') telaPainel();
   else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, ia: telaIA, carteira: telaCarteira, launcher: telaLauncher, enviar: telaEnviar })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
   efeitosDaTela(nova);
+  clearTimeout(window._slideTimer);
+  if (document.querySelector('#banner')) window._slideTimer = setTimeout(() => { if (document.querySelector('#banner') && !document.hidden && !document.querySelector('.luz')) passarSlide(1); }, 7000);
   if (rolagemPendente && !(r === 'painel' && restaurando)) { const y = rolagemPendente; rolagemPendente = 0; requestAnimationFrame(() => rolarInstantaneo(y)); }
 }
 
@@ -2425,7 +2681,7 @@ function partida() {
 }
 
 /* ===== Painel: publicar, editar e enviar para a internet ===== */
-let aba = ['meus', 'aprovacoes', 'lonely', 'financeiro', 'configurar'].includes(guardado('aba')) ? guardado('aba') : 'publicar', rascunho = null, ocupado = false;
+let aba = ['meus', 'aprovacoes', 'comentarios', 'lonely', 'financeiro', 'configurar'].includes(guardado('aba')) ? guardado('aba') : 'publicar', rascunho = null, ocupado = false;
 const CAMPOS_GUARDADOS = ['c-titulo', 'c-chamada', 'c-frase', 'c-motivos', 'c-youtube', 'c-apoio', 'c-usuario', 'c-repo']; // chaves e token ficam de fora
 
 /* ===== Rascunho: gravado neste aparelho (IndexedDB), preso à conta que criou ===== */
@@ -2486,10 +2742,29 @@ function telaPainel() {
   $('#tela').innerHTML = `${titulo('mais', 'Painel do criador')}
   ${PREVIA ? '<div class="aviso">Esta é a prévia de teste. O que você publicar aqui fica só neste navegador. Para o público ver, use os arquivos do site que você recebeu.</div>'
     : naoEnviados ? `<div class="aviso"><span>${naoEnviados} ${naoEnviados === 1 ? 'alteração ainda não está' : 'alterações ainda não estão'} na internet.</span><button class="btn cheio peq" data-acao="enviar">Publicar na internet</button></div>` : ''}
-  <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['aprovacoes', rotuloAprovacoes()], ['lonely', 'Lonely AI'], ['financeiro', 'Financeiro' + (abertosFin() ? ` (${abertosFin()})` : '')], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
+  <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['aprovacoes', rotuloAprovacoes()], ['comentarios', 'Comentários'], ['lonely', 'Lonely AI'], ['financeiro', 'Financeiro' + (abertosFin() ? ` (${abertosFin()})` : '')], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
   const c = $('#aba');
-  if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'financeiro') c.innerHTML = abaFinanceiro(); else if (aba === 'lonely') c.innerHTML = abaLonely(); else if (aba === 'aprovacoes') c.innerHTML = abaAprovacoes(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
+  if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'financeiro') c.innerHTML = abaFinanceiro(); else if (aba === 'lonely') c.innerHTML = abaLonely(); else if (aba === 'aprovacoes') c.innerHTML = abaAprovacoes(); else if (aba === 'comentarios') c.innerHTML = abaComentarios(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
   CAMPOS_GUARDADOS.forEach(id => { const v = daAba('campo:' + id), e = $('#' + id); if (e && v != null) e.value = v; });
+}
+
+/* ----- painel do ADM: fila de moderação de comentários (só o dono do site) ----- */
+let comentariosPendentes = null;
+function abaComentarios() {
+  queueMicrotask(carregarComentariosPendentes);
+  return `<div class="bloco"><h3>Moderação de comentários</h3><p>Comentários que o filtro marcou como suspeitos ou que foram denunciados. Aprove para publicar ou rejeite para esconder. Só você vê esta fila — o público nunca vê o que está aqui.</p></div><div id="fila-comentarios">${filaComentariosHtml()}</div>`;
+}
+function filaComentariosHtml() {
+  if (!comentariosPendentes) return '<div class="vazio">Carregando comentários...</div>';
+  if (comentariosPendentes === 'erro') return '<div class="vazio">Não consegui carregar. Publique as regras novas do Firestore e tente de novo.<button class="btn" data-acao="cm-atualizar">Tentar de novo</button></div>';
+  if (!comentariosPendentes.length) return '<div class="vazio">Nenhum comentário esperando moderação.</div>';
+  return `<div class="lista">${comentariosPendentes.map(c => { const j = acharJogo(c.jogoId); return `<article class="item"><div class="nome"><b>${h(j?.nome || c.jogoId)}</b><small>${h(c.nome)} · ${c.criadoMs ? horaDe(c.criadoMs) : 'agora mesmo'}${c.motivo ? ' · motivo: ' + h(rotuloMotivo[c.motivo] || c.motivo) : ''}</small><small>${h(c.texto)}</small></div><div class="acoes"><a class="btn peq" href="#jogo-${h(c.jogoId)}">Ver jogo</a><button class="btn cheio peq" data-acao="cm-aprovar" data-v="${h(c.id)}">Aprovar</button><button class="btn peq perigo" data-acao="cm-rejeitar" data-v="${h(c.id)}">Rejeitar</button><button class="btn peq perigo" data-acao="cm-apagar" data-v="${h(c.id)}">Apagar</button></div></article>`; }).join('')}</div>`;
+}
+async function carregarComentariosPendentes() {
+  if (!dono() || !window.fbComentarios) return;
+  try { comentariosPendentes = await window.fbComentarios.pendentes(); }
+  catch (e) { console.warn(e); comentariosPendentes = 'erro'; }
+  const caixa = $('#fila-comentarios'); if (caixa && rotaAtual() === 'painel' && aba === 'comentarios') caixa.innerHTML = filaComentariosHtml();
 }
 
 function abaPublicar(c) {
@@ -3197,7 +3472,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar'];
+const SO_CRIADOR = ['aba', 'manual', 'ligar-ia', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-ia', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'frase-ia', 'testar-ia', 'adm-modo', 'adm-pausa', 'adm-aprovar', 'adm-desfazer', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar', 'com-aprovar', 'com-rejeitar', 'cm-aprovar', 'cm-rejeitar', 'cm-apagar'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -3543,10 +3818,22 @@ function abertura() {
   if (MENOS_MOVIMENTO.matches || guardado('efeitos') || daAba('abertura')) return;
   naAba('abertura', '1');
   const d = document.createElement('div'); d.id = 'abertura'; d.setAttribute('aria-hidden', 'true');
-  d.innerHTML = `<div class="abre-leite">${leite()}</div><small>Lønely Labs apresenta</small><strong>Lonely<b>.exe</b></strong><div class="barra"><i></i></div><small>Preparando os jogos...</small>`;
+  let timer = null;
+  d.innerHTML = `<div class="fala-lo" id="fala-lo">Oi! Eu sou a Lo Exe!</div><div class="abre-leite" role="button" tabindex="0" aria-label="Mascote Lo Exe, toque para interagir">${leite()}</div><small>Lønely Labs apresenta</small><strong>Lonely<b>.exe</b></strong><div class="barra"><i></i></div><small>Preparando os jogos...</small><small class="dica-lo">Toque na mascote — tocar fora pula</small>`;
   document.body.append(d);
   const sair = () => { d.classList.add('sai'); setTimeout(() => d.remove(), 650); };
-  d.onclick = sair; setTimeout(sair, 1700);
+  const adiar = () => { clearTimeout(timer); timer = setTimeout(sair, 1500); };
+  timer = setTimeout(sair, 1700);
+  const interagir = () => {
+    const mascote = d.querySelector('.abre-leite');
+    mascote.classList.remove('pulando'); void mascote.offsetWidth; mascote.classList.add('pulando');
+    mascote.classList.add('rapido'); setTimeout(() => mascote.classList.remove('rapido'), 1200);
+    interagirLeite(mascote.querySelector('.leite') || mascote);
+    adiar();
+  };
+  d.querySelector('.abre-leite').addEventListener('click', e => { e.stopPropagation(); interagir(); });
+  d.querySelector('.abre-leite').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); interagir(); } });
+  d.onclick = e => { if (!e.target.closest('.abre-leite')) sair(); };
 }
 
 function ligarEfeitos() {
@@ -4000,6 +4287,39 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['nota'])
         && request.resource.data.nota is int
         && request.resource.data.nota >= 1 && request.resource.data.nota <= 5;
+    }
+
+    // Comentários: quem tem conta comenta. O filtro anti-spam roda no navegador e manda o
+    // suspeito para 'pendente'; as regras garantem que ninguém publica direto como 'rejeitado',
+    // que o texto tem de 2 a 500 caracteres e que só o dono aprova/rejeita. O autor apaga o
+    // próprio; qualquer pessoa logada pode denunciar (só manda o comentário para 'pendente').
+    // Atenção: a moderação de terceiros é só do dono do site — a regra não consegue validar
+    // o "dono do jogo" sem ler o documento do jogo, então o autor do jogo da comunidade
+    // não aprova comentários de outras pessoas (ele pode denunciar e apagar os próprios).
+    match /comentarios/{comentario} {
+      function valido(d) {
+        return d.keys().hasOnly(['jogoId', 'uid', 'nome', 'texto', 'criadoEm', 'status', 'motivo'])
+          && d.jogoId is string && d.jogoId.size() >= 1 && d.jogoId.size() <= 120
+          && d.uid == request.auth.uid
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 40
+          && d.texto is string && d.texto.size() >= 2 && d.texto.size() <= 500
+          && d.status in ['aprovado', 'pendente']
+          && d.motivo is string && d.motivo.size() <= 20
+          && d.criadoEm == request.time;
+      }
+      allow read: if criador()
+        || resource.data.status == 'aprovado'
+        || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null && valido(request.resource.data);
+      allow update: if criador()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo'])
+          && request.resource.data.status in ['aprovado', 'rejeitado', 'pendente']
+        || (request.auth != null
+          && resource.data.status == 'aprovado'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo'])
+          && request.resource.data.status == 'pendente'
+          && request.resource.data.motivo == 'denunciado');
+      allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
     }
 
     // Configuração pública da loja: divisão, chave Pix para pagar e saque mínimo. Só o dono muda.
@@ -5371,31 +5691,200 @@ function festaFantasma() {
   setTimeout(() => f.remove(), 3600);
   recado('Você invocou o fantasma da Lønely Labs!');
 }
-// easter egg 4: 3 toques rápidos no banner (fora de botões/links) — chuva de estrelas
-let toquesBanner = [];
-function chuvaEstrelas() {
-  if (semEfeitos() || document.hidden) { recado('Chuva de estrelas!'); return; }
-  const palco = document.createElement('div'); palco.className = 'chuva'; palco.setAttribute('aria-hidden', 'true');
-  document.body.append(palco);
-  for (let i = 0; i < 28; i++) {
-    const s = document.createElement('i');
-    s.style.left = Math.random() * 100 + 'vw';
-    palco.append(s);
-    s.animate([
-      { transform: 'translateY(-24px) rotate(0deg)', opacity: 0 },
-      { transform: `translateY(${innerHeight * .4}px) rotate(180deg)`, opacity: 1, offset: .3 },
-      { transform: `translateY(${innerHeight + 40}px) rotate(360deg)`, opacity: 0 }
-    ], { duration: 1100 + Math.random() * 1100, easing: 'cubic-bezier(.3,.6,.4,1)' }).onfinish = () => s.remove();
-  }
-  setTimeout(() => palco.remove(), 2600);
-  recado('Chuva de estrelas!');
+// (removido a pedido do Kaique: 3 toques no banner não disparam mais a chuva de estrelas)
+
+/* =====================================================================
+   LEITE 100 (2026-12-06): 100 interações da mascote Lo Exe.
+   Cada toque numa caixa de leite (.leite) dispara a próxima da lista,
+   em ordem cíclica 1..100, contador só nesta aba (sessionStorage).
+   Sem balão de texto, sem som, tudo temporário e reversível.
+   ===================================================================== */
+const LO_PARTICULAS = {
+  estrela: { s: '★', cores: ['#ffd166', '#ffffff', '#c084fc'], subir: false },
+  coracao: { s: '♥', cores: ['#ff6b8a', '#ff2e63', '#c084fc'], subir: true },
+  bolha: { s: '○', cores: ['#3fe6ff', '#a5f3fc', '#ffffff'], subir: true },
+  neve: { s: '❄', cores: ['#ffffff', '#dbeafe'], subir: false },
+  faisca: { s: '✦', cores: ['#ffd166', '#ffea00', '#ffffff'], subir: false },
+  moeda: { s: '●', cores: ['#ffd166', '#f59e0b'], subir: false },
+  petala: { s: '', cores: ['#ff6b8a', '#c084fc', '#2ee58a'], subir: false, quadrado: true },
+  gota: { s: '●', cores: ['#3fe6ff', '#2563eb'], subir: false },
+  poeira: { s: '·', cores: ['#c084fc', '#ffffff', '#ffd166'], subir: true },
+  nota: { s: '♪', cores: ['#c084fc', '#ffd166', '#2ee58a'], subir: true },
+  cometa: { s: '✦', cores: ['#ffffff', '#ffd166'], subir: false },
+  cubo: { s: '', cores: ['#a855f7', '#2ee58a', '#ffd166', '#ff6b8a'], subir: false, quadrado: true }
+};
+function loAnimar(el, frames, dur = 800, ease = 'ease-in-out') {
+  if (semEfeitos() || !el?.animate) return;
+  try { el.animate(frames, { duration: dur, easing: ease }); } catch (e) { console.warn(e); }
 }
+function loFiltro(el, filtro, ms = 2000) {
+  if (!el) return; const antes = el.style.filter; el.style.filter = filtro;
+  setTimeout(() => { el.style.filter = antes; }, ms);
+}
+function loCorpo(classe, ms = 2500) {
+  document.body.classList.add(classe);
+  setTimeout(() => document.body.classList.remove(classe), ms);
+}
+function loParticulas(tipo, n = 26) {
+  if (semEfeitos() || document.hidden) return;
+  const cfg = LO_PARTICULAS[tipo] || LO_PARTICULAS.estrela;
+  const palco = document.createElement('div'); palco.className = 'lo-particulas'; palco.setAttribute('aria-hidden', 'true');
+  document.body.append(palco);
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    const cor = cfg.cores[i % cfg.cores.length], tam = 12 + Math.random() * 18, x = Math.random() * 100;
+    p.style.cssText = `left:${x}vw;color:${cor};font-size:${tam}px;${cfg.quadrado ? `width:${tam * .7}px;height:${tam * .7}px;background:${cor};border-radius:3px;` : ''}`;
+    if (cfg.s) p.textContent = cfg.s;
+    palco.append(p);
+    const dx = (Math.random() - .5) * 120;
+    if (cfg.subir) p.animate([
+      { transform: `translate(0, 0) rotate(0deg)`, top: '105vh', opacity: 0 },
+      { transform: `translate(${dx}px, -30vh) rotate(200deg)`, top: '60vh', opacity: 1, offset: .3 },
+      { transform: `translate(${dx * 1.4}px, -105vh) rotate(360deg)`, top: '-5vh', opacity: 0 }
+    ], { duration: 1400 + Math.random() * 1000, easing: 'ease-out' }).onfinish = () => p.remove();
+    else p.animate([
+      { transform: `translate(0, 0) rotate(0deg)`, top: '-24px', opacity: 0 },
+      { transform: `translate(${dx}px, 40vh) rotate(180deg)`, top: '40vh', opacity: 1, offset: .3 },
+      { transform: `translate(${dx * 1.4}px, 105vh) rotate(360deg)`, top: '105vh', opacity: 0 }
+    ], { duration: 1300 + Math.random() * 1100, easing: 'cubic-bezier(.3,.6,.4,1)' }).onfinish = () => p.remove();
+  }
+  setTimeout(() => palco.remove(), 2800);
+}
+function loAnel(el) {
+  if (semEfeitos() || !el?.getBoundingClientRect) return;
+  const r = el.getBoundingClientRect(), a = document.createElement('div'); a.className = 'lo-anel';
+  a.style.left = (r.left + r.width / 2 - 40) + 'px'; a.style.top = (r.top + r.height / 2 - 40) + 'px';
+  document.body.append(a);
+  a.animate([{ transform: 'scale(.4)', opacity: 1 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => a.remove();
+  setTimeout(() => a.remove(), 1000);
+}
+function loTema(tema, ms = 3000) {
+  const html = document.documentElement, antes = html.dataset.theme || '';
+  html.dataset.theme = tema;
+  setTimeout(() => { if (antes) html.dataset.theme = antes; else delete html.dataset.theme; }, ms);
+}
+const LEITE_FX = [
+  { nome: 'Pular alto', fx: el => loAnimar(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-70px)', offset: .5 }, { transform: 'translateY(0)' }], 700, 'ease-out') },
+  { nome: 'Girar rápido', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], 800) },
+  { nome: 'Girar ao contrário', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-360deg)' }], 800) },
+  { nome: 'Balançar', fx: el => loAnimar(el, [{ transform: 'rotate(-12deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-12deg)' }, { transform: 'rotate(0deg)' }], 900) },
+  { nome: 'Tremer', fx: el => loAnimar(el, [{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(0)' }], 500, 'linear') },
+  { nome: 'Quicar 3 vezes', fx: el => loAnimar(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-30px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-30px)' }, { transform: 'translateY(0)' }, { transform: 'translateY(-30px)' }, { transform: 'translateY(0)' }], 900) },
+  { nome: 'Flutuar', fx: el => loAnimar(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-18px)' }, { transform: 'translateY(0)' }], 1200) },
+  { nome: 'Cair e voltar', fx: el => loAnimar(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(60px) rotate(8deg)', offset: .5 }, { transform: 'translateY(0)' }], 800) },
+  { nome: 'Cambalhota', fx: el => loAnimar(el, [{ transform: 'rotateX(0deg)' }, { transform: 'rotateX(360deg)' }], 900) },
+  { nome: 'Encolher e crescer', fx: el => loAnimar(el, [{ transform: 'scale(1)' }, { transform: 'scale(.6)', offset: .4 }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], 900) },
+  { nome: 'Inclinar para a esquerda', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(-25deg)' }, { transform: 'rotate(0deg)' }], 700) },
+  { nome: 'Inclinar para a direita', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(25deg)' }, { transform: 'rotate(0deg)' }], 700) },
+  { nome: 'Dançar', fx: el => loAnimar(el, [{ transform: 'rotate(-15deg) translateX(-8px)' }, { transform: 'rotate(15deg) translateX(8px)' }, { transform: 'rotate(-15deg) translateX(-8px)' }, { transform: 'rotate(0deg) translateX(0)' }], 900) },
+  { nome: 'Giro 3D duplo', fx: el => loAnimar(el, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(720deg)' }], 1100) },
+  { nome: 'Pular e girar', fx: el => loAnimar(el, [{ transform: 'translateY(0) rotate(0deg)' }, { transform: 'translateY(-50px) rotate(360deg)' }, { transform: 'translateY(0) rotate(360deg)' }], 900) },
+  { nome: 'Pêndulo', fx: el => loAnimar(el, [{ transform: 'rotate(-20deg)', transformOrigin: 'top center' }, { transform: 'rotate(20deg)', transformOrigin: 'top center' }, { transform: 'rotate(0deg)', transformOrigin: 'top center' }], 1000) },
+  { nome: 'Deslizar para a esquerda', fx: el => loAnimar(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(-80px)' }, { transform: 'translateX(0)' }], 800) },
+  { nome: 'Deslizar para a direita', fx: el => loAnimar(el, [{ transform: 'translateX(0)' }, { transform: 'translateX(80px)' }, { transform: 'translateX(0)' }], 800) },
+  { nome: 'Subir e descer suave', fx: el => loAnimar(el, [{ transform: 'translateY(0)' }, { transform: 'translateY(-25px)' }, { transform: 'translateY(0)' }], 1400) },
+  { nome: 'Rodopio duplo', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(720deg)' }], 1200) },
+  { nome: 'Arco-íris', fx: el => loAnimar(el, [{ filter: 'hue-rotate(0deg)' }, { filter: 'hue-rotate(360deg)' }], 1500) },
+  { nome: 'Ficar rosa', fx: el => loFiltro(el, 'hue-rotate(300deg) saturate(2)') },
+  { nome: 'Ficar verde', fx: el => loFiltro(el, 'hue-rotate(90deg) saturate(1.8)') },
+  { nome: 'Ficar azul', fx: el => loFiltro(el, 'hue-rotate(200deg) saturate(1.8)') },
+  { nome: 'Ficar dourado', fx: el => loFiltro(el, 'sepia(1) saturate(3) hue-rotate(-10deg)') },
+  { nome: 'Brilhar', fx: el => loFiltro(el, 'drop-shadow(0 0 24px #ffffff) brightness(1.4)') },
+  { nome: 'Neon roxo', fx: el => loFiltro(el, 'drop-shadow(0 0 18px #a855f7) drop-shadow(0 0 34px #8b2cff)') },
+  { nome: 'Inverter cores', fx: el => loFiltro(el, 'invert(1)') },
+  { nome: 'Preto e branco', fx: el => loFiltro(el, 'grayscale(1)') },
+  { nome: 'Sépia', fx: el => loFiltro(el, 'sepia(1)') },
+  { nome: 'Piscar', fx: el => loAnimar(el, [{ opacity: 1 }, { opacity: .2 }, { opacity: 1 }, { opacity: .2 }, { opacity: 1 }], 800) },
+  { nome: 'Ficar ciano', fx: el => loFiltro(el, 'hue-rotate(160deg) saturate(2)') },
+  { nome: 'Ficar laranja', fx: el => loFiltro(el, 'hue-rotate(-40deg) saturate(2)') },
+  { nome: 'Ficar vermelho', fx: el => loFiltro(el, 'hue-rotate(-70deg) saturate(2)') },
+  { nome: 'Brilho pulsante', fx: el => loAnimar(el, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.8)' }, { filter: 'brightness(1)' }], 900) },
+  { nome: 'Sombra colorida', fx: el => loFiltro(el, 'drop-shadow(0 12px 20px #ff6b8a)') },
+  { nome: 'Contorno brilhante', fx: el => loFiltro(el, 'drop-shadow(0 0 12px #c084fc) drop-shadow(0 0 26px #a855f7)') },
+  { nome: 'Fantasma', fx: el => loAnimar(el, [{ opacity: 1 }, { opacity: .35 }, { opacity: 1 }], 1200) },
+  { nome: 'Saturação máxima', fx: el => loFiltro(el, 'saturate(3) contrast(1.2)') },
+  { nome: 'Matiz girando', fx: el => loAnimar(el, [{ filter: 'hue-rotate(0deg)' }, { filter: 'hue-rotate(360deg)' }], 2500) },
+  { nome: 'Confete', fx: el => confeteEm(el) },
+  { nome: 'Anéis de luz', fx: el => { loAnel(el); setTimeout(() => loAnel(el), 250); } },
+  { nome: 'Corações subindo', fx: () => loParticulas('coracao', 24) },
+  { nome: 'Bolhas subindo', fx: () => loParticulas('bolha', 24) },
+  { nome: 'Neve caindo', fx: () => loParticulas('neve', 30) },
+  { nome: 'Fogos de artifício', fx: el => { confeteEm(el); setTimeout(() => confeteEm(document.querySelector('.banner')), 250); setTimeout(() => confeteEm(document.querySelector('.logo')), 500); } },
+  { nome: 'Faíscas', fx: () => loParticulas('faisca', 28) },
+  { nome: 'Onda na tela', fx: () => loAnimar(document.querySelector('#tela'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-12px)' }, { transform: 'translateY(0)' }], 700) },
+  { nome: 'Zoom na página', fx: () => loCorpo('lo-zoom-tela', 2000) },
+  { nome: 'Chuva de moedas', fx: () => loParticulas('moeda', 26) },
+  { nome: 'Pétalas caindo', fx: () => loParticulas('petala', 26) },
+  { nome: 'Gotas d’água', fx: () => loParticulas('gota', 24) },
+  { nome: 'Poeira mágica', fx: () => loParticulas('poeira', 30) },
+  { nome: 'Estrelas ao redor', fx: el => { loParticulas('estrela', 14); loAnel(el); } },
+  { nome: 'Anéis expandindo', fx: el => { loAnel(el); setTimeout(() => loAnel(el), 200); } },
+  { nome: 'Explosão de cores', fx: el => { confeteEm(el); loCorpo('lo-arcoiris', 1500); } },
+  { nome: 'Chuva de cubos', fx: () => loParticulas('cubo', 28) },
+  { nome: 'Notas musicais', fx: () => loParticulas('nota', 20) },
+  { nome: 'Cometas', fx: () => loParticulas('cometa', 18) },
+  { nome: 'Aurora no fundo', fx: () => loCorpo('lo-aurora', 3000) },
+  { nome: 'Tema claro por 3s', fx: () => loTema('light') },
+  { nome: 'Tema escuro por 3s', fx: () => loTema('dark') },
+  { nome: 'Fundo gradiente animado', fx: () => loCorpo('lo-arcoiris', 3000) },
+  { nome: 'Cards flutuando', fx: () => loCorpo('lo-cards-flutuar', 2500) },
+  { nome: 'Fonte maior', fx: () => loCorpo('lo-fonte-grande', 3000) },
+  { nome: 'Fonte menor', fx: () => loCorpo('lo-fonte-pequena', 3000) },
+  { nome: 'Espelhar a tela', fx: () => loCorpo('lo-espelho', 2000) },
+  { nome: 'Girar a página 2°', fx: () => loCorpo('lo-girar2', 2000) },
+  { nome: 'Girar a página -2°', fx: () => loCorpo('lo-girar-2', 2000) },
+  { nome: 'Modo retrô', fx: () => loCorpo('lo-retro', 3000) },
+  { nome: 'Tudo redondo', fx: () => loCorpo('lo-redondo', 3000) },
+  { nome: 'Esconder o menu', fx: () => loCorpo('lo-sem-menu', 2000) },
+  { nome: 'Menu balançando', fx: () => loCorpo('lo-menu-danca', 2000) },
+  { nome: 'Banner dançando', fx: () => loCorpo('lo-banner-danca', 2500) },
+  { nome: 'Cards girando', fx: () => loCorpo('lo-cards-giro', 2000) },
+  { nome: 'Botões pulsando', fx: () => loCorpo('lo-botoes-pulso', 2500) },
+  { nome: 'Busca brilhando', fx: () => loCorpo('lo-busca-brilho', 2500) },
+  { nome: 'Título gigante', fx: () => loCorpo('lo-titulo-gigante', 2000) },
+  { nome: 'Tela subindo', fx: () => loAnimar(document.querySelector('#tela'), [{ transform: 'translateY(0)' }, { transform: 'translateY(-20px)' }, { transform: 'translateY(0)' }], 700) },
+  { nome: 'Cards em 3D', fx: () => loCorpo('lo-cards-3d', 2500) },
+  { nome: 'Inverter a tela', fx: () => loCorpo('lo-inverter-tela', 2000) },
+  { nome: 'Tela em preto e branco', fx: () => loCorpo('lo-pb-tela', 2500) },
+  { nome: 'Tela sépia', fx: () => loCorpo('lo-sepia-tela', 2500) },
+  { nome: 'Tela com matiz girando', fx: () => loCorpo('lo-matiz-tela', 2500) },
+  { nome: 'Tela tremendo', fx: () => loCorpo('lo-treme-tela', 1200) },
+  { nome: 'Tela com zoom suave', fx: () => loAnimar(document.body, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], 1000) },
+  { nome: 'Fundo estrelado extra', fx: () => { loParticulas('estrela', 40); loCorpo('lo-aurora', 3000); } },
+  { nome: 'Grade neon no fundo', fx: () => loCorpo('lo-grade-neon', 3000) },
+  { nome: 'Mascote gigante', fx: el => loAnimar(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.8)' }, { transform: 'scale(1)' }], 1200) },
+  { nome: 'Mascote minúsculo', fx: el => loAnimar(el, [{ transform: 'scale(1)' }, { transform: 'scale(.4)' }, { transform: 'scale(1)' }], 1200) },
+  { nome: 'Mascote de cabeça para baixo', fx: el => loAnimar(el, [{ transform: 'rotate(0deg)' }, { transform: 'rotate(180deg)' }, { transform: 'rotate(180deg)', offset: .7 }, { transform: 'rotate(360deg)' }], 1600) },
+  { nome: 'Mascote com aura', fx: el => loFiltro(el, 'drop-shadow(0 0 30px #ffd166) brightness(1.3)') },
+  { nome: 'Topo em vidro intenso', fx: () => loCorpo('lo-topo-vidro', 3000) },
+  { nome: 'Topo sumindo e voltando', fx: () => loCorpo('lo-topo-some', 1800) },
+  { nome: 'Sombra gigante', fx: el => loFiltro(el, 'drop-shadow(0 30px 30px rgba(0,0,0,.65))') },
+  { nome: 'Girar o banner', fx: () => loAnimar(document.querySelector('.banner'), [{ transform: 'rotate(0deg)' }, { transform: 'rotate(2deg)' }, { transform: 'rotate(-2deg)' }, { transform: 'rotate(0deg)' }], 900) },
+  { nome: 'Cards em cascata', fx: () => document.querySelectorAll('.carta').forEach((c, i) => setTimeout(() => loAnimar(c, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(360deg)' }], 700), i * 60)) },
+  { nome: 'Pulsar o site inteiro', fx: () => loAnimar(document.body, [{ transform: 'scale(1)' }, { transform: 'scale(1.02)' }, { transform: 'scale(1)' }], 900) },
+  { nome: 'Respirar fundo', fx: el => loAnimar(el, [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.1)', filter: 'brightness(1.3)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], 2000) },
+  { nome: 'Grande final', fx: el => { loCorpo('lo-arcoiris', 3000); confeteEm(el); loParticulas('estrela', 30); loAnimar(el, [{ transform: 'translateY(0) rotate(0deg)' }, { transform: 'translateY(-60px) rotate(360deg)' }, { transform: 'translateY(0) rotate(360deg)' }], 1000); } }
+];
+let leiteIdx = 0;
+try { leiteIdx = +sessionStorage.getItem('lonely-leite-n') || 0; } catch (e) {}
+function interagirLeite(el) {
+  if (semEfeitos()) return;
+  const mascote = el?.closest ? (el.closest('.leite') || el) : el;
+  if (!mascote) return;
+  const entrada = LEITE_FX[leiteIdx % LEITE_FX.length];
+  leiteIdx++;
+  try { sessionStorage.setItem('lonely-leite-n', String(leiteIdx)); } catch (e) {}
+  try { entrada.fx(mascote); } catch (e) { console.warn(e); }
+}
+// Toque numa caixa de leite (logo, carregamento e entrar): próxima das 100.
+// A abertura trata o próprio toque (para adiar o fechamento); o logo
+// navega normalmente para #inicio — a interação acontece junto.
 document.addEventListener('click', e => {
-  if (e.target.closest?.('a, button, input, textarea, select')) return;
-  if (!e.target.closest?.('#banner')) return;
-  const agora = Date.now(); toquesBanner = toquesBanner.filter(t => agora - t < 2000); toquesBanner.push(agora);
-  if (toquesBanner.length >= 3) { toquesBanner = []; chuvaEstrelas(); }
+  const alvo = e.target.closest?.('.leite');
+  if (!alvo || alvo.closest('#abertura')) return;
+  interagirLeite(alvo);
 });
+
 partida();
 </script>
 </body>
