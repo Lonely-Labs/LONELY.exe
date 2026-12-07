@@ -256,7 +256,41 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   const buscar = async (...filtros) => (await getDocs(query(collection(db, 'envios'), ...filtros))).docs.map(ler);
 
   // ⚠️ TROQUE PELO LINK DO SEU WORKER DA CLOUDFLARE AQUI ⚠️
-  const WORKER_URL = 'https://lonelypagamento.kaiquecaldeira600.workers.dev'; 
+  const WORKER_URL = 'https://lonelypagamento.kaiquecaldeira600.workers.dev';
+
+  // UPLOAD EM PARTES (multipart do Backblaze B2). Até 100 MB o arquivo vai num PUT único;
+  // acima disso ele é fatiado em partes de 100 MB (o B2 aceita no máximo 5 GB por PUT único,
+  // então 10 GB só é possível em partes; o B2 aceita até 10.000 partes por arquivo).
+  const B2_PARTE_BYTES = 100 * 1048576;
+  const hexSha1 = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-1', buf))].map(b => b.toString(16).padStart(2, '0')).join('');
+  // Chama uma rota do Worker com o token do Firebase (mesmo padrão do /b2/upload).
+  const b2Chamar = async (rota, corpo, sinal) => {
+    const token = await window.fb.token();
+    const resp = await fetch(`${WORKER_URL}${rota}`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+      ...(sinal ? { signal: sinal } : {})
+    });
+    let j = {};
+    try { j = await resp.json(); } catch {}
+    if (!resp.ok) throw new Error(j.erro || `Falha no servidor (HTTP ${resp.status})`);
+    return j;
+  };
+  // PUT de uma parte no B2. `aoXhr` recebe o XHR para o cancelamento conseguir abortar.
+  const putParteB2 = (url, token, num, fatia, sha1, progresso, aoXhr) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    aoXhr?.(xhr);
+    xhr.open('PUT', url, true);
+    xhr.setRequestHeader('Authorization', token);
+    xhr.setRequestHeader('X-Bz-Part-Number', String(num));
+    xhr.setRequestHeader('X-Bz-Content-Sha1', sha1);
+    xhr.upload.onprogress = e => { if (e.lengthComputable) progresso(e.loaded); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve(xhr.getResponseHeader('X-Bz-Content-Sha1') || sha1) : reject(new Error('Erro B2 na parte ' + num + ': HTTP ' + xhr.status));
+    xhr.onerror = () => reject(new Error('Erro de rede na parte ' + num));
+    xhr.onabort = () => reject(new Error('Upload cancelado'));
+    xhr.send(fatia);
+  });
 
   window.fbEnvios = {
     publicados: () => buscar(where('estado', '==', 'aprovado'), limit(200)),
@@ -270,39 +304,98 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     recusar: (id, motivo) => updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }),
     apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); },
     
-    // ENVIO DIRETO PRO BACKBLAZE
+    // ENVIO DIRETO PRO BACKBLAZE: PUT único até 100 MB; acima disso, em partes de 100 MB
+    // (multipart do B2), com pausa de verdade, retomada e até 3 tentativas por parte.
     subir: (caminho, arquivo, nome, andamento) => {
-      let xhr = null;
-      let abortController = new AbortController();
+      // --- arquivos pequenos: PUT único, como antes (não muda nada para eles) ---
+      if (arquivo.size <= B2_PARTE_BYTES) {
+        let xhr = null;
+        let abortController = new AbortController();
+
+        const fim = (async () => {
+          const token = await window.fb.token();
+          const resp = await fetch(`${WORKER_URL}/b2/upload`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome: nome }),
+            signal: abortController.signal
+          });
+          if (!resp.ok) throw new Error('Falha ao autorizar upload no Worker');
+          const { url } = await resp.json();
+
+          return new Promise((resolve, reject) => {
+            xhr = new XMLHttpRequest();
+            xhr.open('PUT', url, true);
+            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+            xhr.upload.onprogress = (e) => { if (e.lengthComputable) andamento(e.loaded, e.total); };
+            xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('Erro B2: ' + xhr.status));
+            xhr.onerror = () => reject(new Error('Erro de rede ao enviar pro B2'));
+            xhr.onabort = () => reject(new Error('Upload cancelado'));
+            xhr.send(arquivo);
+          });
+        })();
+
+        return {
+          pausavel: false, // o PUT único não pode ser pausado: o botão some na tela
+          pausar: () => console.warn('Pausar indisponível no B2'),
+          continuar: () => console.warn('Continuar indisponível no B2'),
+          cancelar: () => { abortController.abort(); if (xhr) xhr.abort(); },
+          fim
+        };
+      }
+
+      // --- arquivos grandes: envio em partes (multipart do B2) ---
+      let pausado = false, cancelado = false, xhr = null;
+      let ctrl = new AbortController(), continua = null;
+      const esperar = () => new Promise(res => { continua = res; });
+      const acordar = () => { if (continua) { const c = continua; continua = null; c(); } };
 
       const fim = (async () => {
-        const token = await window.fb.token();
-        const resp = await fetch(`${WORKER_URL}/b2/upload`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nome: nome }),
-          signal: abortController.signal
-        });
-        if (!resp.ok) throw new Error('Falha ao autorizar upload no Worker');
-        const { url } = await resp.json();
-
-        return new Promise((resolve, reject) => {
-          xhr = new XMLHttpRequest();
-          xhr.open('PUT', url, true);
-          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-          xhr.upload.onprogress = (e) => { if (e.lengthComputable) andamento(e.loaded, e.total); };
-          xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('Erro B2: ' + xhr.status));
-          xhr.onerror = () => reject(new Error('Erro de rede ao enviar pro B2'));
-          xhr.onabort = () => reject(new Error('Upload cancelado'));
-          xhr.send(arquivo);
-        });
+        let fileId = null;
+        try {
+          const ini = await b2Chamar('/b2/iniciar', { nome, caminho, tamanho: arquivo.size }, ctrl.signal);
+          fileId = ini.fileId;
+          if (!fileId) throw new Error('O servidor não devolveu o arquivo para o envio em partes');
+          const totalPartes = Math.ceil(arquivo.size / B2_PARTE_BYTES), partes = [];
+          let enviado = 0;
+          for (let n = 1; n <= totalPartes; n++) {
+            if (cancelado) throw new Error('Upload cancelado');
+            while (pausado) { if (cancelado) throw new Error('Upload cancelado'); await esperar(); }
+            const inicio = (n - 1) * B2_PARTE_BYTES, fimParte = Math.min(arquivo.size, inicio + B2_PARTE_BYTES);
+            const fatia = arquivo.slice(inicio, fimParte);
+            const sha1 = await hexSha1(await fatia.arrayBuffer());
+            let sha1Servidor = null;
+            for (let tentativa = 1; tentativa <= 3; tentativa++) {
+              if (cancelado) throw new Error('Upload cancelado');
+              try {
+                const { url, token } = await b2Chamar('/b2/parte', { fileId, partNumber: n }, ctrl.signal);
+                sha1Servidor = await putParteB2(url, token, n, fatia, sha1, carregado => andamento(enviado + carregado, arquivo.size), x => { xhr = x; });
+                break;
+              } catch (e) {
+                if (cancelado || e.message === 'Upload cancelado') throw new Error('Upload cancelado');
+                if (tentativa === 3) throw new Error(`A parte ${n} de ${totalPartes} falhou 3 vezes: ${e.message || e}`);
+                await new Promise(r => setTimeout(r, 1000 * tentativa));
+              }
+            }
+            partes.push({ partNumber: n, sha1: sha1Servidor || sha1 });
+            enviado += fatia.size;
+            andamento(enviado, arquivo.size);
+          }
+          await b2Chamar('/b2/finalizar', { fileId, parts: partes }, ctrl.signal);
+          fileId = null; // finalizado: não precisa cancelar
+        } catch (e) {
+          // Se o envio morreu no meio, cancela o arquivo grande no B2 para não deixar
+          // partes órfãs ocupando espaço.
+          if (fileId) { try { await b2Chamar('/b2/cancelar', { fileId }); } catch {} }
+          throw e;
+        }
       })();
 
       return {
-        pausavel: false, // o envio para o B2 não pode ser pausado: o botão some na tela
-        pausar: () => console.warn('Pausar indisponível no B2'),
-        continuar: () => console.warn('Continuar indisponível no B2'),
-        cancelar: () => { abortController.abort(); if (xhr) xhr.abort(); },
+        pausavel: true, // em partes dá para pausar: o botão aparece na tela
+        pausar: () => { pausado = true; },
+        continuar: () => { pausado = false; acordar(); },
+        cancelar: () => { cancelado = true; pausado = false; ctrl.abort(); if (xhr) xhr.abort(); acordar(); },
         fim
       };
     },
@@ -1744,10 +1837,13 @@ const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().repla
 // Arquivo enviado junto com o site (Painel do criador) vai para o GitHub, que recusa arquivo acima de 100 MB
 // (e, perto de 400 MB, o navegador nem consegue preparar o envio). Acima disso o jogo precisa de um link.
 const LIMITE_ENVIO = 95 * 1048576;
-// O Storage do Firebase só funciona no plano Blaze (pago). Enquanto estiver false, o envio de jogos pelos
-// usuários é só por link e as fotos de perfil ficam desligadas. Depois de ativar o Storage e publicar o
-// storage.rules, troque para true.
+// O Storage do Firebase só funciona no plano Blaze (pago). Enquanto estiver false, as fotos de perfil
+// por arquivo ficam desligadas (só por link). Depois de ativar o Storage e publicar o storage.rules,
+// troque para true. O envio de jogos por arquivo NÃO depende dele: vai direto para o Backblaze B2
+// (o Worker da Cloudflare autoriza o upload e o navegador manda o arquivo por PUT), por isso tem
+// flag próprio — o Backblaze já está conectado e o Storage continua desligado.
 const STORAGE_ATIVO = false;
+const B2_ATIVO = true;
 /* valores que valem só para esta aba (rolagem, busca, campos digitados) */
 const daAba = k => { try { return sessionStorage.getItem('lonely-' + k); } catch { return null; } };
 const naAba = (k, v) => { try { v == null || v === '' ? sessionStorage.removeItem('lonely-' + k) : sessionStorage.setItem('lonely-' + k, v); } catch {} };
@@ -4504,7 +4600,7 @@ service cloud.firestore {
 }
 `;
 
-/* Storage: fotos de perfil e arquivos dos jogos enviados */
+/* Storage: fotos de perfil (o envio de jogos vai pelo Backblaze B2) */
 const regrasStorage = () => `rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
@@ -4651,7 +4747,7 @@ function abaFinanceiro() {
   <div id="financeiro" class="bloco-fin">${financeiroHtml()}</div>
   <div class="bloco"><h3>Regras do Firebase (faça isto primeiro)</h3><ol><li>Abra o <a class="link" href="https://console.firebase.google.com/project/lonelyexe/firestore/rules" target="_blank" rel="noopener">console do Firebase</a>, em <b>Firestore Database &gt; Regras</b>.</li><li>Guarde uma cópia das regras atuais.</li><li>Cole as de baixo no lugar e toque em <b>Publicar</b>. São elas que impedem alguém de se dar saldo, de liberar um jogo sem pagar ou de pegar o link de um jogo pago.</li></ol>
   <textarea class="regras" id="regras" readonly spellcheck="false" aria-label="Regras do Firestore">${h(regrasFirebase())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras">Copiar regras do Firestore</button></div>
-  <p>${STORAGE_ATIVO ? '' : '<b>Pode pular esta parte:</b> o Storage está desligado no site (STORAGE_ATIVO = false), então o envio de jogos é só por link e não precisa do plano Blaze. '}Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
+  <p>${STORAGE_ATIVO ? '' : '<b>Pode pular esta parte:</b> o Storage está desligado no site (STORAGE_ATIVO = false), então as fotos de perfil por arquivo continuam só por link. O envio de jogos por arquivo vai pelo Backblaze e não precisa do plano Blaze. '}Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
   <textarea class="regras" id="regras-storage" readonly spellcheck="false" aria-label="Regras do Storage">${h(regrasStorage())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras-storage">Copiar regras do Storage</button></div></div>`;
 }
 const copiar = async (texto, ok) => { try { await navigator.clipboard.writeText(texto); recado(ok); } catch { recado('Não consegui copiar. Selecione o texto e copie.', true); } };
@@ -5077,11 +5173,18 @@ document.addEventListener('submit', e => {
    Qualquer conta envia um jogo; ele só entra no catálogo depois que o
    ADM aprova. Quem garante isso são as regras do Firebase: o autor não
    aprova nem muda nada depois de enviar. Dados e imagens ficam no
-   Firestore; arquivos, no Storage, com um manifesto (nome, caminho,
+   Firestore; arquivos, no Backblaze B2, com um manifesto (nome, caminho,
    tamanho e SHA-256).
    ===================================================================== */
-// bytes: 5 TiB é o máximo de um objeto no Cloud Storage
-const LIMITE = { vagas: 5, arquivos: 4, bytes: 5 * 1024 ** 4, telas: 4 };
+// bytes: limite por arquivo no envio para o Backblaze B2. Até 100 MB o arquivo vai num PUT
+// único; acima disso ele é fatiado em partes de 100 MB (multipart do B2, com pausa e retomada),
+// então o teto é 10 GB por arquivo. O B2 aceita no máximo 5 GB por PUT único e até 10.000
+// partes por arquivo. Para jogos maiores que 10 GB, use um link.
+// SHA-256 do arquivo inteiro só é calculado até 1 GB (B2_SHA256_MAX): acima disso o cálculo
+// em JS levaria tempo demais e o envio ficaria preso nele — o registro fica sem SHA-256
+// e a aprovação confere baixando o arquivo, como já acontece quando ele está ausente.
+const B2_SHA256_MAX = 1024 * 1048576;
+const LIMITE = { vagas: 5, arquivos: 4, bytes: 10 * 1024 * 1048576, telas: 4 };
 const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const SHA_OK = /^[0-9a-f]{64}$/;
 const ESTADOS = { rascunho: 'Incompleto', pendente: 'Em análise', aprovado: 'Publicado', recusado: 'Recusado' };
@@ -5219,7 +5322,7 @@ function formularioEnvio() {
   ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
     <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Google Drive e Dropbox (o site troca por download direto), MediaFire, itch.io e outros</small></span></label>
-    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${STORAGE_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${STORAGE_ATIVO ? `Até ${LIMITE.arquivos} arquivos de até 5 TB cada (o máximo do Storage)` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
+    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até ${LIMITE.arquivos} arquivos de até 10 GB cada, enviados direto para o Backblaze, em partes de 100 MB, com barra de progresso. Dá para pausar e continuar. Arquivo grande é para PC com internet boa.` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
     : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Para um jogo com várias pastas, compacte tudo em um .zip. Não feche o site durante o envio.', envio.arquivos, true)}</div>
   <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
@@ -5243,7 +5346,7 @@ function conferirEnvio() {
   const imagens = [envio.capa, ...envio.telas].filter(Boolean);
   if (imagens.some(a => !/^image\/(png|jpeg|webp)$/.test(a.type))) return ['Use imagens PNG, JPG ou WEBP.', 'v-capa'];
   if (envio.telas.length > LIMITE.telas) return [`Escolha no máximo ${LIMITE.telas} capturas de tela.`, 'v-telas'];
-  if (envio.como !== 'link' && !STORAGE_ATIVO) return ['O envio de arquivos ainda não está disponível. Use um link de download.', 'v-link'];
+  if (envio.como !== 'link' && !B2_ATIVO) return ['O envio de arquivos ainda não está disponível. Use um link de download.', 'v-link'];
   const pr = precoDeTexto(c.preco);
   if (Number.isNaN(pr)) return ['Preço inválido. Use de R$ 1,00 a R$ 9.999,00, por exemplo 19,90, ou deixe vazio para grátis.', 'v-preco'];
   if (pr && envio.como !== 'link') return ['Jogo pago só pode ser enviado por link, para o download ficar protegido.', 'v-link'];
@@ -5252,7 +5355,7 @@ function conferirEnvio() {
     if (!envio.arquivos.length) return ['Escolha o arquivo do jogo.', 'v-arquivos'];
     if (envio.arquivos.length > LIMITE.arquivos) return [`Escolha no máximo ${LIMITE.arquivos} arquivos, ou compacte em um .zip.`, 'v-arquivos'];
     if (envio.arquivos.some(a => !a.size)) return ['Um dos arquivos está vazio.', 'v-arquivos'];
-    if (envio.arquivos.some(a => a.size > LIMITE.bytes)) return ['Cada arquivo pode ter no máximo 5 TB, o limite do Storage. Para jogos maiores, use um link.', 'v-arquivos'];
+    if (envio.arquivos.some(a => a.size > LIMITE.bytes)) return ['Cada arquivo pode ter no máximo 10 GB. Para jogos maiores, use um link.', 'v-arquivos'];
   }
   if (!envio.direitos) return ['Marque a declaração sobre os direitos do jogo.', 'v-direitos'];
   return null;
@@ -5271,6 +5374,7 @@ const erroDeEnvio = e => e instanceof Falha ? e.message
   : e?.code === 'permission-denied' ? `O Firebase recusou o envio${detalhe(e)}. Confira se as regras novas do Firestore foram publicadas.`
   : e?.code === 'storage/unauthorized' ? `O Storage recusou o arquivo${detalhe(e)}. Confira se as regras novas do Storage foram publicadas e se você aceitou a permissão para o Storage consultar o Firestore. Se não resolver, envie por link.`
   : String(e?.code).startsWith('storage/') ? `Não consegui enviar o arquivo${detalhe(e)}. O envio de arquivos pode não estar ativado neste site: tente usar um link.`
+  : String(e?.message || '').includes('Worker') ? 'Não consegui autorizar o envio no servidor (Worker). Confira a internet e tente de novo. Se continuar, avise o ADM ou envie por link.'
   : `Não consegui enviar${detalhe(e)}. Confira a internet e tente de novo.`;
 async function enviarJogo() {
   if (subindo) return;
@@ -5293,8 +5397,10 @@ async function enviarJogo() {
     for (const t of e.telas) telas.push(await fotoPequena(t, 960, 150000));
     const arquivos = [];
     for (const [i, a] of enviados.entries()) {
-      seguir(); passo(`Calculando a verificação de ${a.name}...`);
-      const sha256 = await sha256Arquivo(a, p => { seguir(); passo(subindo.texto, p, `${Math.round(p * 100)}%`); });
+      // Acima de 1 GB o SHA-256 do arquivo inteiro é pulado (lento demais em JS): o registro
+      // fica sem ele e a aprovação confere baixando o arquivo. O B2 confere cada parte pelo SHA-1.
+      const sha256 = a.size > B2_SHA256_MAX ? '' : await sha256Arquivo(a, p => { seguir(); passo(subindo.texto, p, `${Math.round(p * 100)}%`); });
+      if (a.size > B2_SHA256_MAX) { seguir(); passo(`Pulando a verificação de ${a.name} (arquivo grande demais para calcular)...`); }
       arquivos.push({ nome: a.name.slice(0, 120), caminho: `envios/${conta}/${vaga}/p${i}`, tamanho: a.size, sha256 });
     }
     seguir(); passo('Salvando os dados do jogo...');
@@ -5309,7 +5415,7 @@ async function enviarJogo() {
     if (telas.length) await etapa('salvar as capturas de tela', () => window.fbEnvios.guardarImagens(id, telas));
     for (const [i, a] of enviados.entries()) {
       seguir(); passo(`Enviando ${a.name}${enviados.length > 1 ? ` (${i + 1} de ${enviados.length})` : ''}`, 0, `0 de ${mb(a.size)}`);
-      const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e envie por link: o envio de arquivos pode não estar ativado.'); pintarEnvio(); }, 25000);
+      const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e tente de novo: pode ser a conexão ou o servidor de envio (Worker).'); pintarEnvio(); }, 25000);
       try {
         agora.tarefa = window.fbEnvios.subir(arquivos[i].caminho, a, arquivos[i].nome, (feito, total) => {
           if (feito > 0) { clearTimeout(parado); agora.dica = ''; }
@@ -5400,28 +5506,27 @@ async function testarEnvios(botao) {
   try {
     const meus = await passo('Ler a lista de envios da conta', () => F.meus(conta));
     if (meus.some(m => m.id === id)) { linhas.push(['erro', 'A vaga 5 da sua conta está ocupada. Apague esse envio e teste de novo.']); pintar(); return; }
-    // Com o Storage desligado, o teste usa um jogo por link e pula as etapas de arquivo.
-    await passo(`Criar um rascunho de teste (Firestore${STORAGE_ATIVO ? '' : ', por link'})`, () => F.criar(id, {
+    // Com o B2 desligado, o teste usa um jogo por link e pula as etapas de arquivo.
+    await passo(`Criar um rascunho de teste (Firestore${B2_ATIVO ? '' : ', por link'})`, () => F.criar(id, {
       autor: conta, estado: 'rascunho', nome: 'Teste do sistema', categoria: CATEGORIAS[0], resumo: '', descricao: 'Teste automático. Pode ser apagado.',
-      tags: [], versao: '', capa: PNG_TESTE, link: STORAGE_ATIVO ? '' : 'https://exemplo.com/teste.zip',
-      arquivos: STORAGE_ATIVO ? [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }] : [], caminhos: STORAGE_ATIVO ? [caminho] : [], direitos: true
+      tags: [], versao: '', capa: PNG_TESTE, link: B2_ATIVO ? '' : 'https://exemplo.com/teste.zip',
+      arquivos: B2_ATIVO ? [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }] : [], caminhos: B2_ATIVO ? [caminho] : [], direitos: true
     }));
     criado = true;
     await passo('Salvar capturas de tela (Firestore)', () => F.guardarImagens(id, [PNG_TESTE]));
-    let info = null;
-    if (STORAGE_ATIVO) {
-      await passo('Enviar um arquivo de 16 bytes (Storage)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
+    if (B2_ATIVO) {
+      await passo('Enviar um arquivo de 16 bytes (Backblaze B2)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
       enviado = true;
-      info = await passo('Ler o arquivo no Storage', () => F.info(caminho));
+      await passo('Ler o arquivo no B2', () => F.info(caminho));
     }
     await passo('Mandar para análise (Firestore)', () => F.submeter(id));
     const reg = (await passo('Ler o envio de volta (Firestore)', () => F.meus(conta))).find(m => m.id === id);
     if (!reg) throw new Error('envio não encontrado');
-    await passo(STORAGE_ATIVO ? 'Aprovar guardando a geração do arquivo (Firestore)' : 'Aprovar (Firestore)', () => F.aprovar(id, reg.enviadoEm, STORAGE_ATIVO ? [Number(info.generation)] : []));
+    await passo('Aprovar (Firestore)', () => F.aprovar(id, reg.enviadoEm, [])); // o B2 não tem "generation" como o Storage: os selos ficam vazios
     await passo('Ver o jogo na lista pública (Firestore)', async () => { if (!(await F.publicados()).some(m => m.id === id)) throw new Error('não apareceu na lista'); });
-    if (STORAGE_ATIVO) await passo('Pegar o endereço de download (Storage)', () => F.endereco(caminho));
+    if (B2_ATIVO) await passo('Pegar o endereço de download (Backblaze B2)', () => F.endereco(caminho));
     await passo('Tirar do ar (Firestore)', () => F.recusar(id, 'Teste do sistema'));
-    linhas.push(['ok', STORAGE_ATIVO ? 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.' : 'Tudo certo com o envio por link. O envio de arquivos está desligado (Storage). Falta testar com uma conta comum: o LEIA-ME explica.']);
+    linhas.push(['ok', B2_ATIVO ? 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.' : 'Tudo certo com o envio por link. O envio de arquivos está desligado (Backblaze). Falta testar com uma conta comum: o LEIA-ME explica.']);
   } catch (x) { console.warn(x); linhas.push(['erro', 'O teste parou na etapa marcada com ✘. Mande esse texto para quem estiver ajudando.']); }
   finally {
     if (criado || enviado) {
