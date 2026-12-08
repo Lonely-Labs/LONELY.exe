@@ -4640,7 +4640,13 @@ const crc16 = s => {
 const campoPix = (id, v) => id + String(v.length).padStart(2, '0') + v;
 const soAscii = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7E]/g, '').trim();
 function pixCopiaECola({ chave, nome, cidade, centavos, txid }) {
-  const conta = campoPix('00', 'br.gov.bcb.pix') + campoPix('01', chave);
+  let k = String(chave || '').trim();
+  // CPF (11 dígitos) ou CNPJ (14 dígitos) com formatação (pontos/traço): o banco
+  // só aceita a chave com os dígitos, senão o Pix é rejeitado. E-mail, telefone
+  // e chave aleatória ficam como estão.
+  const soDigitos = k.replace(/\D/g, '');
+  if ((soDigitos.length === 11 || soDigitos.length === 14) && /^\d+$/.test(soDigitos)) k = soDigitos;
+  const conta = campoPix('00', 'br.gov.bcb.pix') + campoPix('01', k);
   const p = campoPix('00', '01') + campoPix('26', conta) + campoPix('52', '0000') + campoPix('53', '986')
     + (centavos ? campoPix('54', (centavos / 100).toFixed(2)) : '') + campoPix('58', 'BR')
     + campoPix('59', soAscii(nome).slice(0, 25) || 'LONELY') + campoPix('60', soAscii(cidade).slice(0, 15) || 'BRASIL')
