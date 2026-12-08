@@ -2159,6 +2159,9 @@ function tocarSom(tipo) {
     }
   } catch {}
 }
+/* Vibração curta nos toques (haptic, sem som): funciona no app e no celular.
+   Independente do botão "Sons" — vibra mesmo com o som desligado. */
+function vibrar() { try { if ('vibrate' in navigator) navigator.vibrate(10); } catch {} }
 const mb = n => !n ? '' : n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const dia = d => d ? new Date(typeof d === 'number' ? d : d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'jogo';
@@ -3257,10 +3260,15 @@ function confirmar(b, pergunta = 'Confirmar') {
 Object.assign(acoes, acoesFicha, acoesBiblioteca);
 
 function ligar() {
+  // Botão voltar dentro do app (Android): na tela inicial, sem histórico, minimiza
+  // o app; com histórico, volta na página. Só existe com o Capacitor (dentro do
+  // app); no site, o guardião abaixo não deixa rodar. Ouvir o evento desliga o
+  // voltar padrão — por isso o history.back() mantém a navegação normal.
+  try { const App = window.Capacitor?.Plugins?.App; App?.addListener?.('backButton', ({ canGoBack }) => { if (!canGoBack) App.minimizeApp?.(); else window.history.back(); }); } catch {}
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-acao]');
     if (a && SO_CRIADOR.includes(a.dataset.acao) && !dono()) { location.hash = 'entrar'; return; }
-    if (a && !a.disabled) { acoes[a.dataset.acao]?.(a.dataset.v, a, e); if (a.dataset.acao !== 'nada') tocarSom('clique'); }
+    if (a && !a.disabled) { acoes[a.dataset.acao]?.(a.dataset.v, a, e); if (a.dataset.acao !== 'nada') { tocarSom('clique'); vibrar(); } }
     if (e.target.closest('.lado a')) acoes['fechar-menu']();
   });
   document.addEventListener('keydown', e => {
