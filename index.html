@@ -1218,10 +1218,10 @@ html{-webkit-tap-highlight-color:transparent}
 .loja-abas{display:flex;gap:6px;padding:12px 0 0;flex-wrap:wrap}
 .loja-abas button{flex:1;min-width:100px}
 .loja-itens{padding:6px 0 12px}
-.loja-item .loja-prev img{width:100%;height:100%;object-fit:cover;display:block}
+.loja-item .loja-prev img{width:100%;height:100%;object-fit:contain;display:block}
 .fig-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
 .fig-item{border:1px solid var(--linha);border-radius:14px;overflow:hidden;background:var(--painel)}
-.fig-item img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+.fig-item img{display:block;width:100%;aspect-ratio:4/5;object-fit:contain}
 .fig-item small{display:block;padding:6px 8px;text-align:center}
 .loja-item{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--linha)}
 .loja-item:last-child{border-bottom:0}
@@ -4238,7 +4238,7 @@ function ligarLogin() {
     if (u) { guardar('sessao', '1'); sessaoCaiu = false; }
     else { sessaoCaiu = !!guardado('sessao') && !saindo; guardar('sessao', ''); }
     saindo = false;
-    if (!mesmaConta) { compras = new Set(); pedidos = []; cart = null; fin = null; carregarCompras(); contaMudou(); }
+    if (!mesmaConta) { compras = new Set(); pedidos = []; cart = null; fin = null; lojaCompradosCache = null; carregarCompras(); contaMudou(); }
     if (u && !mesmaConta) { tourNovo(u); registrarConviteSeHouver(u); } // conta nova: mostra a introdução uma vez e registra o convite
     if (mesmaConta) return; // nada mudou: não redesenha por cima do que está sendo digitado
     if (criador) restaurarRascunho();
@@ -7160,6 +7160,16 @@ function telaLoja() {
   queueMicrotask(carregarLoja);
   return `${titulo('sacola', 'Loja da Loýse')}<div class="loja-saldo-linha"><span class="loja-saldo" id="loja-saldo">Saldo: ...</span><button class="btn peq" data-acao="loja-voltar">Voltar</button></div><div id="loja-conteudo"><p class="dica-vazia">Carregando a loja...</p></div>`;
 }
+// dono do site: tudo da loja liberado na interface (não cria compra no Firestore)
+function liberarTudoDono(out, itens) {
+  if (!dono()) return;
+  for (const it of itens) {
+    if (it.tipo === 'moldura' && it.estilo && !out.molduras.includes(it.estilo)) out.molduras.push(it.estilo);
+    else if (it.tipo === 'capa' && it.estilo && !out.capas.includes(it.estilo)) out.capas.push(it.estilo);
+    else if (it.tipo === 'voz' && !out.vozes.some(v => v.id === it.id)) out.vozes.push(it);
+    else if (it.tipo === 'figurinha' && !out.figurinhas.some(f => f.id === it.id)) out.figurinhas.push(it);
+  }
+}
 async function carregarLojaComprados() {
   if (lojaCompradosCache) return lojaCompradosCache;
   const out = { molduras: [], capas: [], vozes: [], figurinhas: [] };
@@ -7175,6 +7185,7 @@ async function carregarLojaComprados() {
         else if (c.tipo === 'voz' && it) out.vozes.push(it);
         else if (c.tipo === 'figurinha' && it) out.figurinhas.push(it);
       }
+      liberarTudoDono(out, itens);
     } catch (e) { console.warn(e); }
   }
   lojaCompradosCache = out;
@@ -7195,12 +7206,13 @@ async function carregarLoja() {
     lojaCompradosCache = { molduras: [], capas: [], vozes: [], figurinhas: [] };
     const porId = new Map(itens.map(i => [i.id, i]));
     for (const c of minhas) { const it = porId.get(c.itemId), estilo = c.estilo || it?.estilo || ''; if (c.tipo === 'moldura' && estilo) lojaCompradosCache.molduras.push(estilo); else if (c.tipo === 'capa' && estilo) lojaCompradosCache.capas.push(estilo); else if (c.tipo === 'voz' && it) lojaCompradosCache.vozes.push(it); else if (c.tipo === 'figurinha' && it) lojaCompradosCache.figurinhas.push(it); }
+    liberarTudoDono(lojaCompradosCache, itens);
     const saldoEl = $('#loja-saldo'); if (saldoEl) saldoEl.textContent = usuario ? 'Saldo: ' + reais(cart?.saldo || 0) : 'Entre para comprar';
     const abas = [['capas', 'Capas'], ['molduras', 'Molduras'], ['vozes', 'Áudios'], ['figurinhas', 'Figurinhas']];
     const tipoAba = { capas: 'capa', molduras: 'moldura', vozes: 'voz', figurinhas: 'figurinha' }[lojaAba];
     const lista = itens.filter(i => i.tipo === tipoAba);
     const itemHtml = i => {
-      const tem = tenho.has(i.id);
+      const tem = dono() || tenho.has(i.id);
       const prev = i.tipo === 'voz' ? `<span class="loja-prev">${ic('som')}</span>` : i.tipo === 'figurinha' ? (imgFigurinha(i.estilo) ? `<span class="loja-prev"><img src="${imgFigurinha(i.estilo)}" alt="${h(i.nome)}"></span>` : `<span class="loja-prev">F</span>`) : i.tipo === 'moldura' ? `<span class="loja-prev moldura-${h(i.estilo || 'comum')}">L</span>` : `<span class="loja-prev capa-${h(i.estilo || '')}"></span>`;
       const botao = !usuario ? `<a class="btn peq cheio" href="#entrar">Entrar</a>` : tem ? `<button class="btn peq" disabled>Já tem</button>` : `<button class="btn peq cheio" data-acao="loja-comprar" data-v="${h(i.id)}">Comprar</button>`;
       const ouvir = i.tipo === 'voz' ? `<button class="btn peq" data-acao="loja-ouvir" data-v="${h(i.id)}">${ic('som')}Ouvir</button>` : '';
@@ -7224,17 +7236,18 @@ async function carregarLojaItensPerfil() {
     if (!caixa.isConnected) return;
     const prog = await lerMissoes(uid);
     const partes = [];
+    const rotuloLoja = dono() ? 'Sua' : 'comprada';
     const botoes = (tipo, estilo) => {
       const equipado = tipo === 'moldura' ? prog?.moldura === estilo : prog?.capa === estilo;
       return `<button class="btn peq${equipado ? '' : ' cheio'}" data-acao="equipar-${tipo}" data-v="${h(estilo)}">${equipado ? 'Tirar' : 'Equipar'}</button>`;
     };
     for (const estilo of c.molduras) {
       const nome = lojaItensCache.find(i => i.estilo === estilo && i.tipo === 'moldura')?.nome || 'Moldura';
-      partes.push(`<div class="missao-item"><div class="m-nome"><b>${h(nome)}</b><small>Moldura comprada</small></div><div class="acoes">${botoes('moldura', estilo)}</div></div>`);
+      partes.push(`<div class="missao-item"><div class="m-nome"><b>${h(nome)}</b><small>Moldura ${rotuloLoja}</small></div><div class="acoes">${botoes('moldura', estilo)}</div></div>`);
     }
     for (const estilo of c.capas) {
       const nome = lojaItensCache.find(i => i.estilo === estilo && i.tipo === 'capa')?.nome || 'Capa';
-      partes.push(`<div class="missao-item"><div class="m-nome"><b>${h(nome)}</b><small>Capa comprada</small></div><div class="acoes">${botoes('capa', estilo)}</div></div>`);
+      partes.push(`<div class="missao-item"><div class="m-nome"><b>${h(nome)}</b><small>Capa ${rotuloLoja}</small></div><div class="acoes">${botoes('capa', estilo)}</div></div>`);
     }
     for (const v of c.vozes) {
       partes.push(`<div class="missao-item"><div class="m-nome"><b>${h(v.nome)}</b><small>Áudio da Loýse</small></div><div class="acoes"><button class="btn peq" data-acao="loja-ouvir" data-v="${h(v.id)}">${ic('som')}Ouvir</button></div></div>`);
@@ -7283,6 +7296,7 @@ Object.assign(acoes, {
   },
   'loja-comprar': async (id, b) => {
     if (!usuario) { location.hash = 'entrar'; return; }
+    if (dono()) return recado('Você já tem este item.', true);
     if (!window.fbLojaLoyse) return recado('A loja ainda está carregando. Tente de novo.', true);
     const item = lojaItensCache.find(i => i.id === id); if (!item) return;
     b.disabled = true;
