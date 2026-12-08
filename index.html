@@ -380,7 +380,7 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   dispatchEvent(new Event('perfil-pronto'));
 </script>
 
-<!-- ENVIOS DOS USUÁRIOS (Firestore + Backblaze B2) e biblioteca da conta -->
+<!-- ENVIOS DOS USUÁRIOS (Firestore + R2; B2 só para arquivos antigos) e biblioteca da conta -->
 <script type="module">
   import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -427,6 +427,77 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     xhr.onabort = () => reject(new Error('Upload cancelado'));
     xhr.send(fatia);
   });
+
+  // UPLOAD PARA O CLOUDFLARE R2 (envios novos; o B2 acima fica só para arquivos antigos).
+  // Até 100 MB o arquivo vai num POST único para o Worker, que grava no R2; acima disso
+  // ele é fatiado em partes de 10 MB (o Worker repassa cada parte para o R2), até 10 GB.
+  const R2_PARTE_BYTES = 10 * 1048576;
+  // URL pública de um arquivo no R2 (foto de perfil, capa e DLC): GET direto, sem login.
+  const urlPublicaR2 = chave => `${WORKER_URL}/r2/arquivo?chave=${encodeURIComponent(chave)}`;
+  // Chama uma rota JSON do R2 no Worker com o token do Firebase (mesmo padrão do b2Chamar).
+  const r2Chamar = async (rota, corpo, sinal) => {
+    const token = await window.fb.token();
+    const resp = await fetch(`${WORKER_URL}${rota}`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(corpo),
+      ...(sinal ? { signal: sinal } : {})
+    });
+    let j = {};
+    try { j = await resp.json(); } catch {}
+    if (!resp.ok) throw new Error(j.erro || `Falha no servidor (HTTP ${resp.status})`);
+    return j;
+  };
+  // POST de um arquivo único no R2 (até 100 MB), com progresso. `aoXhr` recebe o XHR para o cancelamento conseguir abortar.
+  const putArquivoR2 = async (caminho, arquivo, progresso, aoXhr, sinal) => {
+    const token = await window.fb.token();
+    if (sinal?.aborted) throw new Error('Upload cancelado');
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      aoXhr?.(xhr);
+      sinal?.addEventListener('abort', () => xhr.abort());
+      xhr.open('POST', `${WORKER_URL}/r2/upload?nome=${encodeURIComponent(arquivo.name)}&caminho=${encodeURIComponent(caminho || '')}&tipo=${encodeURIComponent(arquivo.type || 'application/octet-stream')}`, true);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = e => { if (e.lengthComputable) progresso(e.loaded, e.total); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try { resolve(JSON.parse(xhr.responseText)); }
+          catch { reject(new Error('Resposta inválida do servidor')); }
+        } else {
+          let msg = 'Erro R2: ' + xhr.status;
+          try { msg = JSON.parse(xhr.responseText).erro || msg; } catch {}
+          reject(new Error(msg));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Erro de rede ao enviar para o R2'));
+      xhr.onabort = () => reject(new Error('Upload cancelado'));
+      xhr.send(arquivo);
+    });
+  };
+  // POST de uma parte no R2 (o corpo vai pelo Worker). `aoXhr` recebe o XHR para o cancelamento conseguir abortar.
+  const putParteR2 = async (uploadId, chave, num, fatia, progresso, aoXhr) => {
+    const token = await window.fb.token();
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      aoXhr?.(xhr);
+      xhr.open('POST', `${WORKER_URL}/r2/parte?uploadId=${encodeURIComponent(uploadId)}&chave=${encodeURIComponent(chave)}&partNumber=${num}`, true);
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = e => { if (e.lengthComputable) progresso(e.loaded); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try { resolve(JSON.parse(xhr.responseText).etag); }
+          catch { reject(new Error('Resposta inválida na parte ' + num)); }
+        } else {
+          let msg = 'Erro R2 na parte ' + num + ': HTTP ' + xhr.status;
+          try { msg = JSON.parse(xhr.responseText).erro || msg; } catch {}
+          reject(new Error(msg));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Erro de rede na parte ' + num));
+      xhr.onabort = () => reject(new Error('Upload cancelado'));
+      xhr.send(fatia);
+    });
+  };
 
   window.fbEnvios = {
     publicados: () => buscar(where('estado', '==', 'aprovado'), limit(200)),
@@ -536,8 +607,81 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       };
     },
 
-    // LINK DE DOWNLOAD DO BACKBLAZE
-    endereco: async (caminho) => {
+    // ENVIO PARA O CLOUDFLARE R2: POST único até 100 MB; acima disso, em partes de 10 MB
+    // (multipart do R2), com pausa de verdade, retomada e até 3 tentativas por parte.
+    // Mesma interface do subir (B2): devolve { pausavel, pausar, continuar, cancelar, fim }.
+    subirR2: (caminho, arquivo, nome, andamento) => {
+      // --- arquivos pequenos: POST único para o Worker, que grava no R2 ---
+      if (arquivo.size <= R2_PARTE_BYTES) {
+        let xhr = null;
+        let abortController = new AbortController();
+        const fim = putArquivoR2(caminho, arquivo, (feito, total) => andamento(feito, total), x => { xhr = x; }, abortController.signal);
+        return {
+          pausavel: false, // o POST único não pode ser pausado: o botão some na tela
+          pausar: () => console.warn('Pausar indisponível no R2'),
+          continuar: () => console.warn('Continuar indisponível no R2'),
+          cancelar: () => { abortController.abort(); if (xhr) xhr.abort(); },
+          fim
+        };
+      }
+
+      // --- arquivos grandes: envio em partes (multipart do R2) ---
+      let pausado = false, cancelado = false, xhr = null;
+      let ctrl = new AbortController(), continua = null;
+      const esperar = () => new Promise(res => { continua = res; });
+      const acordar = () => { if (continua) { const c = continua; continua = null; c(); } };
+
+      const fim = (async () => {
+        let uploadId = null, chave = null;
+        try {
+          const ini = await r2Chamar('/r2/iniciar', { nome, caminho, tamanho: arquivo.size, tipo: arquivo.type || 'application/octet-stream' }, ctrl.signal);
+          uploadId = ini.uploadId; chave = ini.chave;
+          if (!uploadId || !chave) throw new Error('O servidor não devolveu o envio em partes');
+          const totalPartes = Math.ceil(arquivo.size / R2_PARTE_BYTES), partes = [];
+          let enviado = 0;
+          for (let n = 1; n <= totalPartes; n++) {
+            if (cancelado) throw new Error('Upload cancelado');
+            while (pausado) { if (cancelado) throw new Error('Upload cancelado'); await esperar(); }
+            const inicio = (n - 1) * R2_PARTE_BYTES, fimParte = Math.min(arquivo.size, inicio + R2_PARTE_BYTES);
+            const fatia = arquivo.slice(inicio, fimParte);
+            let etag = null;
+            for (let tentativa = 1; tentativa <= 3; tentativa++) {
+              if (cancelado) throw new Error('Upload cancelado');
+              try {
+                etag = await putParteR2(uploadId, chave, n, fatia, carregado => andamento(enviado + carregado, arquivo.size), x => { xhr = x; });
+                break;
+              } catch (e) {
+                if (cancelado || e.message === 'Upload cancelado') throw new Error('Upload cancelado');
+                if (tentativa === 3) throw new Error(`A parte ${n} de ${totalPartes} falhou 3 vezes: ${e.message || e}`);
+                await new Promise(r => setTimeout(r, 1000 * tentativa));
+              }
+            }
+            partes.push({ partNumber: n, etag });
+            enviado += fatia.size;
+            andamento(enviado, arquivo.size);
+          }
+          await r2Chamar('/r2/finalizar', { uploadId, chave, parts: partes }, ctrl.signal);
+          uploadId = null; // finalizado: não precisa cancelar
+        } catch (e) {
+          // Se o envio morreu no meio, cancela o envio em partes no R2 para não deixar
+          // partes órfãs ocupando espaço.
+          if (uploadId) { try { await r2Chamar('/r2/cancelar', { uploadId, chave }); } catch {} }
+          throw e;
+        }
+      })();
+
+      return {
+        pausavel: true, // em partes dá para pausar: o botão aparece na tela
+        pausar: () => { pausado = true; },
+        continuar: () => { pausado = false; acordar(); },
+        cancelar: () => { cancelado = true; pausado = false; ctrl.abort(); if (xhr) xhr.abort(); acordar(); },
+        fim
+      };
+    },
+
+    // LINK DE DOWNLOAD: R2 para arquivos novos (flag r2), Backblaze para os antigos
+    endereco: async (caminho, ehR2) => {
+      if (ehR2) return window.fbEnvios.enderecoR2(caminho);
       const token = await window.fb.token();
       const resp = await fetch(`${WORKER_URL}/b2/download`, {
         method: 'POST',
@@ -547,6 +691,23 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       if (!resp.ok) throw new Error('Sem permissão para baixar');
       const { url } = await resp.json();
       return url;
+    },
+
+    // LINK DE DOWNLOAD DO R2 (URL assinada, 1 h)
+    enderecoR2: async (caminho) => {
+      const { url } = await r2Chamar('/r2/download', { arquivo: caminho });
+      return url;
+    },
+
+    // Envia um arquivo único (até 100 MB) para o R2 e devolve a URL pública (foto de perfil, capa e DLC).
+    enviarArquivoR2: async (caminho, arquivo) => {
+      const r = await putArquivoR2(caminho, arquivo, () => {}, null);
+      return urlPublicaR2(r.chave);
+    },
+
+    // Apaga um arquivo do R2 (só o dono da chave).
+    apagarR2: async (caminho) => {
+      await r2Chamar('/r2/apagar', { chave: caminho });
     },
 
     info: async (caminho) => {
@@ -2006,9 +2167,9 @@ const slug = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().repla
 const LIMITE_ENVIO = 95 * 1048576;
 // O Storage do Firebase só funciona no plano Blaze (pago). Enquanto estiver false, as fotos de perfil
 // por arquivo ficam desligadas (só por link). Depois de ativar o Storage e publicar o storage.rules,
-// troque para true. O envio de jogos por arquivo NÃO depende dele: vai direto para o Backblaze B2
-// (o Worker da Cloudflare autoriza o upload e o navegador manda o arquivo por PUT), por isso tem
-// flag próprio — o Backblaze já está conectado e o Storage continua desligado.
+// troque para true. O envio de jogos por arquivo NÃO depende dele: vai direto para o R2
+// (o Worker da Cloudflare recebe o arquivo e grava no R2), por isso tem
+// flag próprio — o R2 já está conectado e o Storage continua desligado.
 const STORAGE_ATIVO = false;
 const B2_ATIVO = true;
 /* valores que valem só para esta aba (rolagem, busca, campos digitados) */
@@ -2435,6 +2596,7 @@ async function mostrarDlcs() {
     ${pode ? `<div class="campo"><label for="dlc-nome">Nome da DLC</label><input id="dlc-nome" maxlength="80" placeholder="Nome"></div>
     <div class="campo"><label for="dlc-desc">Descrição</label><input id="dlc-desc" maxlength="300" placeholder="O que tem nela"></div>
     <div class="campo"><label for="dlc-link">Link do arquivo</label><input id="dlc-link" inputmode="url" maxlength="500" placeholder="https://..."></div>
+    <div class="campo"><label for="dlc-arquivo">Arquivo (opcional)</label><input id="dlc-arquivo" type="file"><small>Até 100 MB. Se enviar o arquivo, o link é preenchido sozinho.</small></div>
     <div class="com-rodape"><small>Grátis para baixar</small><button class="btn cheio" type="button" data-acao="dlc-adicionar" data-v="${h(jogo)}">Adicionar DLC</button></div>`
     : ''}
     ${lista.length ? `<div class="com-lista">${lista.map(item).join('')}</div>` : '<div class="vazio">Nenhuma DLC ainda.</div>'}</section>`;
@@ -2626,9 +2788,18 @@ const acoesFicha = {
   'dlc-adicionar': async (jogo, b) => {
     const caixa = $('#caixa-dlcs'); if (!usuario || !window.fbDlcs || !caixa) return;
     const j = acharJogo(jogo); if (!j || !(dono() || souAutor(j))) return;
-    const nome = $('#dlc-nome').value.trim(), descricao = $('#dlc-desc').value.trim(), link = $('#dlc-link').value.trim();
+    const nome = $('#dlc-nome').value.trim(), descricao = $('#dlc-desc').value.trim();
+    let link = $('#dlc-link').value.trim();
     if (nome.length < 1 || nome.length > 80) return recado('Escreva o nome da DLC.', true);
     if (descricao.length > 300) return recado('A descrição tem no máximo 300 caracteres.', true);
+    const arqDlc = $('#dlc-arquivo')?.files?.[0];
+    if (arqDlc) {
+      if (arqDlc.size > 100 * 1048576) return recado('A DLC tem no máximo 100 MB.', true);
+      const nomeArq = arqDlc.name.replace(/[^\w.\-]+/g, '_').slice(0, 120) || 'arquivo';
+      b.disabled = true;
+      try { link = await window.fbEnvios.enviarArquivoR2(`dlc/${jogo}/${usuario.uid}/${nomeArq}`, arqDlc); }
+      catch (e) { console.warn(e); b.disabled = false; return recado('Não consegui enviar o arquivo da DLC. Confira a internet e tente de novo.', true); }
+    }
     if (link.length < 12 || link.length > 500 || !link.startsWith('https://') || /\s/.test(link)) return recado('Cole o link do arquivo, começando com https://', true);
     b.disabled = true;
     try {
@@ -3356,7 +3527,7 @@ async function montar(indice) {
   j.tamanho = envio ? envio.size : s.total;
   if (envio && envio.size < 300e6 && crypto.subtle) try { j.sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await envio.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch {}
   rascunho.envio = envio && envio.size <= LIMITE_ENVIO ? envio : null;
-  const grande = envio && envio.size > LIMITE_ENVIO; // acima de 95 MB o GitHub não aceita: o painel manda para o Backblaze (criador) ou oferece o Google Drive
+  const grande = envio && envio.size > LIMITE_ENVIO; // acima de 95 MB o GitHub não aceita: o painel manda para o R2 (criador) ou oferece o Google Drive
   if (grande) driveOferecer(envio);
   p4(rascunho.envio ? 'Arquivo pequeno: pode ir junto com o site'
     : grande ? 'Arquivo grande: envie pelo Drive ou cole um link.'
@@ -3374,7 +3545,7 @@ async function montar(indice) {
     if (!j.imagens.length) { j.imagens = [...(ja.imagens || [])]; if (!capaPropria) j.capa = ja.capa; }
     if (!rascunho.clipe && ja.clipe) Object.assign(j, { clipe: ja.clipe, poster: ja.poster }); // mantém o vídeo que já estava publicado
     if (!rascunho.envio && /^https?:/i.test(ja.link)) j.link = ja.link;
-    if (ja.b2 && !rascunho.envio && !grande) j.b2 = ja.b2; // mantém o arquivo grande que já estava no Backblaze
+    if (ja.b2 && !rascunho.envio && !grande) { j.b2 = ja.b2; if (ja.r2) j.r2 = true; } // mantém o arquivo grande que já estava no R2
     passo('Este jogo já está no site: publicar vai atualizar a página. Confira o link de download', '');
   }
   passo('Capa criada. Confira e publique', '');
@@ -3389,7 +3560,7 @@ const GOOGLE_ESCOPO = 'https://www.googleapis.com/auth/drive.file'; // o site s�
 const DRIVE_PEDACO = 8 * 1048576; // o Drive exige múltiplo de 256 KiB
 class Cancelado extends Error { constructor() { super('Cancelado'); } }
 let driveEnvio = null, tokenDrive = null, clienteDrive = null, pendenteToken = null, scriptGoogle = null;
-let b2Criador = null; // envio do arquivo grande do criador para o Backblaze (painel do criador)
+let b2Criador = null; // envio do arquivo grande do criador para o R2 (painel do criador)
 const googlePronto = () => !!window.google?.accounts?.oauth2;
 const idDrive = id => /^[\w-]{10,}$/.test(id || '');
 
@@ -3616,7 +3787,7 @@ Object.assign(acoes, {
   'drive-tirar': () => { if (driveEnvio?.cancelar) return; driveEnvio = null; recolher(); editor(); }
 });
 
-/* ---------- Arquivo grande do criador: vai para o Backblaze (não para o GitHub nem para o Drive) ----------
+/* ---------- Arquivo grande do criador: vai para o R2 (não para o GitHub nem para o Drive) ----------
    O GitHub recusa arquivos acima de 100 MB, então o arquivo grande do painel do criador usa o mesmo
    envio em partes da comunidade (window.fbEnvios.subir): até 10 GB, com pausa e cancelamento. */
 function b2CriadorAtivo() {
@@ -3628,9 +3799,9 @@ function pintarB2() {
   const d = b2Criador; if (!d || d.alvo !== rascunho) { caixa.remove(); return; }
   const pct = d.arquivo.size ? Math.min(100, Math.floor(d.enviado / d.arquivo.size * 100)) : 0;
   let html;
-  if (d.estado === 'enviando') html = `<span class="rot">Enviando para o Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="dl-andamento"><div class="dl-num"><span>${mb(d.enviado) || '0 KB'} de ${mb(d.arquivo.size)}</span><b>${pct}%</b></div><div class="dl-trilho"><i style="width:${pct}%"></i></div></div><small>Deixe esta aba aberta até acabar.</small><div class="acoes"><button type="button" class="btn" data-acao="b2-cancelar">Cancelar envio</button></div>`;
-  else if (d.estado === 'feito') html = `<span class="rot">Arquivo no Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
-  else html = `<span class="rot">Arquivo no Backblaze</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p>${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : ''}<div class="acoes"><button type="button" class="btn" data-acao="b2-tentar">Tentar de novo</button><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
+  if (d.estado === 'enviando') html = `<span class="rot">Enviando para o R2</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="dl-andamento"><div class="dl-num"><span>${mb(d.enviado) || '0 KB'} de ${mb(d.arquivo.size)}</span><b>${pct}%</b></div><div class="dl-trilho"><i style="width:${pct}%"></i></div></div><small>Deixe esta aba aberta até acabar.</small><div class="acoes"><button type="button" class="btn" data-acao="b2-cancelar">Cancelar envio</button></div>`;
+  else if (d.estado === 'feito') html = `<span class="rot">Arquivo no R2</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
+  else html = `<span class="rot">Arquivo no R2</span><p><b>${h(d.arquivo.name)}</b> · ${mb(d.arquivo.size)}</p>${d.erro ? `<p class="dl-msg">${h(d.erro)}</p>` : ''}<div class="acoes"><button type="button" class="btn" data-acao="b2-tentar">Tentar de novo</button><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div>`;
   caixa.innerHTML = html;
 }
 function pintarB2Progresso() {
@@ -3648,15 +3819,15 @@ async function b2CriadorEnviar() {
   d.estado = 'enviando'; d.enviado = 0; d.erro = '';
   editor(); // desabilita o botão Publicar e mostra a barra
   try {
-    d.tarefa = window.fbEnvios.subir(null, d.arquivo, d.nome, (feito, total) => { d.enviado = feito; pintarB2Progresso(); });
+    d.tarefa = window.fbEnvios.subirR2(null, d.arquivo, d.nome, (feito, total) => { d.enviado = feito; pintarB2Progresso(); });
     await d.tarefa.fim;
     if (d.alvo !== rascunho) return; // o rascunho foi embora no meio do envio
     d.estado = 'feito'; d.tarefa = null;
-    j.b2 = d.nomeB2; j.link = ''; j.tamanho = d.arquivo.size; j.arquivo = d.arquivo.name; delete j.sha256;
+    j.b2 = d.nomeB2; j.r2 = true; j.link = ''; j.tamanho = d.arquivo.size; j.arquivo = d.arquivo.name; delete j.sha256;
     rascunho.mexido = true; editor(); marcarRascunho(true);
   } catch (e) {
     if (d.alvo !== rascunho) return;
-    if ((e.message || '') === 'Upload cancelado') { b2Criador = null; delete j.b2; editor(); marcarRascunho(true); return; }
+    if ((e.message || '') === 'Upload cancelado') { b2Criador = null; delete j.b2; delete j.r2; editor(); marcarRascunho(true); return; }
     d.estado = 'erro'; d.erro = e.message || 'O envio falhou.'; d.tarefa = null;
     editor(); marcarRascunho(true);
   }
@@ -3666,7 +3837,7 @@ Object.assign(acoes, {
   'b2-tentar': () => { b2CriadorEnviar(); },
   'b2-tirar': () => {
     if (b2Criador?.estado === 'enviando') return;
-    b2Criador = null; if (rascunho?.j) delete rascunho.j.b2;
+    b2Criador = null; if (rascunho?.j) { delete rascunho.j.b2; delete rascunho.j.r2; }
     if (rascunho) { rascunho.mexido = true; editor(); marcarRascunho(true); }
   },
 });
@@ -3698,10 +3869,10 @@ function editor() {
   <div class="campo"><label for="e-preco">Preço (R$)</label><input id="e-preco" inputmode="decimal" autocomplete="off" placeholder="Grátis" value="${preco(j) ? precoEmTexto(preco(j)) : ''}"><small>Vazio = grátis. Pago: de R$ 1 a R$ 9.999. Preço abusivo afasta os clientes do seu jogo.</small></div>
   <div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
-  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior vai para o Backblaze)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || j.b2 || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
+  <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior vai para o R2)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || j.b2 || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${driveAtivo() ? '<div class="campo todo drive" id="drive-caixa"></div>' : ''}
   ${b2CriadorAtivo() ? '<div class="campo todo" id="b2-caixa"></div>' : ''}
-  ${j.b2 && !b2CriadorAtivo() ? `<div class="campo todo"><span class="rot">Arquivo no Backblaze</span><p><b>${h(j.arquivo || j.b2.split('/').pop())}</b>${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div></div>` : ''}
+  ${j.b2 && !b2CriadorAtivo() ? `<div class="campo todo"><span class="rot">Arquivo no R2</span><p><b>${h(j.arquivo || j.b2.split('/').pop())}</b>${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div></div>` : ''}
   ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Opcional.' : 'Cole o link do Drive, Dropbox, MediaFire ou itch.io.')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo', 'Link do YouTube. O anexo tem prioridade sobre o link.')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
@@ -3728,14 +3899,14 @@ function editor() {
   $('#f-baixar').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     if (f.size > LIMITE_ENVIO) { // grande demais para o GitHub
-      if (dono() && window.fbEnvios) { // criador: vai para o Backblaze (até 10 GB), não para o Drive
+      if (dono() && window.fbEnvios) { // criador: vai para o R2 (até 10 GB), não para o Drive
         if (b2Criador?.estado === 'enviando') return recado('Espere o envio atual acabar ou toque em Cancelar envio.', true);
         if (driveEnvio) { driveEnvio.cancelar?.abort(); driveEnvio = null; }
         recolher(); rascunho.envio = null; rascunho.enviar = false; rascunho.mexido = true; Object.assign(j, { tamanho: f.size, arquivo: f.name }); delete j.sha256;
         j.id ||= slug(j.nome || 'jogo') + '-' + Math.random().toString(36).slice(2, 6);
         const nomeEnvio = ('criador-' + j.id + '-' + f.name).replace(/[\u0000-\u001f\u007f]+/g, '').replace(/^\/+/, '').slice(0, 200) || 'arquivo';
         b2Criador = { alvo: rascunho, arquivo: f, nome: nomeEnvio, nomeB2: `envios/${usuario.uid}/${nomeEnvio}`, estado: 'pronto', enviado: 0, erro: '', tarefa: null };
-        delete j.b2; // o arquivo antigo no Backblaze fica órfão (não há apagar); o novo substitui
+        delete j.b2; delete j.r2; // o arquivo antigo no R2 fica órfão (não há apagar); o novo substitui
         editor(); marcarRascunho(true); b2CriadorEnviar(); return;
       }
       if (driveEnvio?.cancelar) return recado('Espere o envio atual para o Drive acabar ou toque em Cancelar envio.', true);
@@ -3743,7 +3914,7 @@ function editor() {
       driveEnvio = null; driveOferecer(f); editor(); marcarRascunho(true); return;
     }
     if (b2Criador?.tarefa) b2Criador.tarefa.cancelar();
-    b2Criador = null; delete j.b2;
+    b2Criador = null; delete j.b2; delete j.r2;
     if (driveEnvio) { driveEnvio.cancelar?.abort(); driveEnvio = null; }
     recolher(); rascunho.envio = f; rascunho.enviar = true; rascunho.mexido = true; Object.assign(j, { link: '', tamanho: f.size, arquivo: f.name }); delete j.sha256; editor(); marcarRascunho(true);
   };
@@ -3799,8 +3970,8 @@ async function publicarJogo() {
   if (dr?.cancelar) return recado('Espere o envio para o Google Drive terminar (ou toque em Cancelar envio).', true);
   if (dr && dr.estado !== 'feito' && !j.link) return recado('O arquivo grande ainda não foi para o Drive. Toque em "Entrar com o Google e enviar" ou cole um link de download.', true);
   const b2 = b2Criador?.alvo === rascunho ? b2Criador : null;
-  if (b2?.estado === 'enviando') return recado('Espere o envio para o Backblaze terminar (ou toque em Cancelar envio).', true);
-  if (b2 && b2.estado !== 'feito' && !j.b2 && !j.link) return recado('O arquivo ainda não foi para o Backblaze. Toque em "Tentar de novo" ou cole um link de download.', true);
+  if (b2?.estado === 'enviando') return recado('Espere o envio para o R2 terminar (ou toque em Cancelar envio).', true);
+  if (b2 && b2.estado !== 'feito' && !j.b2 && !j.link) return recado('O arquivo ainda não foi para o R2. Toque em "Tentar de novo" ou cole um link de download.', true);
   if (j.link && !/^https?:\/\//i.test(j.link) && !j.link.startsWith('arquivos/')) return recado('O link de download precisa começar com https://', true);
   const enviar = $('#e-enviar')?.checked && !(j.link && !j.link.startsWith('arquivos/'));
   if (j.preco === -1 || (j.preco && !preco(j))) return recado('Preço inválido. Use de R$ 1,00 a R$ 9.999,00, por exemplo 19,90. Deixe vazio para grátis.', true);
@@ -3812,7 +3983,7 @@ async function publicarJogo() {
   if (!dono()) return recado('Sua sessão terminou antes de publicar. O rascunho está salvo: entre de novo.', true);
   j.id ||= slug(j.nome) + '-' + Math.random().toString(36).slice(2, 6);
   j.criado ||= Date.now(); j.atualizado = Date.now();
-  if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; delete j.b2; await banco.gravar('arq:' + j.id, rascunho.envio); }
+  if (enviar && rascunho.envio) { const nomeArq = j.id + '-' + rascunho.envio.name.replace(/[^\w.\-]+/g, '_'); j.envio = nomeArq; j.link = 'arquivos/' + nomeArq; delete j.b2; delete j.r2; await banco.gravar('arq:' + j.id, rascunho.envio); }
   else if (rascunho.envio) { delete j.envio; if (j.link.startsWith('arquivos/')) j.link = ''; await banco.apagar('arq:' + j.id); }
   if (j.envio && j.link !== 'arquivos/' + j.envio) delete j.envio;
   if (rascunho.clipe) { // vídeo do jogo: vai para a pasta videos/ do repositório junto com a publicação
@@ -5088,7 +5259,7 @@ service cloud.firestore {
 }
 `;
 
-/* Storage: fotos de perfil (o envio de jogos vai pelo Backblaze B2) */
+/* Storage: fotos de perfil (o envio de jogos vai pelo R2) */
 const regrasStorage = () => `rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
@@ -5236,7 +5407,7 @@ function abaFinanceiro() {
   <div id="financeiro" class="bloco-fin">${financeiroHtml()}</div>
   <div class="bloco"><h3>Regras do Firebase (faça isto primeiro)</h3><ol><li>Abra o <a class="link" href="https://console.firebase.google.com/project/lonelyexe/firestore/rules" target="_blank" rel="noopener">console do Firebase</a>, em <b>Firestore Database &gt; Regras</b>.</li><li>Guarde uma cópia das regras atuais.</li><li>Cole as de baixo no lugar e toque em <b>Publicar</b>. São elas que impedem alguém de se dar saldo, de liberar um jogo sem pagar ou de pegar o link de um jogo pago.</li></ol>
   <textarea class="regras" id="regras" readonly spellcheck="false" aria-label="Regras do Firestore">${h(regrasFirebase())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras">Copiar regras do Firestore</button></div>
-  <p>${STORAGE_ATIVO ? '' : '<b>Pode pular esta parte:</b> o Storage está desligado no site (STORAGE_ATIVO = false), então as fotos de perfil por arquivo continuam só por link. O envio de jogos por arquivo vai pelo Backblaze e não precisa do plano Blaze. '}Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
+  <p>${STORAGE_ATIVO ? '' : '<b>Pode pular esta parte:</b> o Storage está desligado no site (STORAGE_ATIVO = false), então as fotos de perfil e os jogos por arquivo vão pelo R2 e não precisam do plano Blaze. '}Depois, em <a class="link" href="https://console.firebase.google.com/project/lonelyexe/storage" target="_blank" rel="noopener"><b>Storage &gt; Regras</b></a>, cole estas. Ao publicar, aceite a permissão para o Storage consultar o Firestore. O Storage exige o plano Blaze.</p>
   <textarea class="regras" id="regras-storage" readonly spellcheck="false" aria-label="Regras do Storage">${h(regrasStorage())}</textarea><div class="acoes"><button class="btn" data-acao="copiar-regras-storage">Copiar regras do Storage</button></div></div>`;
 }
 const copiar = async (texto, ok) => { try { await navigator.clipboard.writeText(texto); recado(ok); } catch { recado('Não consegui copiar. Selecione o texto e copie.', true); } };
@@ -5470,7 +5641,7 @@ function pintarPerfil() {
   const nome = p?.nome || 'Seu perfil', editar = meu && (editandoPerfil || !p), progPerfil = cacheMissoes.get(uid);
   const campoFoto = ([tipo, f]) => STORAGE_ATIVO
     ? `<div class="campo"><label for="p-${tipo}">${f.rotulo}</label><input id="p-${tipo}" type="file" accept="${f.aceita}"><small>${f.dica}</small></div>`
-    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Link direto da imagem (.jpg/.png). Link de compartilhamento do Google Fotos não funciona.</small></div>`;
+    : `<div class="campo"><label for="p-${tipo}-url">${f.rotulo} (link)</label><input id="p-${tipo}-url" type="url" inputmode="url" placeholder="https://..." value="${h(/^https:\/\//.test(p?.[tipo] || '') ? p[tipo] : '')}"><small>Link direto da imagem (.jpg/.png). Link de compartilhamento do Google Fotos não funciona.</small><label for="p-${tipo}">ou envie o arquivo</label><input id="p-${tipo}" type="file" accept="${f.aceita}"><small>${f.dica}</small></div>`;
   alvo.innerHTML = `<div class="perfil-capa${progPerfil?.capa ? ' capa-' + progPerfil.capa : ''}">${imgOk(p?.capa) ? `<img src="${imgOk(p.capa)}" alt="" onerror="this.remove()">` : ''}</div>
   <div class="perfil-topo"><div class="avatar3d"><div${progPerfil?.moldura ? ` class="moldura-${progPerfil.moldura}"` : ''}>${imgOk(p?.avatar) ? `<img src="${imgOk(p.avatar)}" alt="Foto de ${h(nome)}" onerror="this.outerHTML='<span>${h([...nome][0].toUpperCase())}</span>'">` : `<span>${h([...nome][0].toUpperCase())}</span>`}</div></div>
   <div class="perfil-nome"><h1>${h(nome)}</h1>${p?.usuario ? `<span>@${h(p.usuario)}</span>` : ''}</div>
@@ -5490,6 +5661,12 @@ function pintarPerfil() {
   queueMicrotask(() => carregarMissoes());
   queueMicrotask(() => carregarLojaItensPerfil());
 }
+// chave do R2 para foto/capa de perfil: perfil/<uid>/foto-<tempo>.<ext>
+const chaveFotoR2 = (uid, tipo, arq) => {
+  const mime = (window.fbPerfil.tipo?.(arq) || arq.type || '').toLowerCase();
+  const ext = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' })[mime] || 'jpg';
+  return `perfil/${uid}/${tipo}-${Date.now()}.${ext}`;
+};
 async function salvarPerfil() {
   const conta = usuario, aberto = perfilAberto, botao = $('#form-perfil [type="submit"]');
   const msg = (t, erro) => { const m = $('#perfil-msg'); if (m) { m.textContent = t; m.classList.toggle('erro', !!erro); } };
@@ -5518,13 +5695,15 @@ async function salvarPerfil() {
   let falhou = '';
   for (const [tipo, arq] of fotos) {
     msg(`Enviando ${FOTOS_PERFIL[tipo].rotulo.toLowerCase()}...`);
-    try { novo[tipo] = await window.fbPerfil.enviar(conta.uid, tipo, arq); }
+    try { novo[tipo] = STORAGE_ATIVO ? await window.fbPerfil.enviar(conta.uid, tipo, arq) : await window.fbEnvios.enviarArquivoR2(chaveFotoR2(conta.uid, tipo, arq), arq); }
     catch (e) {
       console.warn(e);
-      falhou = e?.code === 'storage/unauthorized' ? 'o Storage recusou a imagem; publique as regras do Storage.'
-        : e?.code === 'storage/quota-exceeded' ? 'a cota do Storage foi excedida; verifique o plano Blaze.'
-        : e?.code === 'storage/invalid-format' ? 'o formato da imagem não foi reconhecido.'
-        : 'a imagem não subiu; verifique se o Storage está ativado e se as regras foram publicadas.';
+      falhou = STORAGE_ATIVO
+        ? (e?.code === 'storage/unauthorized' ? 'o Storage recusou a imagem; publique as regras do Storage.'
+          : e?.code === 'storage/quota-exceeded' ? 'a cota do Storage foi excedida; verifique o plano Blaze.'
+          : e?.code === 'storage/invalid-format' ? 'o formato da imagem não foi reconhecido.'
+          : 'a imagem não subiu; verifique se o Storage está ativado e se as regras foram publicadas.')
+        : 'a imagem não subiu para o R2. Confira a internet e tente de novo.';
     }
   }
   msg('Salvando...');
@@ -5548,11 +5727,11 @@ document.addEventListener('submit', e => {
    Qualquer conta envia um jogo; ele só entra no catálogo depois que o
    ADM aprova. Quem garante isso são as regras do Firebase: o autor não
    aprova nem muda nada depois de enviar. Dados e imagens ficam no
-   Firestore; arquivos, no Backblaze B2, com um manifesto (nome, caminho,
+   Firestore; arquivos, no R2, com um manifesto (nome, caminho,
    tamanho e SHA-256).
    ===================================================================== */
-// bytes: limite por arquivo no envio para o Backblaze B2. Até 100 MB o arquivo vai num PUT
-// único; acima disso ele é fatiado em partes de 100 MB (multipart do B2, com pausa e retomada),
+// bytes: limite por arquivo no envio para o R2. Até 100 MB o arquivo vai num POST
+// único; acima disso ele é fatiado em partes de 10 MB (multipart do R2, com pausa e retomada),
 // então o teto é 10 GB por arquivo. O B2 aceita no máximo 5 GB por PUT único e até 10.000
 // partes por arquivo. Para jogos maiores que 10 GB, use um link.
 // SHA-256 do arquivo inteiro só é calculado até 1 GB (B2_SHA256_MAX): acima disso o cálculo
@@ -5624,7 +5803,7 @@ function paraJogo(e) {
   const [, autor, vaga] = partes, caminhoOk = new RegExp(`^envios/${autor.replace(/[^A-Za-z0-9]/g, '.')}/${vaga}/p[0-3]$`);
   const arquivos = (Array.isArray(e.arquivos) ? e.arquivos : []).slice(0, LIMITE.arquivos)
     .filter(a => a && typeof a.caminho === 'string' && caminhoOk.test(a.caminho))
-    .map(a => ({ nome: texto(a.nome, 120) || 'arquivo', caminho: a.caminho, tamanho: +a.tamanho > 0 ? +a.tamanho : 0, sha256: SHA_OK.test(a.sha256) ? a.sha256 : '' }));
+    .map(a => ({ nome: texto(a.nome, 120) || 'arquivo', caminho: a.caminho, tamanho: +a.tamanho > 0 ? +a.tamanho : 0, sha256: SHA_OK.test(a.sha256) ? a.sha256 : '', r2: a.r2 === true }));
   return {
     id: `u-${e.id}-${Math.floor(e.criadoMs / 1000)}`, registro: e.id, autor, comunidade: true,
     nome: texto(e.nome, 80), categoria: CATEGORIAS.includes(e.categoria) ? e.categoria : CATEGORIAS[0],
@@ -5773,10 +5952,10 @@ async function enviarJogo() {
     const arquivos = [];
     for (const [i, a] of enviados.entries()) {
       // Acima de 1 GB o SHA-256 do arquivo inteiro é pulado (lento demais em JS): o registro
-      // fica sem ele e a aprovação confere baixando o arquivo. O B2 confere cada parte pelo SHA-1.
+      // fica sem ele e a aprovação confere baixando o arquivo. O R2 confere cada parte pelo etag.
       const sha256 = a.size > B2_SHA256_MAX ? '' : await sha256Arquivo(a, p => { seguir(); passo(subindo.texto, p, `${Math.round(p * 100)}%`); });
       if (a.size > B2_SHA256_MAX) { seguir(); passo(`Pulando a verificação de ${a.name} (arquivo grande demais para calcular)...`); }
-      arquivos.push({ nome: a.name.slice(0, 120), caminho: `envios/${conta}/${vaga}/p${i}`, tamanho: a.size, sha256 });
+      arquivos.push({ nome: a.name.slice(0, 120), caminho: `envios/${conta}/${vaga}/p${i}`, tamanho: a.size, sha256, r2: true });
     }
     seguir(); passo('Salvando os dados do jogo...');
     const id = `${conta}_${vaga}`, valor = precoDeTexto(c.preco) || 0;
@@ -5792,7 +5971,7 @@ async function enviarJogo() {
       seguir(); passo(`Enviando ${a.name}${enviados.length > 1 ? ` (${i + 1} de ${enviados.length})` : ''}`, 0, `0 de ${mb(a.size)}`);
       const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e tente de novo: pode ser a conexão ou o servidor de envio (Worker).'); pintarEnvio(); }, 25000);
       try {
-        agora.tarefa = window.fbEnvios.subir(arquivos[i].caminho, a, arquivos[i].nome, (feito, total) => {
+        agora.tarefa = window.fbEnvios.subirR2(arquivos[i].caminho, a, arquivos[i].nome, (feito, total) => {
           if (feito > 0) { clearTimeout(parado); agora.dica = ''; }
           passo(agora.texto, total ? feito / total : 0, `${feito ? mb(feito) : '0'} de ${mb(total)}`);
         });
@@ -5819,7 +5998,10 @@ async function enviarJogo() {
 async function excluirEnvio(m) {
   const pasta = `envios/${String(m.id).replace(/_([1-5])$/, '/$1')}/`;
   const caminhos = (Array.isArray(m.caminhos) ? m.caminhos : []).filter(c => typeof c === 'string' && c.startsWith(pasta));
-  const limparArquivos = () => Promise.all(caminhos.map(c => window.fbEnvios.apagarArquivo(c).catch(e => console.warn(e))));
+  const limparArquivos = () => Promise.all(caminhos.map(c => {
+    const a = (Array.isArray(m.arquivos) ? m.arquivos : []).find(x => x.caminho === c);
+    return (a?.r2 ? window.fbEnvios.apagarR2(c) : window.fbEnvios.apagarArquivo(c)).catch(e => console.warn(e));
+  }));
   if (m.estado !== 'aprovado') await limparArquivos();
   await window.fbEnvios.apagar(m.id);
   window.fbLoja?.apagarLink(m.id).catch(() => {});
@@ -5886,27 +6068,27 @@ async function testarEnvios(botao) {
     await passo(`Criar um rascunho de teste (Firestore${B2_ATIVO ? '' : ', por link'})`, () => F.criar(id, {
       autor: conta, estado: 'rascunho', nome: 'Teste do sistema', categoria: CATEGORIAS[0], resumo: '', descricao: 'Teste automático. Pode ser apagado.',
       tags: [], versao: '', capa: PNG_TESTE, link: B2_ATIVO ? '' : 'https://exemplo.com/teste.zip',
-      arquivos: B2_ATIVO ? [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64) }] : [], caminhos: B2_ATIVO ? [caminho] : [], direitos: true
+      arquivos: B2_ATIVO ? [{ nome: 'teste.bin', caminho, tamanho: 16, sha256: '0'.repeat(64), r2: true }] : [], caminhos: B2_ATIVO ? [caminho] : [], direitos: true
     }));
     criado = true;
     await passo('Salvar capturas de tela (Firestore)', () => F.guardarImagens(id, [PNG_TESTE]));
     if (B2_ATIVO) {
-      await passo('Enviar um arquivo de 16 bytes (Backblaze B2)', () => F.subir(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
+      await passo('Enviar um arquivo de 16 bytes (R2)', () => F.subirR2(caminho, new File([new Uint8Array(16)], 'teste.bin'), 'teste.bin', () => {}).fim);
       enviado = true;
-      await passo('Ler o arquivo no B2', () => F.info(caminho));
+      await passo('Ler o arquivo no R2', () => F.info(caminho));
     }
     await passo('Mandar para análise (Firestore)', () => F.submeter(id));
     const reg = (await passo('Ler o envio de volta (Firestore)', () => F.meus(conta))).find(m => m.id === id);
     if (!reg) throw new Error('envio não encontrado');
     await passo('Aprovar (Firestore)', () => F.aprovar(id, reg.enviadoEm, [])); // o B2 não tem "generation" como o Storage: os selos ficam vazios
     await passo('Ver o jogo na lista pública (Firestore)', async () => { if (!(await F.publicados()).some(m => m.id === id)) throw new Error('não apareceu na lista'); });
-    if (B2_ATIVO) await passo('Pegar o endereço de download (Backblaze B2)', () => F.endereco(caminho));
+    if (B2_ATIVO) await passo('Pegar o endereço de download (R2)', () => F.endereco(caminho, true));
     await passo('Tirar do ar (Firestore)', () => F.recusar(id, 'Teste do sistema'));
-    linhas.push(['ok', B2_ATIVO ? 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.' : 'Tudo certo com o envio por link. O envio de arquivos está desligado (Backblaze). Falta testar com uma conta comum: o LEIA-ME explica.']);
+    linhas.push(['ok', B2_ATIVO ? 'Tudo certo com a sua conta. Falta testar com uma conta comum: o LEIA-ME explica.' : 'Tudo certo com o envio por link. O envio de arquivos está desligado (R2). Falta testar com uma conta comum: o LEIA-ME explica.']);
   } catch (x) { console.warn(x); linhas.push(['erro', 'O teste parou na etapa marcada com ✘. Mande esse texto para quem estiver ajudando.']); }
   finally {
     if (criado || enviado) {
-      await passo('Apagar os restos do teste', async () => { if (enviado) await F.apagarArquivo(caminho); if (criado) await F.apagar(id); })
+      await passo('Apagar os restos do teste', async () => { if (enviado) await F.apagarR2(caminho); if (criado) await F.apagar(id); })
         .catch(() => linhas.push(['erro', 'Apague o envio de teste na lista abaixo, com o botão Apagar.']));
     }
     pintar(); testando = false; botao.disabled = false;
@@ -7077,18 +7259,18 @@ Object.assign(acoes, {
     if (!a || !window.fbEnvios) return recado('Não achei esse arquivo.', true);
     b.disabled = true;
     try {
-      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
+      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho, a.r2); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
       acoes.baixou(id); recado('O download vai começar');
     } catch (e) { console.warn(e); recado('Não consegui buscar o arquivo. Tente de novo.', true); }
     b.disabled = false;
   },
-  'dl-b2': async (v, b) => { // download do arquivo grande do criador, guardado no Backblaze
+  'dl-b2': async (v, b) => { // download do arquivo grande do criador, guardado no R2
     const j = acharJogo(v);
     if (!j?.b2 || !window.fbEnvios) return recado('Não achei esse arquivo.', true);
     if (!usuario) return recado('Entre na sua conta para baixar este jogo.', true);
     b.disabled = true;
     try {
-      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(j.b2); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
+      const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(j.b2, j.r2); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove();
       acoes.baixou(v); recado('O download vai começar');
     } catch (e) { console.warn(e); recado('Não consegui buscar o arquivo. Tente de novo.', true); }
     b.disabled = false;
@@ -7124,7 +7306,7 @@ Object.assign(acoes, {
   'ap-apagar': (id, b) => { const m = achaAnalise(id); if (!m || confirmar(b, 'Apagar de vez')) return; decidir(b, () => excluirEnvio(m), 'Envio apagado'); },
   'ap-baixar': async (id, b) => {
     const a = achaAnalise(id)?.arquivos?.[+b.dataset.i]; if (!a) return;
-    try { const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove(); }
+    try { const l = document.createElement('a'); l.href = await window.fbEnvios.endereco(a.caminho, a.r2); l.rel = 'noopener'; document.body.append(l); l.click(); l.remove(); }
     catch (e) { console.warn(e); recado('Não consegui buscar o arquivo.', true); }
   }
 });
