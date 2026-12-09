@@ -993,8 +993,8 @@ a.baixar:hover{filter:brightness(1.12)}
 .carrossel-ctl{margin-left:auto;display:flex;align-items:center;gap:8px}
 .contador{font-size:13px;font-weight:700;color:var(--mut);padding:4px 12px;border:1px solid var(--linha);border-radius:999px;background:var(--vidro);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .galeria{display:grid;grid-auto-flow:column;grid-auto-columns:min(440px,86%);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth}
-.galeria button{display:block;scroll-snap-align:start}
-.galeria img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:14px;border:1px solid var(--linha);display:block}
+.galeria button{display:block;scroll-snap-align:start;height:clamp(300px,80vw,480px)}
+.galeria img{width:100%;height:100%;object-fit:contain;background:#05010f;border-radius:14px;border:1px solid var(--linha);display:block}
 .bolinhas{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:16px}
 .bolinhas button{width:10px;height:10px;border-radius:99px;background:var(--linha)}
 .bolinhas button[aria-current="true"]{width:28px;background:var(--lilas);box-shadow:0 0 10px var(--lilas)}
@@ -2166,7 +2166,7 @@ const PREVIA = !!window.claude;
 const $ = (s, e = document) => e.querySelector(s);
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const urlOk = u => /^https?:\/\//i.test(u || '') || /^(arquivos|img|videos)\//.test(u || '');
-const imgOk = u => /^(data:image\/(png|jpeg|webp);base64,|img\/|https:\/\/)/.test(u || '') ? h(u) : '';
+const imgOk = u => { if (!u) return ''; if (/^(data:image\/(png|jpeg|webp);base64,|https:\/\/)/.test(u)) return h(u); if (u.startsWith('img/')) return h('https://lonelyexe.com.br/' + u); return ''; };
 
 /* ---------- vídeo do jogo: arquivo publicado em videos/ ou link do YouTube ---------- */
 const videoOk = u => /^videos\/[\w.\-]+\.(mp4|webm)$/i.test(u || '');
@@ -2328,7 +2328,8 @@ const cenaSvg = (lista = []) => `<div class="palco3d" data-orbita><svg viewBox="
 </svg>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
 <path d="M528 222A228 60 0 0 1 72 222" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 <path d="M264 62 256 22l24 18 20-30 20 30 24-18-8 40z" fill="#c084fc" stroke="#e9d5ff" stroke-width="3" stroke-linejoin="round" transform="rotate(8 300 40)"/>
-<g class="cubinho">${cubo(140, 92, 1.3)}</g><g class="cubinho">${cubo(505, 330, 1)}</g><g class="cubinho">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg></div>`;
+<g class="cubinho">${cubo(140, 92, 1.3)}</g><g class="cubinho">${cubo(505, 330, 1)}</g><g class="cubinho">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
+${lista.map(g => `<a class="satelite" draggable="false" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt="" draggable="false" decoding="async"></a>`).join('')}</div>`;
 
 /* ===== Dados: publicados (jogos.js) + alterações deste navegador ===== */
 let publicado = { config: {}, jogos: [] };
