@@ -3992,14 +3992,14 @@ function editor() {
   ${s?.exes.length > 1 ? `<div class="campo todo"><label for="e-exe">Executável principal</label><select id="e-exe">${s.exes.slice(0, 20).map((x, i) => `<option value="${i}" ${x.caminho.endsWith(j.arquivo) ? 'selected' : ''}>${h(x.caminho)}</option>`).join('')}</select></div>` : ''}
   ${campo('nome', 'Nome do jogo', j.nome)}<div class="campo"><label for="e-categoria">Categoria</label><select id="e-categoria">${CATEGORIAS.map(c => `<option ${c === j.categoria ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
   ${campo('resumo', 'Frase curta', j.resumo, 'todo')}
-  <div class="campo"><label for="e-preco">Preço (R$)</label><input id="e-preco" inputmode="decimal" autocomplete="off" placeholder="Grátis" value="${preco(j) ? precoEmTexto(preco(j)) : ''}"><small>Vazio = grátis. Pago: de R$ 1 a R$ 9.999. Preço abusivo afasta os clientes do seu jogo.</small></div>
+  <div class="campo"><label for="e-preco">Preço (R$)</label><input id="e-preco" inputmode="decimal" autocomplete="off" placeholder="Grátis" value="${preco(j) ? precoEmTexto(preco(j)) : ''}"></div>
   <div class="campo todo"><label for="e-descricao">Bio do jogo</label><textarea id="e-descricao">${h(j.descricao)}</textarea></div>
   ${rascunho.envio ? `<div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-enviar" ${rascunho.enviar === false ? '' : 'checked'}>Enviar ${h(rascunho.envio.name)} (${mb(rascunho.envio.size)}) junto com o site</label></div>` : ''}
   <div class="campo todo"><span class="rot">Arquivo para download (até 95 MB vai junto com o site; maior vai para o R2)</span><label class="btn" for="f-baixar">${ic('baixar')}${rascunho.envio || j.envio || j.b2 || driveEnvio?.alvo === rascunho ? 'Trocar arquivo' : 'Anexar arquivo'}</label><input type="file" id="f-baixar" hidden></div>
   ${driveAtivo() ? '<div class="campo todo drive" id="drive-caixa"></div>' : ''}
   ${b2CriadorAtivo() ? '<div class="campo todo" id="b2-caixa"></div>' : ''}
   ${j.b2 && !b2CriadorAtivo() ? `<div class="campo todo"><span class="rot">Arquivo no R2</span><p><b>${h(j.arquivo || j.b2.split('/').pop())}</b>${j.tamanho ? ' · ' + mb(j.tamanho) : ''}</p><div class="acoes"><button type="button" class="btn peq" data-acao="b2-tirar">Remover</button></div></div>` : ''}
-  ${campo('link', 'Link de download', j.link, 'todo', rascunho.envio ? 'Opcional.' : 'Cole o link do Drive, Dropbox, MediaFire ou itch.io.')}
+  ${campo('link', 'Link de download', j.link, 'todo')}
   ${campo('tamanho', 'Tamanho do download (ex.: 6,2 GB)', mb(j.tamanho), 'todo')}${campo('versao', 'Versão', j.versao)}${campo('dev', 'Criador', j.dev)}${campo('tags', 'Etiquetas (separe por vírgula)', (j.tags || []).join(', '), 'todo')}${campo('video', 'Link do vídeo (opcional)', j.video, 'todo', 'Link do YouTube. O anexo tem prioridade sobre o link.')}
   ${campo('so', 'Sistema', r.so)}${campo('espaco', 'Espaço em disco', r.espaco)}${campo('cpu', 'Processador', r.cpu)}${campo('ram', 'Memória RAM', r.ram)}${campo('gpu', 'Placa de vídeo', r.gpu, 'todo')}${campo('notas', 'Notas (ex.: DirectX 11)', r.notas, 'todo')}
   <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
@@ -6070,25 +6070,25 @@ function telaEnviar() {
   <div id="area-envio">${subindo ? andamentoEnvio() : formularioEnvio()}</div>
   ${titulo('relogio', 'Meus envios')}<div id="meus-envios">${listaMeusEnvios()}</div>`;
 }
-const nomesDe = l => l.length ? l.map(a => `${h(a.name)} (${mb(a.size)})`).join(', ') : 'Nenhum arquivo escolhido';
+const nomesDe = l => l.length ? l.map(a => `${h(a.name)} (${mb(a.size)})`).join(', ') : '';
 function formularioEnvio() {
   const c = envio.campos;
   const campo = (id, rot, extra = '', classe = '') => `<div class="campo ${classe}"><label for="v-${id}">${rot}</label><input id="v-${id}" data-env="${id}" value="${h(c[id])}" autocomplete="off" ${extra}></div>`;
-  const escolher = (id, rot, aceita, dica, lista, varios) => `<div class="campo todo"><label for="v-${id}">${rot}</label><input type="file" id="v-${id}" data-env-arq="${id}" accept="${aceita}" ${varios ? 'multiple' : ''}><small>${dica}</small><small class="escolhidos" data-lista="${id}">${nomesDe(lista)}</small></div>`;
+  const escolher = (id, rot, aceita, dica, lista, varios) => `<div class="campo todo"><label for="v-${id}">${rot}</label><input type="file" id="v-${id}" data-env-arq="${id}" accept="${aceita}" ${varios ? 'multiple' : ''}>${dica ? `<small>${dica}</small>` : ''}<small class="escolhidos" data-lista="${id}">${nomesDe(lista)}</small></div>`;
   return `<form id="form-envio" class="bloco" novalidate>
   <div class="campos">${campo('nome', 'Nome do jogo', 'maxlength="80"')}
   <div class="campo"><label for="v-categoria">Categoria</label><select id="v-categoria" data-env="categoria">${CATEGORIAS.map(x => `<option ${x === c.categoria ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
   ${campo('resumo', 'Frase curta (opcional)', 'maxlength="160"', 'todo')}
   <div class="campo todo"><label for="v-descricao">Descrição</label><textarea id="v-descricao" data-env="descricao" maxlength="3000">${h(c.descricao)}</textarea></div>
   ${campo('tags', 'Etiquetas, separadas por vírgula (opcional)', 'maxlength="200"')}${campo('versao', 'Versão (opcional)', 'maxlength="30"')}
-  <div class="campo todo"><label for="v-preco">Preço em R$ (vazio = grátis)</label><input id="v-preco" data-env="preco" value="${h(c.preco)}" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Grátis"><small>Pago: só por link (escondido até a compra). Você recebe ${100 - loja.taxa}% por venda. De R$ 1 a R$ 9.999. Preço abusivo afasta os clientes do seu jogo.</small></div>
-  ${escolher('capa', 'Capa (opcional)', 'image/png,image/jpeg,image/webp', 'Sem capa, o site cria uma para você.', envio.capa ? [envio.capa] : [])}
-  ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', 'As imagens são reduzidas antes do envio.', envio.telas, true)}</div>
+  <div class="campo todo"><label for="v-preco">Preço em R$ (vazio = grátis)</label><input id="v-preco" data-env="preco" value="${h(c.preco)}" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Grátis"></div>
+  ${escolher('capa', 'Capa (opcional)', 'image/png,image/jpeg,image/webp', '', envio.capa ? [envio.capa] : [])}
+  ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', '', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
-    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b><small>Drive, Dropbox, MediaFire, itch.io e outros</small></span></label>
+    <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b></span></label>
     <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até 10 GB cada.` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
-    : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', 'Várias pastas? Compacte tudo em um .zip.', envio.arquivos, true)}</div>
+    : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', '', envio.arquivos, true)}</div>
   <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
   <p class="envio-aviso" id="envio-aviso" role="alert">${h(avisoEnvio)}</p>
   <div class="acoes"><button class="btn cheio grande" type="submit">${ic('enviar')}Enviar para análise</button></div></form>`;
