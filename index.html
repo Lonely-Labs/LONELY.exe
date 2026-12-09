@@ -189,6 +189,13 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       t.update(rs, { estado: 'recusado', motivo });
     })
   };
+  // Assinatura R$5/mês de jogo acima de 10 GB. O Worker cria e atualiza;
+  // o site só lê (para liberar o envio e esconder o jogo pausado).
+  window.fbAssinatura = {
+    porJogo: jogoId => buscar('assinaturas', where('jogoId', '==', jogoId), limit(5)),
+    porJogos: ids => buscar('assinaturas', where('jogoId', 'in', ids.slice(0, 30)), limit(30)),
+    minhas: uid => buscar('assinaturas', where('criadorUid', '==', uid), limit(50))
+  };
   dispatchEvent(new Event('notas-prontas'));
 </script>
 
@@ -2334,7 +2341,24 @@ function aplicar(base, p, soNovos) {
 }
 const dados = () => aplicar(publicado, dono() ? pend : { jogos: {}, apagados: {}, config: null });
 let comunidade = [], comunidadeEstado = 'esperando', pendentes = 0; // jogos enviados por usuários
-const jogos = () => { const l = dados().jogos; if (!comunidade.length) return l.length ? l : exemplos; return [...l, ...comunidade].sort((a, b) => (b.criado || 0) - (a.criado || 0)); };
+let jogosPausados = new Set(); // jogos acima de 10 GB sem assinatura ativa (pausados)
+const chaveAssinatura = j => j.comunidade ? j.registro : j.id; // id estável do jogo para a assinatura
+const jogos = () => { const l = dados().jogos; const todos = !comunidade.length ? (l.length ? l : exemplos) : [...l, ...comunidade].sort((a, b) => (b.criado || 0) - (a.criado || 0)); return todos.filter(j => !jogosPausados.has(chaveAssinatura(j)) || souAutor(j) || dono()); };
+// Jogo acima de 10 GB sem assinatura ativa some da loja (pausado). O autor e o ADM
+// continuam vendo, para reativar. Roda depois que a comunidade carrega.
+async function carregarPausas() {
+  if (!window.fbAssinatura) return;
+  const grandes = jogos().filter(j => (j.tamanho || 0) > LIMITE.bytes);
+  if (!grandes.length) { if (jogosPausados.size) { jogosPausados = new Set(); if (pronto) desenhar(); } return; }
+  const chaves = [...new Set(grandes.map(chaveAssinatura))];
+  try {
+    const lista = [];
+    for (let i = 0; i < chaves.length; i += 30) lista.push(...await window.fbAssinatura.porJogos(chaves.slice(i, i + 30)));
+    const ativas = new Set(lista.filter(a => a.status === 'ativa').map(a => a.jogoId));
+    const pausadas = new Set(chaves.filter(c => !ativas.has(c)));
+    if ([...jogosPausados].sort().join() !== [...pausadas].sort().join()) { jogosPausados = pausadas; if (pronto) desenhar(); }
+  } catch (e) { console.warn(e); }
+}
 const acharJogo = id => jogos().find(j => j.id === id);
 let usuario = null, criador = null, verificando = true; // preenchidos pelo login
 const dono = () => !!criador;
@@ -2467,11 +2491,13 @@ function telaJogo(id) {
   const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = midias(j);
   const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
   const espera = j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado;
+  const pausado = jogosPausados.has(chaveAssinatura(j)) && (souAutor(j) || dono());
   const miolo = (t, sub) => `<span class="baixar-ic">${ic('baixar')}</span><span class="baixar-txt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${j.tamanho ? `<span class="baixar-tam">${mb(j.tamanho)}</span>` : ''}`;
   const detalhes = h([j.versao && 'v' + j.versao, (j.requisitos && j.requisitos.so) || 'Windows', j.arquitetura].filter(Boolean).join(' • '));
   const parado = t => `<button class="baixar" disabled>${miolo(t, detalhes)}</button>`;
   const trancado = () => `<a class="baixar comprar" href="#comprar-${h(j.id)}"><span class="baixar-ic">${ic('carteira')}</span><span class="baixar-txt"><b>Comprar por ${reais(preco(j))}</b><small>${pedidoAberto(j) ? 'Pagamento em análise' : 'Pix, libera depois da confirmação'}</small></span></a>`;
   const baixar = j.exemplo ? parado('Exemplo, sem arquivo')
+    : pausado ? parado('Jogo pausado: assinatura vencida')
     : espera ? parado('Publique para liberar o download')
     : acessoAoJogo(j) === 'bloqueado' ? trancado()
     : j.comunidade && j.arquivos.length ? botoesComunidade(j)
@@ -2490,6 +2516,7 @@ function telaJogo(id) {
   setTimeout(ligarTopo);
   const sub = [j.categoria, j.versao && 'v' + j.versao, j.tamanho && mb(j.tamanho)].filter(Boolean).map(h).join(' • ');
   return `<div class="migalha"><a href="#jogos">Jogos</a> / <a href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a> / <b>${h(j.nome)}</b></div>
+  ${pausado ? `<div class="aviso" role="alert"><span>Este jogo está pausado: a assinatura de R$5/mês acabou ou foi cancelada. Ele não aparece para ninguém até reativar.</span><button class="btn cheio peq" data-acao="assinar-jogo" data-v="${h(chaveAssinatura(j))}" data-nome="${h(texto(j.nome, 80))}" data-tam="${j.tamanho || 0}">Reativar assinatura (R$5/mês)</button></div>` : ''}
   <section class="topo-jogo${videoDoJogo(j) ? ' com-video' : ''}" data-jogo="${h(j.id)}">${topoFundo(j)}
     <div class="topo-corpo"><div class="topo-capa">${estojo(j)}</div>
       <div class="topo-txt"><h1>${h(j.nome)}</h1>${j.dev ? `<span class="topo-dev">${h(j.dev)}</span>` : ''}<span class="topo-sub">${sub}</span></div>
@@ -4916,6 +4943,36 @@ async function pagou(j) {
   recado('Pagamento confirmado! O download está liberado.');
   if (rotaAtual() === 'comprar-' + j.id) desenhar();
 }
+
+/* ----- depósito automático de saldo (Pix do Mercado Pago) ----- */
+let depositoAuto = null, sondaDeposito;
+function depositoAutoHtml() {
+  const a = depositoAuto;
+  if (!a) return '';
+  if (a.estado === 'gerando') return '<div class="bloco" role="status"><h3>Depositar via Pix (automático)</h3><p>Gerando o Pix...</p></div>';
+  if (a.estado === 'erro') return `<div class="bloco" role="status"><h3>Depositar via Pix (automático)</h3><div class="aviso erro" role="alert"><span>${h(a.msg)}</span></div></div>`;
+  return `<div class="bloco" role="status"><h3>Depositar via Pix (automático)</h3>
+  ${a.qr ? `<div class="qr-pix"><img src="data:image/png;base64,${a.qr}" alt="QR Code do Pix de ${reais(a.valor)}"></div>` : ''}
+  <ol class="passos-compra"><li>${a.qr ? 'Leia o QR Code com o app do banco, ou toque' : 'Toque'} em <b>Copiar código Pix</b> e cole em <b>Pix &gt; Pix Copia e Cola</b>.</li><li>Confira o valor: <b>${reais(a.valor)}</b>.</li><li>Pague e fique nesta tela: o saldo entra sozinho.</li></ol>
+  <textarea class="regras curta" id="pix-codigo-dep" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(a.pix)}</textarea>
+  <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">${ic('carteira')}Copiar código Pix</button><button class="btn grande" data-acao="cart-deposito-verificar">Já paguei: verificar</button></div>
+  <p class="hash" id="deposito-estado">Aguardando o pagamento. Esta tela confere sozinha a cada poucos segundos.</p>
+  <small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}.</small></div>`;
+}
+function esperarDeposito() {
+  clearTimeout(sondaDeposito);
+  const d = depositoAuto; if (!d || d.estado !== 'pronto') return;
+  const volta = async () => {
+    if (depositoAuto !== d || d.estado !== 'pronto' || !usuario) return;
+    try {
+      const r = await chamarApi('/deposito/verificar', { depositoId: d.depositoId });
+      if (r.estado === 'pago') { depositoAuto = null; recado('Saldo adicionado!'); await carregarCarteira(); return; }
+    } catch (e) { console.warn(e); }
+    if (d.expiraEm && Date.now() > d.expiraEm + 90000) { depositoAuto = { ...d, estado: 'erro', msg: 'O Pix venceu. Gere outro.' }; if (rotaAtual() === 'carteira') desenhar(); return; }
+    sondaDeposito = setTimeout(volta, 5000);
+  };
+  sondaDeposito = setTimeout(volta, 5000);
+}
 function telaComprar(id) {
   const j = acharJogo(id), chave = j ? chaveLoja(j) : '';
   const migalha = `<div class="migalha"><a href="#jogos">Jogos</a> / ${j ? `<a href="#jogo-${h(j.id)}">${h(j.nome)}</a> / ` : ''}<b>Comprar</b></div>${titulo('carteira', 'Comprar jogo')}`;
@@ -4986,7 +5043,8 @@ function telaCarteira() {
   ${cart.saques.length ? `<div class="lista">${cart.saques.map(s => `<div class="item"><div class="nome"><b>${reais(s.valor)}</b><small>${dia(s.criadoMs)}${s.estado === 'recusado' && s.motivo ? ' · ' + h(texto(s.motivo, 300)) : ''}</small></div><span class="estado-envio ${s.estado === 'recusado' ? 'recusado' : s.estado === 'pago' ? 'aprovado' : 'pendente'}">${rotuloSaque[s.estado] || h(s.estado)}</span></div>`).join('')}</div>` : ''}</section>
   <section class="bloco"><h3>Adicionar saldo por Pix</h3>
   <div class="campos"><div class="campo"><label for="c-saldo-valor">Valor (R$)</label><input id="c-saldo-valor" inputmode="decimal" autocomplete="off" placeholder="10,00"></div></div>
-  <div class="acoes"><button class="btn cheio" data-acao="cart-saldo-gerar">Gerar Pix</button></div>
+  <div class="acoes">${modoAuto() ? '<button class="btn cheio" data-acao="cart-deposito-auto">Depositar via Pix (automático)</button>' : ''}<button class="btn${modoAuto() ? '' : ' cheio'}" data-acao="cart-saldo-gerar">Gerar Pix (manual)</button></div>
+  <div id="caixa-deposito-auto">${depositoAutoHtml()}</div>
   <div id="caixa-saldo-pix"></div></section>
   ${cart.vendas.length ? `${titulo('estrela', 'Minhas vendas')}<div class="lista">${cart.vendas.map(v => `<div class="item"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>${dia(v.pagoMs || v.criadoMs)} · venda de ${reais(v.valor)}, sua parte ${reais(v.liquido)}</small></div><span class="estado-envio ${v.estado === 'estornado' ? 'recusado' : v.estado === 'pago' ? 'pendente' : 'aprovado'}">${v.estado === 'pago' ? 'A receber' : v.estado === 'repassado' ? 'Na carteira' : 'Estornada'}</span></div>`).join('')}</div>` : ''}
   ${cart.movs.length ? `${titulo('relogio', 'Extrato')}<div class="lista">${cart.movs.map(m => `<div class="item"><div class="nome"><b>${rotuloMov[m.tipo] || h(m.tipo)}${m.nome ? ' · ' + h(m.nome) : ''}</b><small>${dia(m.emMs)}</small></div><span class="valor ${m.valor < 0 ? 'neg' : 'pos'}">${m.valor < 0 ? '−' : '+'} ${reais(Math.abs(m.valor))}</span></div>`).join('')}</div>` : ''}
@@ -5293,6 +5351,52 @@ service cloud.firestore {
       allow write: if criador();
     }
 
+    // Assinatura R$5/mês de jogo acima de 10 GB. Todo mundo lê (para o site
+    // esconder o jogo pausado); só o dono escreve pelo navegador — o Worker
+    // cria e atualiza pela conta de serviço.
+    match /assinaturas/{id} {
+      allow read: if true;
+      allow write: if criador();
+    }
+
+    // Depósitos de saldo por Pix automático. O usuário só cria o seu, aguardando.
+    // Só o dono marca como pago (o Worker faz isso pela conta de serviço).
+    match /depositos/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'valor', 'estado', 'metodo', 'codigo', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.metodo == 'mercadopago'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z0-9]{4,12}');
+      allow update, delete: if criador();
+    }
+
+    // Pagamentos Pix de áudio da Loja da Loýse. Mesmo padrão do depósito.
+    match /audio-vendas/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'itemId', 'nome', 'valor', 'estado', 'metodo', 'codigo', 'tipo', 'estilo', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.metodo == 'mercadopago'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.itemId is string
+        && request.resource.data.itemId.size() >= 1 && request.resource.data.itemId.size() <= 120
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 80
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z0-9]{4,12}')
+        && request.resource.data.tipo in ['moldura', 'capa', 'voz', 'figurinha']
+        && request.resource.data.estilo is string && request.resource.data.estilo.size() <= 40;
+      allow update, delete: if criador();
+    }
+
     // Carteira de quem vende: saldo, extrato e pedidos de saque. Só o dono mexe no saldo.
     match /carteiras/{conta} {
       allow read: if criador() || (request.auth != null && request.auth.uid == conta);
@@ -5584,7 +5688,7 @@ Object.assign(acoes, {
   copiar: v => copiar(v, 'Copiado'),
   'dl-protegido': (v, b) => ligarDownloadProtegido(b, v),
   'ir-financeiro': () => { aba = 'financeiro'; guardar('aba', aba); },
-  'copiar-pix': () => copiar($('#pix-codigo')?.value || '', 'Código Pix copiado. Cole no app do seu banco.'),
+  'copiar-pix': (_, b) => copiar(b?.closest?.('.bloco')?.querySelector('textarea')?.value || $('#pix-codigo')?.value || '', 'Código Pix copiado. Cole no app do seu banco.'),
   'comprar-atualizar': async () => { await carregarCompras(); const r = rotaAtual(); if (r.startsWith('comprar-') && acessoAoJogo(acharJogo(r.slice(8)) || {}) === 'liberado') recado('Pagamento confirmado!'); else if (r.startsWith('comprar-')) recado('Ainda em análise.'); },
   'auto-gerar': async (v) => {
     const j = acharJogo(v); if (!j || !usuario || !preco(j) || autoPix?.estado === 'gerando') return;
@@ -5907,6 +6011,7 @@ document.addEventListener('submit', e => {
 // e a aprovação confere baixando o arquivo, como já acontece quando ele está ausente.
 const B2_SHA256_MAX = 1024 * 1048576;
 const LIMITE = { vagas: 5, arquivos: 4, bytes: 10 * 1024 * 1048576, telas: 4 };
+const TETO_ASSINANTE = 50 * 1024 * 1048576; // 50 GB: teto do envio com assinatura ativa
 const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const SHA_OK = /^[0-9a-f]{64}$/;
 const ESTADOS = { rascunho: 'Incompleto', pendente: 'Em análise', aprovado: 'Publicado', recusado: 'Recusado' };
@@ -5987,6 +6092,7 @@ async function carregarComunidade() {
   const antes = comunidadeEstado;
   try { comunidade = (await window.fbEnvios.publicados()).map(paraJogo).filter(Boolean); comunidadeEstado = 'ok'; }
   catch (e) { console.warn(e); comunidadeEstado = 'erro'; }
+  carregarPausas();
   const marca = comunidade.map(j => j.id).sort().join(), r = rotaAtual();
   const mudou = marca !== marcaComunidade || (antes === 'esperando' && r.startsWith('jogo-u-')); marcaComunidade = marca;
   if (!pronto || !mudou) return;
@@ -6017,7 +6123,7 @@ const conviteDeEnvio = () => dono() ? '' : `<a class="convite envie" href="#envi
 
 /* ----- tela "Enviar jogo" ----- */
 const envioVazio = () => ({ campos: { nome: '', categoria: CATEGORIAS[0], resumo: '', descricao: '', tags: '', versao: '', link: '', preco: '' }, como: 'link', capa: null, telas: [], arquivos: [], direitos: false, registro: '' });
-let envio = envioVazio(), contaDoEnvio = '', subindo = null, meusEnvios = null, avisoEnvio = '';
+let envio = envioVazio(), contaDoEnvio = '', subindo = null, meusEnvios = null, avisoEnvio = '', assinaturasMinhas = new Map();
 function telaEnviar() {
   const topo = titulo('enviar', 'Enviar jogo');
   if (!usuario) return `${topo}<div class="vazio">Entre na sua conta para enviar um jogo.<a class="btn cheio" href="#entrar">Entrar ou criar conta</a></div>`;
@@ -6027,6 +6133,39 @@ function telaEnviar() {
   <ol class="passos-envio"><li><b>Você envia</b><small>Dados, imagens e o download</small></li><li><b>O ADM analisa</b><small>Nada aparece antes disso</small></li><li><b>Entra no catálogo</b><small>Com o seu nome na página</small></li></ol>
   <div id="area-envio">${subindo ? andamentoEnvio() : formularioEnvio()}</div>
   ${titulo('relogio', 'Meus envios')}<div id="meus-envios">${listaMeusEnvios()}</div>`;
+}
+/* ----- assinatura R$5/mês (só para jogo acima de 10 GB) ----- */
+// Uma única assinatura, por jogo: o criador paga R$5/mês enquanto o jogo
+// passar de 10 GB. Sem ela, o jogo fica pausado (some da loja).
+let assinaturaForm = { jogoId: '', status: '', proxima: 0, carregando: false };
+const totalEnvio = () => envio.arquivos.reduce((n, a) => n + (a.size || 0), 0);
+const proximaVagaId = () => {
+  if (!usuario || !Array.isArray(meusEnvios)) return '';
+  const vaga = Array.from({ length: LIMITE.vagas }, (_, i) => i + 1).find(n => !meusEnvios.some(m => m.id === `${usuario.uid}_${n}`));
+  return vaga ? `${usuario.uid}_${vaga}` : '';
+};
+async function carregarAssinaturaForm() {
+  if (!usuario || !window.fbAssinatura) return;
+  const jogoId = proximaVagaId();
+  if (!jogoId || assinaturaForm.carregando) return;
+  assinaturaForm = { jogoId, status: assinaturaForm.jogoId === jogoId ? assinaturaForm.status : '', proxima: 0, carregando: true };
+  try {
+    const lista = await window.fbAssinatura.porJogo(jogoId);
+    const a = lista.find(x => x.status === 'ativa') || lista[0];
+    assinaturaForm = { jogoId, status: a?.status || '', proxima: a?.proximaCobranca || 0, carregando: false };
+  } catch (e) { console.warn(e); assinaturaForm.carregando = false; }
+  pintarAssinaturaForm();
+}
+const assinaturaAtivaForm = () => assinaturaForm.status === 'ativa' && totalEnvio() > LIMITE.bytes;
+function assinaturaBoxHtml() {
+  if (envio.como !== 'arquivo' || totalEnvio() <= LIMITE.bytes) return '';
+  const s = assinaturaForm;
+  if (s.carregando) return '<div class="bloco" role="status"><h3>Assinatura</h3><p>Verificando assinatura...</p></div>';
+  if (s.status === 'ativa') return `<div class="bloco" role="status"><h3>Assinatura ativa (R$5/mês)</h3><p>Envio até 50 GB liberado.${s.proxima ? ' Próxima cobrança: ' + dia(s.proxima) + '.' : ''}</p><div class="acoes"><button class="btn peq" data-acao="assinar-cancelar" data-v="${h(s.jogoId)}">Cancelar assinatura</button></div></div>`;
+  return `<div class="bloco" role="status"><h3>Assinatura (R$5/mês)</h3><p>Este jogo passa de 10 GB. Assine R$5/mês para enviar até 50 GB.${s.status === 'inadimplente' ? ' O último pagamento falhou.' : s.status === 'cancelada' ? ' A assinatura foi cancelada.' : ''}</p><div class="acoes"><button class="btn cheio" data-acao="assinar-jogo" data-v="${h(s.jogoId)}">Assinar R$5/mês</button><button class="btn" data-acao="assinar-verificar" data-v="${h(s.jogoId)}">Já assinei: verificar</button></div></div>`;
+}
+function pintarAssinaturaForm() {
+  const caixa = $('#caixa-assinatura'); if (caixa) caixa.innerHTML = assinaturaBoxHtml();
 }
 const nomesDe = l => l.length ? l.map(a => `${h(a.name)} (${mb(a.size)})`).join(', ') : '';
 function formularioEnvio() {
@@ -6044,9 +6183,10 @@ function formularioEnvio() {
   ${escolher('telas', `Capturas de tela (até ${LIMITE.telas}, opcional)`, 'image/png,image/jpeg,image/webp', '', envio.telas, true)}</div>
   <fieldset class="como"><legend class="rot">Como as pessoas vão baixar</legend>
     <label><input type="radio" name="como" data-env="como" value="link" ${envio.como === 'link' ? 'checked' : ''}><span><b>Por um link</b></span></label>
-    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até 10 GB cada.` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
+    <label><input type="radio" name="como" data-env="como" value="arquivo" ${envio.como === 'arquivo' ? 'checked' : ''} ${B2_ATIVO ? '' : 'disabled'}><span><b>Enviar o arquivo</b><small>${B2_ATIVO ? `Até 10 GB cada (50 GB com assinatura).` : 'Indisponível por enquanto. Use um link.'}</small></span></label></fieldset>
   <div class="campos">${envio.como === 'link' ? campo('link', 'Link do download', 'type="url" inputmode="url" maxlength="500" placeholder="https://"', 'todo')
     : escolher('arquivos', 'Arquivos do jogo', '.zip,.rar,.7z,.exe,.msi', '', envio.arquivos, true)}</div>
+  <div id="caixa-assinatura">${assinaturaBoxHtml()}</div>
   <label class="marca-op"><input type="checkbox" id="v-direitos" data-env="direitos" ${envio.direitos ? 'checked' : ''}><span>Criei este jogo ou tenho permissão para distribuir. Ele não tem vírus nem conteúdo pirata.</span></label>
   <p class="envio-aviso" id="envio-aviso" role="alert">${h(avisoEnvio)}</p>
   <div class="acoes"><button class="btn cheio grande" type="submit">${ic('enviar')}Enviar para análise</button></div></form>`;
@@ -6077,7 +6217,12 @@ function conferirEnvio() {
     if (!envio.arquivos.length) return ['Escolha o arquivo do jogo.', 'v-arquivos'];
     if (envio.arquivos.length > LIMITE.arquivos) return [`Escolha no máximo ${LIMITE.arquivos} arquivos, ou compacte em um .zip.`, 'v-arquivos'];
     if (envio.arquivos.some(a => !a.size)) return ['Um dos arquivos está vazio.', 'v-arquivos'];
-    if (envio.arquivos.some(a => a.size > LIMITE.bytes)) return ['Cada arquivo pode ter no máximo 10 GB. Para jogos maiores, use um link.', 'v-arquivos'];
+    const total = totalEnvio();
+    if (total > TETO_ASSINANTE) return ['O jogo pode ter no máximo 50 GB no total.', 'v-arquivos'];
+    if (total > LIMITE.bytes) {
+      if (assinaturaForm.carregando) return ['Verificando a assinatura. Aguarde um instante e envie de novo.', 'caixa-assinatura'];
+      if (!assinaturaAtivaForm()) return ['Jogo acima de 10 GB: assine R$5/mês para enviar.', 'caixa-assinatura'];
+    }
   }
   if (!envio.direitos) return ['Marque a declaração sobre os direitos do jogo.', 'v-direitos'];
   return null;
@@ -6135,6 +6280,14 @@ async function enviarJogo() {
     }));
     e.registro = id;
     if (telas.length) await etapa('salvar as capturas de tela', () => window.fbEnvios.guardarImagens(id, telas));
+    // Jogo acima de 10 GB: confere a assinatura de novo antes de subir os arquivos.
+    const totalArq = enviados.reduce((n, a) => n + (a.size || 0), 0);
+    if (totalArq > LIMITE.bytes) {
+      const listaAss = await etapa('conferir a assinatura', () => window.fbAssinatura.porJogo(id));
+      const ativa = listaAss.find(a => a.status === 'ativa');
+      if (!ativa) throw new Falha('Jogo acima de 10 GB: assine R$5/mês para enviar. A assinatura é por jogo.');
+      assinaturaForm = { jogoId: id, status: 'ativa', proxima: ativa.proximaCobranca || 0, carregando: false };
+    }
     for (const [i, a] of enviados.entries()) {
       seguir(); passo(`Enviando ${a.name}${enviados.length > 1 ? ` (${i + 1} de ${enviados.length})` : ''}`, 0, `0 de ${mb(a.size)}`);
       const parado = setTimeout(() => { subindo && (subindo.dica = 'Se não sair do zero, cancele e tente de novo: pode ser a conexão ou o servidor de envio (Worker).'); pintarEnvio(); }, 25000);
@@ -6182,7 +6335,12 @@ async function carregarMeusEnvios() {
   catch (e) { console.warn(e); lista = 'erro'; }
   if (usuario?.uid !== conta) return;
   meusEnvios = lista;
+  if (Array.isArray(lista) && window.fbAssinatura) {
+    try { assinaturasMinhas = new Map((await window.fbAssinatura.minhas(conta)).map(a => [a.jogoId, a])); }
+    catch (e) { console.warn(e); }
+  }
   const caixa = $('#meus-envios'); if (caixa) caixa.innerHTML = listaMeusEnvios();
+  carregarAssinaturaForm();
 }
 const seloEstado = e => `<span class="estado-envio ${h(e)}">${ESTADOS[e] || 'Desconhecido'}</span>`;
 function listaMeusEnvios() {
@@ -6191,8 +6349,15 @@ function listaMeusEnvios() {
   if (!meusEnvios.length) return '<div class="vazio">Você ainda não enviou nenhum jogo.</div>';
   return `<p class="nota-plano">${meusEnvios.length} de ${LIMITE.vagas} envios usados.</p><div class="lista">${meusEnvios.map(m => {
     const j = comunidade.find(x => x.registro === m.id);
+    const total = (m.arquivos || []).reduce((n, a) => n + (+a.tamanho || 0), 0);
+    const ass = total > LIMITE.bytes ? assinaturasMinhas.get(m.id) : null;
+    const assHtml = total > LIMITE.bytes
+      ? ass?.status === 'ativa'
+        ? `<small>Assinatura ativa (R$5/mês)${ass.proximaCobranca ? ' · próxima cobrança ' + dia(ass.proximaCobranca) : ''}</small><button class="btn peq" data-acao="assinar-cancelar" data-v="${h(m.id)}">Cancelar assinatura</button>`
+        : `<small>Acima de 10 GB: assinatura de R$5/mês${ass?.status === 'inadimplente' ? ' · pagamento falhou' : ass?.status === 'cancelada' ? ' · cancelada' : ass?.status === 'pendente' ? ' · aguardando autorização' : ''}</small><button class="btn peq cheio" data-acao="assinar-jogo" data-v="${h(m.id)}" data-nome="${h(texto(m.nome, 80))}" data-tam="${total}">Assinar R$5/mês</button>${ass?.status === 'pendente' ? `<button class="btn peq" data-acao="assinar-verificar" data-v="${h(m.id)}">Já assinei: verificar</button>` : ''}`
+      : '';
     return `<div class="item"><img src="${FOTO_OK.test(m.capa) ? m.capa : ''}" alt=""><div class="nome"><b>${h(texto(m.nome, 80))}</b>${seloEstado(m.estado)}
-    ${m.estado === 'recusado' && m.motivo ? `<small>Motivo: ${h(texto(m.motivo, 500))}</small>` : m.estado === 'rascunho' ? '<small>O envio não terminou. Exclua e envie de novo.</small>' : ''}</div>
+    ${m.estado === 'recusado' && m.motivo ? `<small>Motivo: ${h(texto(m.motivo, 500))}</small>` : m.estado === 'rascunho' ? '<small>O envio não terminou. Exclua e envie de novo.</small>' : ''}${assHtml}</div>
     ${m.estado === 'aprovado' && j ? `<a class="btn peq" href="#jogo-${h(j.id)}">Ver no site</a>` : ''}<button class="btn peq perigo" data-acao="env-excluir" data-v="${h(m.id)}" ${subindo ? 'disabled' : ''}>Excluir</button></div>`;
   }).join('')}</div>`;
 }
@@ -7212,6 +7377,35 @@ async function carregarLojaComprados() {
   lojaCompradosCache = out;
   return out;
 }
+/* ----- compra de áudio com Pix (Mercado Pago), sem precisar de saldo ----- */
+let audioPix = null, sondaAudioPix;
+function audioPixHtml(i) {
+  const a = audioPix;
+  if (!a || a.itemId !== i.id) return '';
+  if (a.estado === 'gerando') return '<div class="bloco" role="status"><p>Gerando o Pix...</p></div>';
+  if (a.estado === 'erro') return `<div class="aviso erro" role="alert"><span>${h(a.msg)}</span></div>`;
+  return `<div class="bloco" role="status"><h3>Pagar com Pix</h3>
+  ${a.qr ? `<div class="qr-pix"><img src="data:image/png;base64,${a.qr}" alt="QR Code do Pix de ${reais(a.valor)}"></div>` : ''}
+  <ol class="passos-compra"><li>${a.qr ? 'Leia o QR Code com o app do banco, ou toque' : 'Toque'} em <b>Copiar código Pix</b> e cole em <b>Pix &gt; Pix Copia e Cola</b>.</li><li>Confira o valor: <b>${reais(a.valor)}</b>.</li><li>Pague e fique nesta tela: o áudio libera sozinho.</li></ol>
+  <textarea class="regras curta" id="pix-codigo-audio" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(a.pix)}</textarea>
+  <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">${ic('carteira')}Copiar código Pix</button><button class="btn grande" data-acao="loja-audio-verificar">Já paguei: verificar</button></div>
+  <p class="hash">Aguardando o pagamento. Esta tela confere sozinha a cada poucos segundos.</p>
+  <small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}.</small></div>`;
+}
+function esperarAudioPix() {
+  clearTimeout(sondaAudioPix);
+  const d = audioPix; if (!d || d.estado !== 'pronto') return;
+  const volta = async () => {
+    if (audioPix !== d || d.estado !== 'pronto' || !usuario) return;
+    try {
+      const r = await chamarApi('/audio/verificar', { vendaId: d.vendaId });
+      if (r.estado === 'pago') { audioPix = null; lojaCompradosCache = null; cacheMissoes.delete(usuario.uid); recado('Comprado! O áudio é seu.'); carregarLoja(); return; }
+    } catch (e) { console.warn(e); }
+    if (d.expiraEm && Date.now() > d.expiraEm + 90000) { audioPix = { ...d, estado: 'erro', msg: 'O Pix venceu. Gere outro.' }; if (rotaAtual() === 'loja') carregarLoja(); return; }
+    sondaAudioPix = setTimeout(volta, 5000);
+  };
+  sondaAudioPix = setTimeout(volta, 5000);
+}
 async function carregarLoja() {
   const caixa = $('#loja-conteudo'); if (!caixa) return;
   const pedido = caixa.pedido = (caixa.pedido || 0) + 1;
@@ -7238,8 +7432,9 @@ async function carregarLoja() {
       const tem = dono() || tenho.has(i.id);
       const prev = `<span class="loja-prev">${ic('som')}</span>`;
       const botao = !usuario ? `<a class="btn peq cheio" href="#entrar">Entrar</a>` : tem ? `<button class="btn peq" disabled>Já tem</button>` : `<button class="btn peq cheio" data-acao="loja-comprar" data-v="${h(i.id)}">Comprar</button>`;
+      const pixBtn = (i.tipo === 'voz' && usuario && !tem && modoAuto()) ? `<button class="btn peq" data-acao="loja-comprar-pix" data-v="${h(i.id)}">Pix</button>` : '';
       const ouvir = `<button class="btn peq" data-acao="loja-ouvir" data-v="${h(i.id)}">${ic('som')}Ouvir</button>`;
-      return `<div class="loja-item">${prev}<div class="loja-nome"><b>${h(i.nome)}</b><small>${reais(i.preco)}</small>${i.texto ? `<div class="loja-voz-txt">“${h(i.texto)}”</div>` : ''}</div><div class="acoes">${ouvir}${botao}</div></div>`;
+      return `<div class="loja-item">${prev}<div class="loja-nome"><b>${h(i.nome)}</b><small>${reais(i.preco)}</small>${i.texto ? `<div class="loja-voz-txt">“${h(i.texto)}”</div>` : ''}</div><div class="acoes">${ouvir}${botao}${pixBtn}</div>${audioPixHtml(i)}</div>`;
     };
     caixa.innerHTML = `${usuario ? '' : '<p class="dica-vazia">Entre na sua conta para comprar.</p>'}
     <div class="loja-cats">${`<button class="pilula${filtro === 'Todas' ? ' forte' : ''}" data-acao="loja-cat" data-v="Todas" aria-pressed="${filtro === 'Todas'}">Todas (${vozes.length})</button>`}${cats.map(([c, n]) => `<button class="pilula${filtro === c ? ' forte' : ''}" data-acao="loja-cat" data-v="${h(c)}" aria-pressed="${filtro === c}">${h(c)} (${n})</button>`).join('')}${outros ? `<button class="pilula${filtro === 'Outros' ? ' forte' : ''}" data-acao="loja-cat" data-v="Outros" aria-pressed="${filtro === 'Outros'}">Outros (${outros})</button>` : ''}</div>
@@ -7330,6 +7525,36 @@ Object.assign(acoes, {
       else if (e?.code === 'loja/ja-tem') recado('Você já tem este item.', true);
       else recado(e?.code === 'permission-denied' ? 'A loja ainda não foi ativada. Publique as regras novas do Firestore.' : 'Não consegui comprar. Tente de novo.', true);
     }
+    b.disabled = false;
+  },
+  // Compra de áudio com Pix (Mercado Pago), sem precisar de saldo antes.
+  'loja-comprar-pix': async (id, b) => {
+    if (!usuario || !modoAuto()) return recado('O pagamento automático ainda não está configurado. Fale com o ADM.', true);
+    if (dono()) return recado('Você já tem este item.', true);
+    const item = lojaItensCache.find(i => i.id === id); if (!item || item.tipo !== 'voz') return;
+    audioPix = { itemId: id, estado: 'gerando' }; carregarLoja();
+    try {
+      const r = await chamarApi('/audio/pix', { itemId: id });
+      if (r.liberado) { audioPix = null; recado('Você já tem este áudio.'); }
+      else {
+        if (!/^[\x20-\x7E]{20,1000}$/.test(r.pix || '')) throw new Error('Pix inválido');
+        audioPix = { itemId: id, estado: 'pronto', vendaId: String(r.vendaId), codigo: texto(r.codigo, 12), valor: +r.valor || item.preco, pix: r.pix, qr: /^[A-Za-z0-9+/=]{20,40000}$/.test(r.qr || '') ? r.qr : '', expiraEm: +r.expiraEm || 0 };
+        esperarAudioPix();
+      }
+    } catch (e) {
+      console.warn(e);
+      if ((!e.http || e.http >= 500) && loja.pixChave) { apiFalhou = true; audioPix = null; recado('O pagamento automático está fora do ar. Compre com o saldo.', true); }
+      else audioPix = { itemId: id, estado: 'erro', msg: e.msg || 'Não consegui gerar o Pix agora. Confira a internet e tente de novo.' };
+    }
+    if (rotaAtual() === 'loja') carregarLoja();
+  },
+  'loja-audio-verificar': async (_, b) => {
+    if (!audioPix?.vendaId) return; b.disabled = true;
+    try {
+      const r = await chamarApi('/audio/verificar', { vendaId: audioPix.vendaId });
+      if (r.estado === 'pago') { audioPix = null; lojaCompradosCache = null; cacheMissoes.delete(usuario.uid); recado('Comprado! O áudio é seu.'); carregarLoja(); }
+      else recado('Ainda não recebemos o pagamento. Depois de pagar, pode levar alguns segundos.');
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui verificar agora. Tente de novo.', true); }
     b.disabled = false;
   },
   'com-ouvir': (id, b) => {
@@ -7433,6 +7658,75 @@ Object.assign(acoes, {
       await carregarCompras(); carregarCarteira();
     } catch (e) { console.warn(e); recado(e?.code === 'permission-denied' ? 'O Firebase recusou o pedido. O ADM precisa publicar as regras novas.' : 'Não consegui enviar o aviso. Confira a internet e tente de novo.', true); }
     b.disabled = false; if (rotaAtual() === 'carteira') desenhar();
+  },
+  // Depósito automático de saldo via Pix (Mercado Pago). O dinheiro cai na conta
+  // do ADM e o saldo entra sozinho na carteira de quem depositou.
+  'cart-deposito-auto': async (_, b) => {
+    if (!usuario || !modoAuto()) return recado('O pagamento automático ainda não está configurado. Fale com o ADM.', true);
+    const centavos = centavosDeTexto($('#c-saldo-valor')?.value);
+    if (!Number.isInteger(centavos) || centavos < 100 || centavos > 999900) return recado('Escreva um valor de R$ 1,00 a R$ 9.999,00.', true);
+    depositoAuto = { estado: 'gerando' }; if (rotaAtual() === 'carteira') desenhar();
+    try {
+      const r = await chamarApi('/deposito/criar', { valor: centavos });
+      if (!/^[\x20-\x7E]{20,1000}$/.test(r.pix || '')) throw new Error('Pix inválido');
+      depositoAuto = { estado: 'pronto', depositoId: String(r.depositoId), codigo: texto(r.codigo, 12), valor: +r.valor || centavos, pix: r.pix, qr: /^[A-Za-z0-9+/=]{20,40000}$/.test(r.qr || '') ? r.qr : '', expiraEm: +r.expiraEm || 0 };
+      esperarDeposito();
+    } catch (e) {
+      console.warn(e);
+      if ((!e.http || e.http >= 500) && loja.pixChave) { apiFalhou = true; depositoAuto = null; recado('O pagamento automático está fora do ar. Use o Pix manual.', true); }
+      else depositoAuto = { estado: 'erro', msg: e.msg || 'Não consegui gerar o Pix agora. Confira a internet e tente de novo.' };
+    }
+    if (rotaAtual() === 'carteira') desenhar();
+  },
+  'cart-deposito-verificar': async (_, b) => {
+    if (!depositoAuto?.depositoId) return; b.disabled = true;
+    try {
+      const r = await chamarApi('/deposito/verificar', { depositoId: depositoAuto.depositoId });
+      if (r.estado === 'pago') { depositoAuto = null; recado('Saldo adicionado!'); await carregarCarteira(); }
+      else recado('Ainda não recebemos o pagamento. Depois de pagar, pode levar alguns segundos.');
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui verificar agora. Tente de novo.', true); }
+    b.disabled = false; if (rotaAtual() === 'carteira') desenhar();
+  },
+  // Assinatura R$5/mês (uma só, por jogo acima de 10 GB). Abre o Mercado Pago para autorizar.
+  'assinar-jogo': async (v, b) => {
+    if (!usuario || !modoAuto()) return recado('O pagamento automático ainda não está configurado. Fale com o ADM.', true);
+    const jogoId = v || assinaturaForm.jogoId; if (!jogoId) return recado('Escolha o arquivo do jogo primeiro.', true);
+    const nome = b.dataset.nome || envio.campos.nome || jogoId;
+    const tamanho = Number(b.dataset.tam) || totalEnvio() || 0;
+    if (!Number.isInteger(tamanho) || tamanho <= LIMITE.bytes) return recado('A assinatura só vale para jogo acima de 10 GB.', true);
+    b.disabled = true;
+    try {
+      const r = await chamarApi('/assinatura/criar', { jogoId, jogoNome: texto(nome, 80), tamanhoBytes: tamanho });
+      if (r.ativa) { assinaturaForm = { jogoId, status: 'ativa', proxima: 0, carregando: false }; recado('Assinatura já ativa!'); }
+      else if (r.init_point) { window.open(r.init_point, '_blank'); recado('Autoriza no Mercado Pago e depois toca em "Já assinei: verificar".'); }
+      else recado('Não consegui criar a assinatura. Tente de novo.', true);
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui criar a assinatura. Tente de novo.', true); }
+    b.disabled = false; pintarAssinaturaForm(); if (rotaAtual() === 'enviar') carregarMeusEnvios();
+  },
+  'assinar-verificar': async (v, b) => {
+    if (!usuario || !modoAuto()) return recado('O pagamento automático ainda não está configurado. Fale com o ADM.', true);
+    const jogoId = v || assinaturaForm.jogoId; if (!jogoId) return;
+    b.disabled = true;
+    try {
+      const r = await chamarApi('/assinatura/verificar', { jogoId });
+      assinaturaForm = { jogoId, status: r.status || '', proxima: r.proximaCobranca || 0, carregando: false };
+      if (r.status === 'ativa') { recado('Assinatura ativa! Pode enviar o jogo.'); carregarPausas(); }
+      else recado('Ainda não confirmada. Conclua no Mercado Pago e tente de novo.', true);
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui verificar agora. Tente de novo.', true); }
+    b.disabled = false; pintarAssinaturaForm(); if (rotaAtual() === 'enviar') carregarMeusEnvios();
+  },
+  'assinar-cancelar': async (v, b) => {
+    if (!usuario || !modoAuto()) return;
+    const jogoId = v || assinaturaForm.jogoId; if (!jogoId) return;
+    if (confirmar(b, 'Cancelar a assinatura? O jogo fica pausado.')) return;
+    b.disabled = true;
+    try {
+      await chamarApi('/assinatura/cancelar', { jogoId });
+      assinaturaForm = { jogoId, status: 'cancelada', proxima: 0, carregando: false };
+      recado('Assinatura cancelada. O jogo fica pausado até reativar.');
+      carregarPausas();
+    } catch (e) { console.warn(e); recado(e.msg || 'Não consegui cancelar. Tente de novo.', true); }
+    b.disabled = false; pintarAssinaturaForm(); if (rotaAtual() === 'enviar') carregarMeusEnvios();
   }
 });
 
@@ -7525,6 +7819,7 @@ document.addEventListener('change', async e => {
     const l = [...alvo.files];
     if (k === 'capa') envio.capa = l[0] || null; else envio[k] = l;
     const s = document.querySelector(`[data-lista="${k}"]`); if (s) s.innerHTML = nomesDe(l);
+    if (k === 'arquivos') { pintarAssinaturaForm(); carregarAssinaturaForm(); }
   }
   const esperado = alvo.dataset?.conferir;
   if (esperado && alvo.files[0]) {
