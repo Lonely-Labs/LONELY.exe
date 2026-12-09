@@ -5010,15 +5010,13 @@ function telaCarteira() {
   return `${topo}${dono() ? '<div class="aviso"><span>Você é o ADM: as vendas, os repasses e os saques ficam em Painel &gt; Financeiro.</span><a class="btn peq" href="#painel" data-acao="ir-financeiro">Abrir financeiro</a></div>' : ''}
   <div class="cifras"><div class="cifra grande"><small>Disponível para sacar</small><b>${reais(livre)}</b></div><div class="cifra"><small>A receber</small><b>${reais(aReceber)}</b></div><div class="cifra"><small>Total ganho</small><b>${reais(cart.ganho)}</b></div><div class="cifra"><small>Já sacado</small><b>${reais(cart.sacado)}</b></div></div>
   <section class="bloco"><h3>Sacar por Pix</h3>
-  <p>Você vende um jogo, o ADM confere o pagamento e repassa a sua parte (${100 - loja.taxa}% do valor) para cá. Depois é só pedir o saque: o ADM faz o Pix para a sua chave. Saque mínimo: ${reais(min)}.</p>
+  <p>Saque mínimo: ${reais(min)}.</p>
   <div class="campos"><div class="campo"><label for="c-chave">Sua chave Pix</label><input id="c-chave" autocomplete="off" maxlength="120" value="${h(cart.rec?.chave || '')}" placeholder="CPF, e-mail, telefone ou chave aleatória"></div>
   <div class="campo"><label for="c-titular">Nome do titular da conta</label><input id="c-titular" autocomplete="off" maxlength="80" value="${h(cart.rec?.nome || '')}"></div>
   <div class="campo"><label for="c-valor">Valor (R$)</label><input id="c-valor" inputmode="decimal" autocomplete="off" value="${podeSacar ? precoEmTexto(livre) : ''}" placeholder="${precoEmTexto(min)}"></div></div>
   <div class="acoes"><button class="btn cheio" data-acao="cart-sacar" ${podeSacar ? '' : 'disabled'}>Pedir saque</button></div>
-  ${podeSacar ? '' : `<small>${livre ? `Você tem ${reais(livre)} disponível. ` : ''}Para pedir saque é preciso ter pelo menos ${reais(min)}.</small>`}
   ${cart.saques.length ? `<div class="lista">${cart.saques.map(s => `<div class="item"><div class="nome"><b>${reais(s.valor)}</b><small>${dia(s.criadoMs)}${s.estado === 'recusado' && s.motivo ? ' · ' + h(texto(s.motivo, 300)) : ''}</small></div><span class="estado-envio ${s.estado === 'recusado' ? 'recusado' : s.estado === 'pago' ? 'aprovado' : 'pendente'}">${rotuloSaque[s.estado] || h(s.estado)}</span></div>`).join('')}</div>` : ''}</section>
   <section class="bloco"><h3>Adicionar saldo por Pix</h3>
-  <p>Pague com Pix para a chave do ADM e o saldo entra na sua carteira depois da confirmação. Use para comprar na Loja da Loýse.</p>
   <div class="campos"><div class="campo"><label for="c-saldo-valor">Valor (R$)</label><input id="c-saldo-valor" inputmode="decimal" autocomplete="off" placeholder="10,00"></div></div>
   <div class="acoes"><button class="btn cheio" data-acao="cart-saldo-gerar">Gerar Pix</button></div>
   <div id="caixa-saldo-pix"></div></section>
