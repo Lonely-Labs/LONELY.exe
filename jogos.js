@@ -34,14 +34,14 @@ window.LONELY_DADOS = {
    "dev": "Kaique Caldeira",
    "destaque": true,
    "requisitos": {
-    "so": "Aplicativo",
+    "so": "Android",
     "espaco": "",
     "cpu": "",
     "ram": "",
     "gpu": "",
     "notas": "",
     "rec": {
-     "so": "Aplicativo",
+     "so": "Android",
      "espaco": "",
      "cpu": "",
      "ram": "",

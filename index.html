@@ -2139,14 +2139,14 @@ const CONVITES = {
   'Simulação': ['Assuma o controle e faça do seu jeito.', 'Monte, ajuste e acompanhe o resultado das suas decisões.']
 };
 function textoSimples(j) {
-  const cat = CATEGORIAS.includes(j.categoria) ? j.categoria : CATEGORIAS[0], so = 'Windows' + (j.arquitetura ? ' ' + j.arquitetura : '');
+  const cat = CATEGORIAS.includes(j.categoria) ? j.categoria : CATEGORIAS[0], so = ((j.requisitos && j.requisitos.so) || 'Windows') + (j.arquitetura ? ' ' + j.arquitetura : '');
   const opcoes = CONVITES[cat], convite = opcoes[Math.floor(sorteio(j.nome + cat)() * opcoes.length)];
   return {
     resumo: `${j.nome}: ${convite}`.slice(0, 140),
     descricao: [`${j.nome} é um jogo de ${cat.toLowerCase()} para ${so}${j.dev ? `, feito por ${j.dev}` : ''}. ${convite}`,
       [j.versao && `Versão ${j.versao}.`, j.motor && `Criado com ${j.motor}.`].filter(Boolean).join(' '),
       'Baixe o arquivo, extraia se for um .zip e abra o executável para jogar.'].filter(Boolean).join('\n\n'),
-    tags: [cat, 'Windows', j.motor].filter(Boolean)
+    tags: [cat, (j.requisitos && j.requisitos.so) || 'Windows', j.motor].filter(Boolean)
   };
 }
 /* ===== Caixa de leite em 3D (arte do criador), girando no eixo como a Terra ===== */
@@ -2494,7 +2494,7 @@ function telaJogo(id) {
   const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
   const espera = j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado;
   const miolo = (t, sub) => `<span class="baixar-ic">${ic('baixar')}</span><span class="baixar-txt"><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</span>${j.tamanho ? `<span class="baixar-tam">${mb(j.tamanho)}</span>` : ''}`;
-  const detalhes = h([j.versao && 'v' + j.versao, 'Windows', j.arquitetura].filter(Boolean).join(' • '));
+  const detalhes = h([j.versao && 'v' + j.versao, (j.requisitos && j.requisitos.so) || 'Windows', j.arquitetura].filter(Boolean).join(' • '));
   const parado = t => `<button class="baixar" disabled>${miolo(t, detalhes)}</button>`;
   const trancado = () => `<a class="baixar comprar" href="#comprar-${h(j.id)}"><span class="baixar-ic">${ic('carteira')}</span><span class="baixar-txt"><b>Comprar por ${reais(preco(j))}</b><small>${pedidoAberto(j) ? 'Pagamento em análise' : 'Pix, libera depois da confirmação'}</small></span></a>`;
   const baixar = j.exemplo ? parado('Exemplo, sem arquivo')
@@ -2525,7 +2525,7 @@ function telaJogo(id) {
     <div class="topo-acao">${baixar}<span class="selo-novo" id="selo-atualizacao" hidden>Atualização disponível</span><small class="dl-contador" id="dl-contador" data-jogo="${h(j.id)}"></small>${j.comunidade ? notaComunidade(j) : ''}</div></section>
   <div class="ficha${j.exemplo ? ' sem-col' : ''}">${j.exemplo ? '' : `<div class="col-ficha"><div class="notas" id="notas" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando avaliações...</small></div></div>`}<div class="ficha-txt">
   ${dados_.length ? `<div class="meta">${dados_.map(([i, n, v]) => `<span>${ic(i)}${n}: <b>${h(v)}</b></span>`).join('')}</div>` : ''}
-  <div class="grupos"><div><span class="grupo-nome">Plataforma</span><span class="pilula forte">Windows${j.arquitetura ? ' ' + h(j.arquitetura) : ''}</span></div>
+  <div class="grupos"><div><span class="grupo-nome">Plataforma</span><span class="pilula forte">${h((j.requisitos && j.requisitos.so) || 'Windows')}${j.arquitetura ? ' ' + h(j.arquitetura) : ''}</span></div>
     <div><span class="grupo-nome">Gênero</span><a class="pilula" href="#cat-${slug(j.categoria)}">${h(j.categoria)}</a></div></div>
   ${j.tags?.length ? `<div class="tags"><span class="grupo-nome">Tags</span>${j.tags.map(t => `<button class="pilula" data-acao="buscar-tag" data-v="${h(t)}"># ${h(t)}</button>`).join('')}</div>` : ''}
   <p class="resumo">${h(j.resumo)}</p>
