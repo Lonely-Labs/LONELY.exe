@@ -5851,8 +5851,7 @@ function pintarPerfil() {
   ${p?.bio ? `<p class="texto perfil-bio">${h(p.bio)}</p>` : ''}
   ${meu ? `<section class="bloco" id="caixa-missoes"><h3>Missões</h3><div id="lista-missoes"><p class="dica-vazia">Carregando missões...</p></div></section>
   <section class="bloco" id="caixa-convite"><h3>Convidar amigos</h3><p class="dica-vazia">Convide amigos e ganhe molduras raras.</p><div class="campo"><input id="link-convite" readonly value="${h(linkConvite())}" aria-label="Seu link de convite" onclick="this.select()"></div><div class="acoes"><button class="btn" data-acao="copiar-convite">Copiar link</button><button class="btn cheio" data-acao="compartilhar-convite">Compartilhar</button></div></section>
-  <section class="bloco" id="caixa-loja-itens"><h3>Meus itens da loja</h3><div id="lista-loja-itens"><p class="dica-vazia">Carregando itens...</p></div></section>
-  <section class="bloco" id="caixa-figurinhas"><h3>Minhas figurinhas</h3><div id="lista-figurinhas"><p class="dica-vazia">Carregando figurinhas...</p></div></section>` : ''}
+  <section class="bloco" id="caixa-loja-itens"><h3>Meus itens da loja</h3><div id="lista-loja-itens"><p class="dica-vazia">Carregando itens...</p></div></section>` : ''}
   ${editar ? `<form class="bloco" id="form-perfil" novalidate><h3>${p ? 'Editar perfil' : 'Crie seu perfil'}</h3><p class="dica-vazia">Nome, usuário, biografia e fotos ficam públicos. Seu e-mail não aparece.</p>
     <div class="campos"><div class="campo"><label for="p-nome">Nome</label><input id="p-nome" maxlength="40" value="${h(p?.nome || '')}" autocomplete="nickname"></div>
     <div class="campo"><label for="p-usuario">@usuário</label><input id="p-usuario" maxlength="20" value="${h(p?.usuario || '')}" autocapitalize="none" autocomplete="off"><small>Letras, números, ponto e sublinhado.</small></div>
@@ -6689,6 +6688,9 @@ async function pintarMoldurasComentarios() {
   }
 }
 Object.assign(acoes, {
+  'perfil-editar': () => { if (!usuario || !perfilAberto) return; editandoPerfil = true; carregarPerfil(perfilAberto.uid); },
+  'perfil-cancelar': () => { editandoPerfil = false; if (perfilAberto) carregarPerfil(perfilAberto.uid); },
+  'perfil-de-novo': () => { if (perfilAberto) carregarPerfil(perfilAberto.uid); },
   'equipar-moldura': async (v, b) => {
     if (!usuario || !window.fbMissoes || b.disabled) return;
     b.disabled = true;
