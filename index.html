@@ -1456,31 +1456,6 @@ textarea.regras.curta{min-height:96px;height:96px;font-size:12px}
 .baixar.trancado{background:var(--painel2);border-color:var(--roxo);color:var(--txt)}
 .baixar.trancado .baixar-ic{background:var(--roxo);color:#fff}
 
-/* launcher */
-.lanca{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:36px;align-items:center;padding:10px 0 20px}
-.lanca-txt{display:grid;gap:16px;justify-items:start}
-.lanca-txt h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.03em}
-.lanca-txt p{color:var(--mut);max-width:52ch}
-.em-obra{border:1px solid var(--aviso);color:var(--aviso);border-radius:99px;padding:6px 16px;font-weight:700;font-size:13px}
-.janela-palco{perspective:1100px;padding:20px 6px}
-.janela3d{border-radius:18px;border:1px solid color-mix(in srgb,var(--lilas) 55%,transparent);background:#0c0620;color:#f5f1ff;overflow:hidden;box-shadow:-30px 40px 60px -20px rgba(0,0,0,.6),0 0 44px var(--brilho),0 0 80px -18px color-mix(in srgb,var(--rosa) 45%,transparent);animation:flutuar 8s ease-in-out infinite alternate}
-@keyframes flutuar{from{transform:rotateY(-17deg) rotateX(7deg)}to{transform:rotateY(-7deg) rotateX(2deg) translateY(-10px)}}
-.janela3d{transform:rotateY(-12deg) rotateX(5deg)}
-.janela-topo{display:flex;gap:7px;align-items:center;padding:11px 14px;background:#1b0c45;font-size:13px;font-weight:600}
-.janela-topo i{width:10px;height:10px;border-radius:50%;background:#8b2cff}
-.janela-topo span{margin-left:8px}
-.janela-lista{display:grid;gap:9px;padding:14px}
-.janela-item{display:flex;gap:12px;align-items:center;padding:9px;border-radius:12px;background:#160a38}
-.janela-item img{width:38px;height:50px;object-fit:cover;border-radius:7px}
-.janela-item div{display:grid;flex:1;min-width:0}
-.janela-item small{color:#b4a6d9}
-.janela-item em{font-style:normal;font-size:12px;font-weight:700;border-radius:99px;padding:5px 12px;background:#8b2cff}
-.janela-item.fechado em{background:#34204f;color:#c9b8ee}
-.janela-item.fechado img{filter:grayscale(1) brightness(.6)}
-.recursos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}
-.recursos .caixa{display:grid;gap:8px;align-content:start}
-.recursos svg{width:28px;height:28px;color:var(--lilas)}
-.recursos p{color:var(--mut);font-size:14px}
 
 /* rodapé e atalhos do celular */
 .pe{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:44px;padding-top:18px;border-top:1px solid var(--linha);color:var(--mut);font-size:13px}
@@ -1501,7 +1476,6 @@ textarea.regras.curta{min-height:96px;height:96px;font-size:12px}
   .dl-barra{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   .recado{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
   body.com-barra .recado{bottom:calc(158px + env(safe-area-inset-bottom,0px))}
-  .lanca{grid-template-columns:minmax(0,1fr);gap:10px}
   .leite{filter:none}
   .palco3d .leite::before{content:"";position:absolute;width:calc(var(--u)*260);height:calc(var(--u)*300);left:calc(var(--u)*-130);top:calc(var(--u)*-150);background:radial-gradient(closest-side,rgba(160,50,255,.55),transparent);transform:translateZ(calc(var(--u)*-90))}
 }
@@ -1785,7 +1759,7 @@ body.lo-topo-some .topo{opacity:0}
 .fala-lo{box-shadow:0 0 24px var(--brilho),0 12px 30px -12px rgba(0,0,0,.6)}
 .esq-banner{border-radius:24px}
 
-/* --- 11. biblioteca, missões, launcher e privacidade --- */
+/* --- 11. biblioteca, missões e privacidade --- */
 .dl{transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
 .dl:hover{transform:translateY(-3px);border-color:var(--lilas);box-shadow:0 0 26px var(--brilho),0 20px 44px -18px rgba(0,0,0,.65)}
 .missao-item{padding:10px 12px;border-radius:12px;transition:background .2s ease}
@@ -1826,7 +1800,7 @@ body.lo-topo-some .topo{opacity:0}
   </header>
   <main id="tela" tabindex="-1"><div class="esqueleto" role="status" aria-label="Carregando jogos..."><span class="sr-only">Carregando jogos...</span><div class="esq-banner" aria-hidden="true"></div><div class="esq-linha" aria-hidden="true"></div><div class="esq-grade" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div></main>
   <noscript><div class="vazio">O Lonely.exe precisa de JavaScript ativado para carregar os jogos.</div></noscript>
-  <footer class="pe"><span><b>Lonely.exe</b> é um projeto da Lønely Labs.</span><a href="#carteira">Carteira</a><a href="#launcher">Lonely Launcher</a><a href="#ajustes">Configurações</a><a href="#privacidade">Privacidade</a></footer>
+  <footer class="pe"><span><b>Lonely.exe</b> é um projeto da Lønely Labs.</span><a href="#carteira">Carteira</a><a href="#ajustes">Configurações</a><a href="#privacidade">Privacidade</a></footer>
 </div>
 <nav class="abas-baixo" id="abas-baixo" aria-label="Atalhos"></nav>
 <div id="recado" class="recado" role="status" hidden></div>
@@ -2388,7 +2362,7 @@ function trocarHtml(el, html) { if (el && el.ultimoHtml !== html) { el.innerHTML
 function menu(rota) {
   const marca = rota.startsWith('cat-') ? 'jogos' : rota.startsWith('comprar-') ? 'jogos' : usuario && rota === 'perfil-' + usuario.uid ? 'entrar' : rota;
   const atual = r => marca === r ? 'aria-current="page"' : '';
-  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]), ['carteira', 'carteira', 'Carteira'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['loja', 'sacola', 'Loja da Loýse'], ['launcher', 'janela', 'Launcher'], ['ajustes', 'engrenagem', 'Configurações'], ['privacidade', 'escudo', 'Privacidade']];
+  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]), ['carteira', 'carteira', 'Carteira'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['loja', 'sacola', 'Loja da Loýse'], ['ajustes', 'engrenagem', 'Configurações'], ['privacidade', 'escudo', 'Privacidade']];
   itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
   const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length + comunidade.length, lado = $('#lado');
   // a logo é criada uma vez só, para o giro não recomeçar a cada clique
@@ -3299,7 +3273,7 @@ function desenhar() {
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
   else if (r.startsWith('perfil-')) tela.innerHTML = telaPerfil(r.slice(7));
   else if (r === 'painel') telaPainel();
-  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, carteira: telaCarteira, launcher: telaLauncher, enviar: telaEnviar, privacidade: telaPrivacidade, loja: telaLoja })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
+  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, carteira: telaCarteira, enviar: telaEnviar, privacidade: telaPrivacidade, loja: telaLoja })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
   efeitosDaTela(nova);
   clearTimeout(window._slideTimer);
   if (document.querySelector('#banner')) window._slideTimer = setTimeout(() => { if (document.querySelector('#banner') && !document.hidden && !document.querySelector('.luz')) passarSlide(1); }, 7000);
@@ -5019,13 +4993,6 @@ function telaCarteira() {
   ${titulo('baixar', 'Minhas compras')}${compras_}`;
 }
 
-function telaLauncher() {
-  const l = jogos().slice(0, 4);
-  return `<section class="lanca"><div class="lanca-txt"><span class="em-obra">Em desenvolvimento</span><h1>Lonely Launcher</h1>
-  <p>O programa de Windows da Lønely Labs, com a mesma conta do site. Ele vai guardar sua biblioteca e conferir se você comprou o jogo pago antes de abrir.</p><p>Ainda não há versão para baixar. O app para celular também está em planejamento, com o nome em escolha.</p><div class="acoes"><a class="btn cheio" href="#jogos">Ver jogos</a><a class="btn" href="#carteira">Minha carteira</a></div></div>
-  <div class="janela-palco"><figure style="margin:0"><div class="janela3d" aria-hidden="true"><div class="janela-topo"><i></i><i></i><i></i><span>Lonely Launcher</span></div><div class="janela-lista">${l.map((j, i) => `<div class="janela-item${i === l.length - 1 ? ' fechado' : ''}"><img src="${imgOk(j.capa)}" alt="" loading="lazy" decoding="async"><div><b>${h(j.nome)}</b><small>${i === l.length - 1 ? 'Jogo pago, não comprado' : 'Pronto para jogar'}</small></div><em>${i === l.length - 1 ? 'Fechado' : 'Jogar'}</em></div>`).join('')}</div></div><figcaption class="nota-plano" style="text-align:center">Ilustração de como ele pode ficar</figcaption></figure></div></section>
-  ${titulo('janela', 'O que ele vai fazer')}<div class="recursos">${[['baixar', 'Instalar e organizar', 'Instala os jogos compatíveis e organiza a sua biblioteca.'], ['cadeado', 'Conferir a compra', 'Antes de abrir um jogo pago, confere se ele foi comprado na sua conta. Se não foi, o jogo não abre.'], ['controle', 'Uma conta só', 'Seus jogos, suas compras e a sua carteira, iguais no site e no launcher.']].map(([i, t, d]) => `<div class="caixa">${ic(i)}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div>`;
-}
 /* Política de Privacidade e Termos de Uso (exigidos pela Google Play Store) */
 function telaPrivacidade() {
   return `<section class="pagina-privacidade"><h1>Política de Privacidade</h1>
