@@ -6426,13 +6426,13 @@ const TOUR_REGRAS = [
 ];
 function passosTour() {
   const publicar = dono()
-    ? { alvos: ['.lado .nav a[href="#painel"]', '#topo-acoes a[href="#painel"]'], titulo: 'Quer publicar seu jogo?', texto: 'No Painel do criador você publica e aprova jogos.' }
-    : { alvos: ['.lado .nav a[href="#enviar"]'], titulo: 'Quer publicar seu jogo?', texto: 'É aqui que você envia o seu jogo.' };
+    ? { alvos: ['.lado .nav a[href="#painel"]', '#topo-acoes a[href="#painel"]', '.menu-btn'], titulo: 'Quer publicar seu jogo?', texto: 'No Painel do criador você publica e aprova jogos.' }
+    : { alvos: ['.lado .nav a[href="#enviar"]', '.menu-btn'], titulo: 'Quer publicar seu jogo?', texto: 'É aqui que você envia o seu jogo.' };
   return [
     { titulo: 'Bem-vindo ao Lonely.exe!', texto: 'Vamos mostrar onde fica tudo.' },
     { alvos: ['.lado .nav a[href="#jogos"]', '#abas-baixo a[href="#jogos"]'], titulo: 'Aqui ficam os jogos.', texto: 'Baixe de graça e favorite os que gostar.' },
     { alvos: ['.lado .nav a[href="#carteira"]', '#abas-baixo a[href="#carteira"]'], titulo: 'Sua carteira.', texto: 'Aqui ficam seu saldo, compras e saques.' },
-    { alvos: ['.lado .nav a[href="#entrar"]', '#topo-acoes a[href="#entrar"]', '.lado .rodape-lado a[href^="#perfil-"]'], titulo: 'Sua conta.', texto: 'Aqui fica sua conta e seu perfil.' },
+    { alvos: ['.lado .nav a[href="#entrar"]', '#topo-acoes a[href="#entrar"]', '.lado .rodape-lado a[href^="#perfil-"]', '.menu-btn'], titulo: 'Sua conta.', texto: 'Aqui fica sua conta e seu perfil.' },
     publicar,
     { regras: true, titulo: 'O que NÃO pode postar', texto: 'Quem postar isso perde o jogo e pode ser banido.' },
     { titulo: 'Pronto! Bom jogo.', texto: 'Divirta-se no Lonely.exe.' }
@@ -6523,7 +6523,7 @@ function tourMostrar(i) {
     }
     tourAberto.i = i; tourAberto.passo = p;
     const ultimo = i === passos.length - 1;
-    tourAberto.el.innerHTML = `<h3>${h(p.titulo)}</h3>${p.regras ? `<ul>${TOUR_REGRAS.map(r => `<li>${h(r)}</li>`).join('')}</ul><p><b>O jogo é removido e a conta pode ser banida.</b></p><p>Preço abusivo afasta os clientes do seu jogo.</p>` : `<p>${h(p.texto)}</p>`}
+    tourAberto.el.innerHTML = `<h3>${h(p.titulo)}</h3>${p.regras ? `<ul>${TOUR_REGRAS.map(r => `<li>${h(r)}</li>`).join('')}</ul><p><b>O jogo é removido e a conta pode ser banida.</b></p>` : `<p>${h(p.texto)}</p>`}
     <div class="tour-botoes">${i > 0 ? '<button class="btn" data-acao="tour-voltar">Voltar</button>' : ''}<button class="btn cheio" data-acao="tour-proximo">${ultimo ? 'Começar' : 'Próximo'}</button></div>
     <div class="tour-rodape"><span class="tour-passo">${i + 1} de ${passos.length}</span><button class="tour-pular" data-acao="tour-pular">Pular</button></div>`;
     // Loýse apresenta o passo: retrato dela (figurinha já embutida) + fala + botão para ouvir de novo
