@@ -2406,10 +2406,10 @@ function menu(rota) {
   // a logo é criada uma vez só, para o giro não recomeçar a cada clique
   if (!lado.firstElementChild) lado.innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">Lonely<b>.exe</b></span><small>Lønely Labs</small></a><div style="display:contents"></div>`;
   trocarHtml(lado.lastElementChild, `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}${r === 'painel' && pendentes ? `<span class="conta" aria-label="${pendentes} esperando aprovação">${pendentes}</span>` : ''}</a>`).join('')}</nav>
-  ${urlOk(cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
+  ${urlOk(configSite?.apoio || cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(configSite?.apoio || cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
   <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><a class="btn peq" href="#perfil-${h(usuario.uid)}">Meu perfil</a><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`);
-  const yt = urlOk(cfg.youtube) ? `<a class="btn" href="${h(cfg.youtube)}" target="_blank" rel="noopener">${ic('jogar')}<span>Canal</span></a>` : '';
+  const yt = urlOk(configSite?.youtube || cfg.youtube) ? `<a class="btn" href="${h(configSite?.youtube || cfg.youtube)}" target="_blank" rel="noopener">${ic('jogar')}<span>Canal</span></a>` : '';
   trocarHtml($('#topo-acoes'), `<div class="acoes" style="flex-wrap:nowrap">${yt}${usuario ? `<a class="btn sino" href="#notificacoes" aria-label="Notificações">${ic('sino')}<span class="sino-conta" id="sino-conta" ${notifs.naoLidas ? '' : 'hidden'}>${notifs.naoLidas}</span></a>` : ''}${dono() ? `<a class="btn cheio" href="#painel" aria-label="Publicar jogo">${ic('mais')}<span>Publicar jogo</span></a>` : `<a class="btn" href="#entrar" aria-label="${usuario ? 'Minha conta' : 'Entrar ou criar conta'}">${ic('perfil')}<span>${usuario ? 'Perfil' : 'Entrar'}</span></a>`}</div>`);
   trocarHtml($('#abas-baixo'), [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['loja', 'sacola', 'Loja'], ['carteira', 'carteira', 'Carteira'], ['biblioteca', 'baixar', 'Biblioteca']].map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}</a>`).join(''));
   queueMicrotask(() => carregarNotificacoes());
@@ -2423,9 +2423,9 @@ const motivosDoSite = c => c.motivos && c.motivos.replace(/\r/g, '').trim() !== 
 function banner() {
   const l = jogos(), dest = l.filter(j => j.destaque).slice(0, 3), total = dest.length + 1;
   slide %= total;
-  const j = slide ? dest[slide - 1] : null, cfg = dados().config, tituloBn = bannerCfg?.bannerTitulo || cfg.titulo, chamadaBn = bannerCfg?.bannerTexto || cfg.chamada;
+  const j = slide ? dest[slide - 1] : null, cfg = dados().config, tituloBn = bannerCfg?.bannerTitulo || configSite?.titulo || cfg.titulo, chamadaBn = bannerCfg?.bannerTexto || configSite?.chamada || cfg.chamada;
   const txt = j ? `<h1>${h(j.nome)}</h1><p>${h(j.resumo)}</p><div class="acoes"><a class="btn cheio" href="#jogo-${h(j.id)}">${ic('baixar')}Ver e baixar</a></div>`
-    : `<h1>${tituloBn ? h(tituloBn) : 'Lonely<b>.exe</b>'}</h1><h2>${chamadaBn ? h(chamadaBn) : 'Baixe agora, <b>jogue no seu PC!</b>'}</h2><p>${h(cfg.frase || 'Meus jogos para Windows, direto de quem criou.')}</p><div class="acoes"><a class="btn cheio" href="${l[0] ? '#jogo-' + h((dest[0] || l[0]).id) : '#jogos'}">${ic('jogar')}Jogar agora</a><a class="btn" href="#jogos">${ic('grade')}Explorar jogos</a></div>`;
+    : `<h1>${tituloBn ? h(tituloBn) : 'Lonely<b>.exe</b>'}</h1><h2>${chamadaBn ? h(chamadaBn) : 'Baixe agora, <b>jogue no seu PC!</b>'}</h2><p>${h(configSite?.frase || cfg.frase || 'Meus jogos para Windows, direto de quem criou.')}</p><div class="acoes"><a class="btn cheio" href="${l[0] ? '#jogo-' + h((dest[0] || l[0]).id) : '#jogos'}">${ic('jogar')}Jogar agora</a><a class="btn" href="#jogos">${ic('grade')}Explorar jogos</a></div>`;
   const cena = j ? estojo(j) : cenaSvg(l.slice(0, 6));
   return `<div class="banner-txt">${txt}</div><div class="cena">${cena}</div>`;
 }
@@ -2456,7 +2456,7 @@ function telaInicio() {
   return `${avisoExemplo()}<section class="banner" id="banner">${banner()}</section>${atalhoBiblioteca()}${chips()}
   <div class="vivos"><div><b data-contar="${total}">${total}</b><small>${total === 1 ? 'jogo no catálogo' : 'jogos no catálogo'}</small></div><div><b data-contar="${gratis}">${gratis}</b><small>${gratis === 1 ? 'jogo grátis' : 'jogos grátis'}</small></div><div><b data-contar="${cats}">${cats}</b><small>categorias</small></div><div id="caixa-visitas"><b id="contador-visitas">0</b><small>visitas</small></div><button class="btn cheio" type="button" data-acao="surpreenda">${ic('bussola')}Surpreenda-me</button></div>
   <div class="dupla"><div style="min-width:0">${titulo('estrela', 'Jogos em Destaque', '#alta')}<div class="fileira">${(dest.length ? dest : l).slice(0, 10).map(carta).join('')}</div></div>
-  <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite(dados().config).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
+  <aside class="caixa porque"><h3>${ic('coroa')}Por que baixar aqui?</h3><ul>${motivosDoSite({ motivos: configSite?.motivos || dados().config.motivos }).split('\n').map(t => t.trim()).filter(Boolean).map(t => `<li>${ic('certo')}${h(t)}</li>`).join('')}</ul></aside></div>
   ${secaoPatrocinados()}${titulo('foguete', 'Novos Jogos', '#jogos')}<div class="fileira">${l.slice(0, 12).map(carta).join('')}</div>
   ${secaoRecomendados()}
   <div id="caixa-novidades"></div>
@@ -2645,15 +2645,16 @@ function telaNotificacoes() {
   return `${titulo('sino', 'Notificações')}<div class="acoes"><button class="btn peq" data-acao="not-todas">Marcar todas como lidas</button></div><div id="lista-notifs">${listaNotifsHtml()}</div>`;
 }
 /* --- Fase 5: banner da home (config/loja; merge não apaga o resto) --- */
-let bannerCfg = null, bannerCfgVisto = '';
+let bannerCfg = null, bannerCfgVisto = '', configSite = null;
 async function carregarBannerCfg() {
   if (!window.fbLoja) return;
   try {
     const c = await window.fbLoja.config();
     const novo = c && (c.bannerTitulo || c.bannerTexto) ? { bannerTitulo: c.bannerTitulo || '', bannerTexto: c.bannerTexto || '' } : null;
-    const chave = JSON.stringify(novo);
+    const site = c ? { titulo: c.titulo || '', chamada: c.chamada || '', frase: c.frase || '', motivos: c.motivos || '', youtube: c.youtube || '', apoio: c.apoio || '' } : null;
+    const chave = JSON.stringify([novo, site]);
     if (chave === bannerCfgVisto) return;
-    bannerCfgVisto = chave; bannerCfg = novo;
+    bannerCfgVisto = chave; bannerCfg = novo; configSite = site && (site.titulo || site.chamada || site.frase || site.motivos || site.youtube || site.apoio) ? site : null;
     if (rotaAtual() === 'inicio') desenhar();
   } catch (e) { console.warn(e); }
 }
@@ -3670,10 +3671,8 @@ async function restaurarRascunho() {
 
 function telaPainel() {
   guardar('aba', aba);
-  const naoEnviados = Object.values(pend.jogos).filter(e => !e.enviado).length + Object.values(pend.apagados).filter(e => !e.enviado).length + (pend.config && !pend.config.enviado ? 1 : 0);
   $('#tela').innerHTML = `${titulo('mais', 'Painel do criador')}
-  ${PREVIA ? '<div class="aviso">Esta é a prévia de teste. O que você publicar aqui fica só neste navegador. Para o público ver, use os arquivos do site que você recebeu.</div>'
-    : naoEnviados ? `<div class="aviso"><span>${naoEnviados} ${naoEnviados === 1 ? 'alteração ainda não está' : 'alterações ainda não estão'} na internet.</span><button class="btn cheio peq" data-acao="enviar">Publicar na internet</button></div>` : ''}
+  ${PREVIA ? '<div class="aviso">Esta é a prévia de teste. O que você publicar aqui fica só neste navegador. Para o público ver, use os arquivos do site que você recebeu.</div>' : ''}
   <div class="abas" role="tablist">${[['publicar', rascunho?.editando ? 'Editar jogo' : 'Publicar jogo'], ['meus', 'Meus jogos'], ['aprovacoes', rotuloAprovacoes()], ['financeiro', 'Financeiro' + (abertosFin() ? ` (${abertosFin()})` : '')], ['loja', 'Loja da Loýse'], ['admin', 'Admin'], ['denuncias', 'Denúncias'], ['configurar', 'Configurar']].map(([v, t]) => `<button role="tab" data-acao="aba" data-v="${v}" aria-selected="${aba === v}">${t}</button>`).join('')}</div><div id="aba"></div>`;
   const c = $('#aba');
   if (aba === 'meus') c.innerHTML = abaMeus(); else if (aba === 'financeiro') c.innerHTML = abaFinanceiro(); else if (aba === 'aprovacoes') c.innerHTML = abaAprovacoes(); else if (aba === 'loja') c.innerHTML = abaLoja(); else if (aba === 'admin') c.innerHTML = abaAdmin(); else if (aba === 'denuncias') c.innerHTML = abaDenuncias(); else if (aba === 'configurar') c.innerHTML = abaConfig(); else abaPublicar(c);
@@ -4253,7 +4252,7 @@ async function publicarJogo() {
   if (await salvarPend()) apagarRascunho(); rascunho = null;
   if (!PREVIA && ghPronto()) { aba = 'meus'; desenhar(); await enviarGitHub(); return; }
   location.hash = 'jogo-' + j.id;
-  recado(PREVIA ? 'Jogo salvo na prévia' : 'Jogo salvo. Para o público ver, abra Painel > Configurar.');
+  recado(PREVIA ? 'Jogo salvo na prévia' : 'Jogo salvo neste navegador.');
 }
 
 function abaMeus() {
@@ -4266,7 +4265,8 @@ function abaMeus() {
 function abaConfig() {
   const c = dados().config, g = gh();
   const campo = (id, rot, val, tipo = 'text', dica = '') => `<div class="campo"><label for="c-${id}">${rot}</label><input id="c-${id}" type="${tipo}" value="${h(val)}" placeholder="${h(dica)}" autocomplete="off"></div>`;
-  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div><div class="bloco"><h3>GitHub</h3>${campo('usuario', 'Seu usuário do GitHub', g.usuario || '')}${campo('repo', 'Repositório', g.repo || 'LONELY.exe')}${campo('token', 'Token', g.token || '', 'password')}<div class="acoes"><button class="btn cheio" data-acao="salvar-gh">Salvar e publicar</button></div></div>`;
+  const s = configSite || {};
+  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', s.titulo || c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', s.chamada || c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', s.frase || c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite({ motivos: s.motivos || c.motivos }))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', s.youtube || c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', s.apoio || c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>`;
 
 }
 
@@ -4304,12 +4304,14 @@ Object.assign(acoes, {
     if (b.textContent !== 'Confirmar') { b.textContent = 'Confirmar'; setTimeout(() => b.textContent = 'Apagar', 4000); return; }
     if (acharJogo(v)?.protegido) window.fbLoja?.apagarLink(v).catch(e => console.warn(e));
     const naRede = publicado.jogos.some(j => j.id === v) || pend.jogos[v]?.enviado; delete pend.jogos[v]; if (naRede) pend.apagados[v] = { enviado: false };
-    await banco.apagar('arq:' + v); await salvarPend(); if (!dados().jogos.length && !exemplos.length) exemplos = await criarExemplos(); desenhar(); recado('Jogo apagado');
+    await banco.apagar('arq:' + v); await salvarPend(); if (!dados().jogos.length && !exemplos.length) exemplos = await criarExemplos(); desenhar(); recado('Jogo apagado'); if (!PREVIA && ghPronto()) enviarGitHub();
   },
   'salvar-site': async () => {
     const v = { titulo: $('#c-titulo').value.trim(), chamada: $('#c-chamada').value.trim(), motivos: $('#c-motivos').value.trim(), frase: $('#c-frase').value.trim(), youtube: $('#c-youtube').value.trim(), apoio: $('#c-apoio').value.trim() };
     if ([v.youtube, v.apoio].some(u => u && !/^https?:\/\//i.test(u))) return recado('Os links precisam começar com https://', true);
-    pend.config = { v, enviado: false }; if (await salvarPend()) { CAMPOS_GUARDADOS.slice(0, 6).forEach(id => naAba('campo:' + id, '')); recado('Salvo'); } desenhar();
+    if (!window.fbLoja) return recado('Não consegui salvar. Tente de novo.', true);
+    try { await window.fbLoja.salvarConfig(v); configSite = v; bannerCfgVisto = JSON.stringify([bannerCfg, configSite]); } catch (e) { console.warn(e); return recado('Não consegui salvar.', true); }
+    pend.config = null; await salvarPend(); CAMPOS_GUARDADOS.slice(0, 6).forEach(id => naAba('campo:' + id, '')); recado('Salvo'); desenhar();
   },
   'salvar-gh': () => {
     const g = { usuario: $('#c-usuario').value.trim().replace(/^@/, ''), repo: $('#c-repo').value.trim(), token: $('#c-token').value.trim() };
