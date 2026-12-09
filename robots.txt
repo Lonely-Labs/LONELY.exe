@@ -1,0 +1,9 @@
+# Lonely.exe — robots.txt
+# Criado em 2026-12-09. Nada bloqueado: CSS/JS liberados (o Google precisa
+# deles para renderizar o SPA). Sitemap na URL do GitHub Pages por enquanto.
+# QUANDO lonelyexe.com.br estiver no ar, trocar a linha do Sitemap para:
+# Sitemap: https://lonelyexe.com.br/sitemap.xml
+User-agent: *
+Allow: /
+
+Sitemap: https://lonely-labs.github.io/LONELY.exe/sitemap.xml

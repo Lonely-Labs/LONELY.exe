@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lonely.exe — sitemap.xml
+     Criado em 2026-12-09. URL canônica provisória: GitHub Pages.
+     QUANDO lonelyexe.com.br estiver no ar, trocar o domínio base em
+     TODAS as <loc> para https://lonelyexe.com.br/ (ver meta-patch.md).
+     NÃO incluir URLs com # (hash): o Google ignora o fragmento e todas as
+     abas do SPA são a mesma URL. Não existem páginas individuais de jogos. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://lonely-labs.github.io/LONELY.exe/</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://lonely-labs.github.io/LONELY.exe/biblioteca.html</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://lonely-labs.github.io/LONELY.exe/privacidade.html</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://lonely-labs.github.io/LONELY.exe/Pol%C3%ADtica%20e%20termos.html</loc>
+    <lastmod>2026-12-09</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+  </url>
+</urlset>
