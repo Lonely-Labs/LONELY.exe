@@ -4139,16 +4139,8 @@ function abaMeus() {
 function abaConfig() {
   const c = dados().config, g = gh();
   const campo = (id, rot, val, tipo = 'text', dica = '') => `<div class="campo"><label for="c-${id}">${rot}</label><input id="c-${id}" type="${tipo}" value="${h(val)}" placeholder="${h(dica)}" autocomplete="off"></div>`;
-  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>
-  ${PREVIA ? '' : `<div class="bloco"><h3>Publicação automática (GitHub Pages, grátis)</h3>
-  <ol><li>Crie uma conta em <a class="link" href="https://github.com" target="_blank" rel="noopener">github.com</a> e um repositório <b>público</b> chamado <b>lonely</b>, marcando <b>Add a README</b>.</li>
-  <li>Em <a class="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Fine-grained tokens</a>, escolha só esse repositório e dê <b>Contents: Read and write</b>.</li>
-  <li>Preencha abaixo e toque em <b>Salvar e publicar</b>.</li><li>Só na primeira vez: no repositório, em <b>Settings &gt; Pages</b>, escolha <b>Deploy from a branch</b>, branch <b>main</b>, pasta <b>/ (root)</b>.</li></ol>
-  ${campo('usuario', 'Seu usuário do GitHub', g.usuario)}${campo('repo', 'Repositório', g.repo || 'lonely')}${campo('token', 'Token', g.token, 'password')}
-  <small class="hash">O token fica só neste navegador e nunca vai para o site. Não use em computador de outra pessoa.</small>
-  <div class="acoes"><button class="btn cheio" data-acao="salvar-gh">Salvar e publicar</button></div><ul class="passos" id="envio"></ul>
-  ${g.usuario ? `<p>Endereço do site: <a class="link" href="${h(enderecoSite(g))}" target="_blank" rel="noopener">${h(enderecoSite(g))}</a></p>` : ''}</div>
-  <div class="bloco"><h3>Sem GitHub</h3><p>Baixe o site pronto em .zip, extraia e envie a pasta para uma hospedagem de site estático, como o Netlify Drop.</p><div class="acoes"><button class="btn" data-acao="exportar">${ic('baixar')}Baixar site (.zip)</button></div></div>`}`;
+  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>`;
+
 }
 
 Object.assign(acoes, {
@@ -4668,8 +4660,10 @@ function abertura() {
   d.innerHTML = `<div class="fala-lo" id="fala-lo">Oi! Eu sou a Lo Exe!</div><div class="abre-leite" role="button" tabindex="0" aria-label="Mascote Lo Exe, toque para interagir">${leite()}</div><small>Lønely Labs apresenta</small><strong>Lonely<b>.exe</b></strong><div class="barra"><i></i></div><small>Preparando os jogos...</small><small class="dica-lo">Toque na mascote — tocar fora pula</small>`;
   document.body.append(d);
   const sair = () => { d.classList.add('sai'); setTimeout(() => d.remove(), 650); };
-  const adiar = () => { clearTimeout(timer); timer = setTimeout(sair, 1500); };
-  timer = setTimeout(sair, 1700);
+  const inicio = Date.now();
+  const fecharQuandoPronto = () => { if (pronto || Date.now() - inicio > 10000) sair(); else timer = setTimeout(fecharQuandoPronto, 250); };
+  const adiar = () => { clearTimeout(timer); timer = setTimeout(fecharQuandoPronto, 1500); };
+  timer = setTimeout(fecharQuandoPronto, 1700);
   const interagir = () => {
     const mascote = d.querySelector('.abre-leite');
     mascote.classList.remove('pulando'); void mascote.offsetWidth; mascote.classList.add('pulando');
