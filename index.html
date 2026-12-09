@@ -2328,8 +2328,7 @@ const cenaSvg = (lista = []) => `<div class="palco3d" data-orbita><svg viewBox="
 </svg>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
 <path d="M528 222A228 60 0 0 1 72 222" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 <path d="M264 62 256 22l24 18 20-30 20 30 24-18-8 40z" fill="#c084fc" stroke="#e9d5ff" stroke-width="3" stroke-linejoin="round" transform="rotate(8 300 40)"/>
-<g class="cubinho">${cubo(140, 92, 1.3)}</g><g class="cubinho">${cubo(505, 330, 1)}</g><g class="cubinho">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
-${lista.map(g => `<a class="satelite" draggable="false" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt="" draggable="false" decoding="async"></a>`).join('')}</div>`;
+<g class="cubinho">${cubo(140, 92, 1.3)}</g><g class="cubinho">${cubo(505, 330, 1)}</g><g class="cubinho">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg></div>`;
 
 /* ===== Dados: publicados (jogos.js) + alterações deste navegador ===== */
 let publicado = { config: {}, jogos: [] };
@@ -4267,7 +4266,7 @@ function abaMeus() {
 function abaConfig() {
   const c = dados().config, g = gh();
   const campo = (id, rot, val, tipo = 'text', dica = '') => `<div class="campo"><label for="c-${id}">${rot}</label><input id="c-${id}" type="${tipo}" value="${h(val)}" placeholder="${h(dica)}" autocomplete="off"></div>`;
-  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div>`;
+  return `<div class="bloco"><h3>Textos e links do site</h3>${campo('titulo', 'Título do banner', c.titulo || '', 'text', 'Lonely.exe')}${campo('chamada', 'Chamada do banner', c.chamada || '', 'text', 'Baixe agora, jogue no seu PC!')}${campo('frase', 'Frase do banner', c.frase || '', 'text', 'Meus jogos para Windows, direto de quem criou.')}<div class="campo"><label for="c-motivos">Por que baixar aqui? (um motivo por linha)</label><textarea id="c-motivos">${h(motivosDoSite(c))}</textarea></div>${campo('youtube', 'Link do seu canal (opcional)', c.youtube || '', 'url', 'https://')}${campo('apoio', 'Link para apoiar ou doar (opcional)', c.apoio || '', 'url', 'https://')}<div class="acoes"><button class="btn cheio" data-acao="salvar-site">Salvar</button></div></div><div class="bloco"><h3>GitHub</h3>${campo('usuario', 'Seu usuário do GitHub', g.usuario || '')}${campo('repo', 'Repositório', g.repo || 'LONELY.exe')}${campo('token', 'Token', g.token || '', 'password')}<div class="acoes"><button class="btn cheio" data-acao="salvar-gh">Salvar e publicar</button></div></div>`;
 
 }
 
