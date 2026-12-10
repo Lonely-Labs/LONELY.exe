@@ -4951,11 +4951,15 @@ const campoPix = (id, v) => id + String(v.length).padStart(2, '0') + v;
 const soAscii = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7E]/g, '').trim();
 function pixCopiaECola({ chave, nome, cidade, centavos, txid }) {
   let k = String(chave || '').trim();
-  // CPF (11 dígitos) ou CNPJ (14 dígitos) com formatação (pontos/traço): o banco
+  // CPF (11 dígitos) ou CNPJ (14 dígitos) com formatação (pontos/traço/barra): o banco
   // só aceita a chave com os dígitos, senão o Pix é rejeitado. E-mail, telefone
   // e chave aleatória ficam como estão.
+  // Só tira a formatação quando a chave tem APENAS dígitos e caracteres de
+  // formatação (ponto, traço, espaço, barra, +). Se tiver qualquer letra
+  // (UUID, e-mail), a chave fica exatamente como está — senão um UUID cujos
+  // dígitos somassem 11 ou 14 seria corrompido para só os dígitos.
   const soDigitos = k.replace(/\D/g, '');
-  if ((soDigitos.length === 11 || soDigitos.length === 14) && /^\d+$/.test(soDigitos)) k = soDigitos;
+  if (/^[\d.\-\s/+]+$/.test(k) && (soDigitos.length === 11 || soDigitos.length === 14)) k = soDigitos;
   const conta = campoPix('00', 'br.gov.bcb.pix') + campoPix('01', k);
   const p = campoPix('00', '01') + campoPix('26', conta) + campoPix('52', '0000') + campoPix('53', '986')
     + (centavos ? campoPix('54', (centavos / 100).toFixed(2)) : '') + campoPix('58', 'BR')
