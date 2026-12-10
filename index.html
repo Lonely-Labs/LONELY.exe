@@ -1305,8 +1305,6 @@ html{-webkit-tap-highlight-color:transparent}
 .abre-leite.pulando{animation:lo-pula .55s ease}
 @keyframes lo-pula{30%{translate:0 -26px;rotate:-4deg}60%{translate:0 4px;rotate:3deg}}
 .abre-leite.rapido .leite-giro{animation-duration:1.2s}
-.fala-lo{position:relative;background:var(--vidro-forte);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--lilas);color:var(--txt);font-weight:600;padding:10px 16px;border-radius:16px;max-width:280px;text-align:center;box-shadow:0 0 24px var(--brilho),0 0 44px -10px color-mix(in srgb,var(--rosa) 45%,transparent)}
-.fala-lo::after{content:"";position:absolute;left:50%;bottom:-8px;translate:-50% 0;border:8px solid transparent;border-top-color:var(--lilas);border-bottom:0}
 #abertura .dica-lo{color:var(--mut);font-size:13px}
 @media (prefers-reduced-motion:reduce){.abre-leite.pulando{animation:none}}
 #abertura strong{font-family:var(--disp);font-size:44px;letter-spacing:-.02em;line-height:1.1}
@@ -1732,8 +1730,7 @@ body.lo-topo-some .topo{opacity:0}
 .loja-cats .pilula{transition:border-color .25s ease,box-shadow .25s ease,background .25s ease}
 .loja-cats .pilula:hover{border-color:var(--lilas);box-shadow:0 0 12px -2px var(--brilho)}
 
-/* --- 10. abertura: brilho no balão da mascote; esqueleto com cantos do banner --- */
-.fala-lo{box-shadow:0 0 24px var(--brilho),0 12px 30px -12px rgba(0,0,0,.6)}
+/* --- 10. abertura: esqueleto com cantos do banner --- */
 .esq-banner{border-radius:24px}
 
 /* --- 11. biblioteca, missões e privacidade --- */
@@ -4774,7 +4771,7 @@ function abertura() {
   naAba('abertura', '1');
   const d = document.createElement('div'); d.id = 'abertura'; d.setAttribute('aria-hidden', 'true');
   let timer = null;
-  d.innerHTML = `<div class="fala-lo" id="fala-lo">Oi! Eu sou a Lo Exe!</div><div class="abre-leite" role="button" tabindex="0" aria-label="Mascote Lo Exe, toque para interagir">${leite()}</div><small>Lønely Labs apresenta</small><strong>Lonely<b>.exe</b></strong><div class="barra"><i></i></div><small>Preparando os jogos...</small><small class="dica-lo">Toque na mascote — tocar fora pula</small>`;
+  d.innerHTML = `<div class="abre-leite" role="button" tabindex="0" aria-label="Mascote Lo Exe, toque para interagir">${leite()}</div><small>Lønely Labs apresenta</small><strong>Lonely<b>.exe</b></strong><div class="barra"><i></i></div><small>Preparando os jogos...</small><small class="dica-lo">Toque na mascote — tocar fora pula</small>`;
   document.body.append(d);
   const sair = () => { d.classList.add('sai'); setTimeout(() => d.remove(), 650); };
   const inicio = Date.now();
