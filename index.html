@@ -120,10 +120,8 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     pedirSaque: (uid, valor, chave, nome) => setDoc(doc(collection(db, 'saques')), { uid, valor, chave, nome, estado: 'pedido', criadoEm: serverTimestamp() }),
     recebimento: async uid => (await getDoc(col('recebimento', uid))).data() || null,
     salvarRecebimento: (uid, d) => setDoc(col('recebimento', uid), { chave: d.chave, nome: d.nome }),
-    // pacotes, produtos digitais, afiliados, patrocínios e cupons (Fase 2/3).
+    // produtos digitais, afiliados, patrocínios e cupons (Fase 2/3).
     // A cobrança e a liberação são do servidor (Worker); o site só lê e cadastra.
-    pacotes: () => buscar('pacotes', where('ativo', '==', true), limit(100)),
-    criarPacote: d => addDoc(collection(db, 'pacotes'), { ...d, ativo: true, criadoEm: serverTimestamp() }),
     produtos: () => buscar('produtos-digitais', where('ativo', '==', true), limit(100)),
     criarProduto: d => addDoc(collection(db, 'produtos-digitais'), { ...d, ativo: true, criadoEm: serverTimestamp() }),
     afiliado: async uid => (await getDoc(col('afiliados', uid))).data() || null,
@@ -2365,7 +2363,7 @@ function trocarHtml(el, html) { if (el && el.ultimoHtml !== html) { el.innerHTML
 function menu(rota) {
   const marca = rota.startsWith('cat-') ? 'jogos' : rota.startsWith('comprar-') ? 'jogos' : usuario && rota === 'perfil-' + usuario.uid ? 'entrar' : rota;
   const atual = r => marca === r ? 'aria-current="page"' : '';
-  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]), ['carteira', 'carteira', 'Carteira'], ['favoritos', 'estrela', 'Favoritos'], ['desejos', 'relogio', 'Desejos'], ['biblioteca', 'baixar', 'Biblioteca'], ['loja', 'sacola', 'Loja da Loýse'], ['pacotes', 'sacola', 'Pacotes'], ['produtos', 'sacola', 'Produtos'], ['ajustes', 'engrenagem', 'Configurações'], ['privacidade', 'escudo', 'Privacidade']];
+  const itens = [['inicio', 'casa', 'Início'], ['jogos', 'controle', 'Jogos'], ['categorias', 'grade', 'Categorias'], ['alta', 'foguete', 'Em Alta'], ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]), ['carteira', 'carteira', 'Carteira'], ['favoritos', 'estrela', 'Favoritos'], ['biblioteca', 'baixar', 'Biblioteca'], ['loja', 'sacola', 'Loja da Loýse'], ['produtos', 'sacola', 'Produtos'], ['ajustes', 'engrenagem', 'Configurações'], ['privacidade', 'escudo', 'Privacidade']];
   itens.push(dono() ? ['painel', 'mais', 'Painel do criador'] : ['entrar', 'perfil', usuario ? 'Minha conta' : 'Entrar']);
   const cfg = dados().config, tema = document.documentElement.dataset.theme || 'dark', n = dados().jogos.length + comunidade.length, lado = $('#lado');
   // a logo é criada uma vez só, para o giro não recomeçar a cada clique
@@ -2491,7 +2489,7 @@ function telaJogo(id) {
   const j = acharJogo(id);
   if (!j && /^u-.+_[1-5]-\d+$/.test(id) && comunidadeEstado !== 'ok') return comunidadeEstado === 'esperando' ? '<div class="vazio" role="status" aria-busy="true">Carregando o jogo...</div>' : '<div class="vazio">Não consegui carregar este jogo. Confira a internet.<button class="btn" data-acao="recarregar">Tentar de novo</button></div>';
   if (!j) return '<div class="vazio">Este jogo não existe mais.<a class="btn" href="#jogos">Ver todos os jogos</a></div>';
-  const fav = lista_('favoritos').includes(j.id), desejo = lista_('desejos').includes(j.id), req = j.requisitos || {}, fotos = midias(j);
+  const fav = lista_('favoritos').includes(j.id), req = j.requisitos || {}, fotos = midias(j);
   const minimo = tabelaReq(req), recomendado = tabelaReq(req.rec || {});
   const espera = j.envio && pend.jogos[j.id] && !pend.jogos[j.id].enviado;
   const pausado = jogosPausados.has(chaveAssinatura(j)) && (souAutor(j) || dono());
@@ -2524,7 +2522,6 @@ function telaJogo(id) {
       <div class="topo-txt"><h1>${h(j.nome)}</h1>${j.dev ? `<span class="topo-dev">${h(j.dev)}</span>` : ''}<span class="topo-sub">${sub}</span></div>
       <span class="ficha-botoes">
         <button class="redondo" data-acao="fav" data-v="${h(j.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Tirar dos favoritos' : 'Favoritar'}">${ic('coracao')}</button>
-        <button class="redondo" data-acao="desejo" data-v="${h(j.id)}" aria-pressed="${desejo}" aria-label="${desejo ? 'Tirar da lista de desejos' : 'Salvar na lista de desejos'}">${ic('estrela')}</button>
         <button class="redondo" data-acao="compartilhar" aria-label="Compartilhar">${ic('elo')}</button></span></div>
     <div class="topo-acao">${baixar}<span class="selo-novo" id="selo-atualizacao" hidden>Atualização disponível</span><small class="dl-contador" id="dl-contador" data-jogo="${h(j.id)}"></small>${j.comunidade ? notaComunidade(j) : ''}</div></section>
   <div class="ficha${j.exemplo ? ' sem-col' : ''}">${j.exemplo ? '' : `<div class="col-ficha"><div class="notas" id="audio-destaque" data-jogo="${h(j.id)}" aria-live="polite"><small>Carregando...</small></div></div>`}<div class="ficha-txt">
@@ -2558,11 +2555,11 @@ function secaoParecidos(j) {
 }
 
 /* =====================================================================
-   FASES 4-7 (2026-12-09): desejos, notificações, recomendações por dados,
+   FASES 4-7 (2026-12-09): notificações, recomendações por dados,
    painel do criador, admin, denúncias, cupons, checklist do envio.
    Tudo por dados que já existem (Firestore/Worker/local); nenhuma API
    externa de IA, nenhum dado inventado. Sem regra nova no Firestore,
-   desejos/denúncias/seguidores ficam neste aparelho (ver relatório).
+   denúncias/seguidores ficam neste aparelho (ver relatório).
    ===================================================================== */
 /* --- Fase 6: recomendações por dados (categoria/tags do que a pessoa já viu) --- */
 function recomendados() {
@@ -2576,11 +2573,6 @@ function recomendados() {
   return rec.length ? rec : base.slice(0, 8);
 }
 const secaoRecomendados = () => { const l = recomendados(); return l.length ? `${titulo('estrela', 'Você pode gostar')}<div class="fileira">${l.map(carta).join('')}</div>` : ''; };
-/* --- Fase 4: lista de desejos (neste aparelho; falta a regra /desejos) --- */
-function telaDesejos() {
-  const l = lista_('desejos').map(acharJogo).filter(Boolean);
-  return `${titulo('relogio', 'Lista de desejos')}<p class="dica-vazia">Jogos salvos para depois. A lista fica neste aparelho — para sincronizar na conta, falta uma regra nova no Firestore (/desejos).</p>${grade(l, 'Nenhum jogo salvo. Abra um jogo e toque na estrela para guardar aqui.')}`;
-}
 /* --- Fase 4: notificações comerciais (notificacoes/{uid}/itens) --- */
 let notifs = { lista: [], naoLidas: 0, ultima: 0 };
 function pintarSino() {
@@ -3414,7 +3406,7 @@ function desenhar() {
   if (r.startsWith('jogo-')) tela.innerHTML = telaJogo(r.slice(5));
   else if (r.startsWith('perfil-')) tela.innerHTML = telaPerfil(r.slice(7));
   else if (r === 'painel') telaPainel();
-  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, desejos: telaDesejos, notificacoes: telaNotificacoes, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, carteira: telaCarteira, enviar: telaEnviar, privacidade: telaPrivacidade, loja: telaLoja, pacotes: telaPacotes, produtos: telaProdutos })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
+  else tela.innerHTML = (({ jogos: () => telaJogos(), categorias: telaCategorias, alta: telaAlta, favoritos: telaFav, notificacoes: telaNotificacoes, biblioteca: telaBiblioteca, 'meus-downloads': telaBiblioteca, ajustes: telaAjustes, carteira: telaCarteira, enviar: telaEnviar, privacidade: telaPrivacidade, loja: telaLoja, produtos: telaProdutos })[r] || (cat ? () => telaJogos(cat) : r.startsWith('comprar-') ? () => telaComprar(r.slice(8)) : telaInicio))();
   efeitosDaTela(nova);
   clearTimeout(window._slideTimer);
   if (document.querySelector('#banner')) window._slideTimer = setTimeout(() => { if (document.querySelector('#banner') && !document.hidden && !document.querySelector('.luz')) passarSlide(1); }, 7000);
@@ -3452,7 +3444,7 @@ const acoes = {
     guardar('surpreenda', id);
     location.hash = 'jogo-' + id;
   },
-  limpar: (_, b) => { if (confirmar(b)) return; [chaveVistos()].forEach(k => guardar(k, '')); guardar('favoritos', ''); guardar('desejos', ''); guardar('historico', ''); guardar(chaveBiblioteca(), ''); downloads.forEach((d, id) => { if (dlAtivo(d)) { d.pedido = 'cancelar'; d.controle.abort(); } else descartar(id); }); recado('Favoritos, biblioteca, histórico e downloads limpos'); },
+  limpar: (_, b) => { if (confirmar(b)) return; [chaveVistos()].forEach(k => guardar(k, '')); guardar('favoritos', ''); guardar('historico', ''); guardar(chaveBiblioteca(), ''); downloads.forEach((d, id) => { if (dlAtivo(d)) { d.pedido = 'cancelar'; d.controle.abort(); } else descartar(id); }); recado('Favoritos, biblioteca, histórico e downloads limpos'); },
   status: (v, b) => { const l = biblioteca(), id = b.dataset.jogo; if (l[id] === v) delete l[id]; else l[id] = v; guardar(chaveBiblioteca(), Object.keys(l).length ? JSON.stringify(l) : '');
     b.parentElement.querySelectorAll('[data-acao="status"]').forEach(x => x.setAttribute('aria-pressed', l[id] === x.dataset.v)); recado(l[id] ? 'Salvo na sua biblioteca neste aparelho' : 'Tirado da biblioteca'); },
   'buscar-tag': v => { $('#busca').value = v; naAba('busca', v); if (rotaAtual() === 'jogos') desenhar(); else location.hash = 'jogos'; },
@@ -6035,46 +6027,6 @@ Object.assign(acoes, {
     } catch (e) { console.warn(e); caixa.innerHTML = `<p class="dica-vazia">${h(e.msg || 'Não consegui carregar o resumo.')}</p>`; }
     b.disabled = false;
   },
-  'pacote-criar': async (_, b) => {
-    if (!usuario || !window.fbLoja) return;
-    const nome = ($('#pac-nome')?.value || '').trim().slice(0, 80), pr = precoDeTexto($('#pac-preco')?.value);
-    const jogosSel = [...document.querySelectorAll('.pac-jogo:checked')].map(x => x.value);
-    if (!nome) return recado('Escreva o nome do pacote.', true);
-    if (pr === null || Number.isNaN(pr) || pr < PRECO_MIN) return recado('Preço inválido (a partir de R$ 1,00).', true);
-    if (jogosSel.length < 2) return recado('Escolha ao menos 2 jogos para o pacote.', true);
-    b.disabled = true;
-    try { await window.fbLoja.criarPacote({ nome, preco: pr, jogos: jogosSel, criador: usuario.uid }); recado('Pacote criado!'); carregarPacotes(); }
-    catch (e) { console.warn(e); recado(e?.code === 'permission-denied' ? 'O Firebase recusou. Publique as regras novas.' : 'Não consegui criar o pacote.', true); }
-    b.disabled = false;
-  },
-  'pacote-comprar-saldo': async (id, b) => {
-    if (!usuario) return;
-    if (confirmar(b, 'Comprar com saldo? Toque de novo')) return;
-    b.disabled = true;
-    try { const r = await chamarApi('/pacote/comprar', { pacoteId: id, metodo: 'saldo' }); if (r.liberado) { recado('Pacote comprado! Os jogos estão na sua biblioteca.'); await carregarCompras(); } }
-    catch (e) { console.warn(e); recado(e.msg || 'Não consegui comprar o pacote.', true); }
-    b.disabled = false;
-  },
-  'pacote-comprar-pix': async (id) => {
-    if (!usuario || !modoAuto()) return recado('O pagamento automático ainda não está configurado.', true);
-    pacotePix = { pacoteId: id, estado: 'gerando' }; carregarPacotes();
-    try {
-      const r = await chamarApi('/pacote/comprar', { pacoteId: id, metodo: 'pix' });
-      if (r.liberado) { pacotePix = null; recado('Você já tem este pacote.'); }
-      else {
-        if (!/^[\x20-\x7E]{20,1000}$/.test(r.pix || '')) throw new Error('Pix inválido');
-        pacotePix = { pacoteId: id, estado: 'pronto', vendaId: String(r.vendaId), codigo: texto(r.codigo, 12), valor: +r.valor || 0, pix: r.pix, qr: /^[A-Za-z0-9+/=]{20,40000}$/.test(r.qr || '') ? r.qr : '', expiraEm: +r.expiraEm || 0 };
-        esperarPacote();
-      }
-    } catch (e) { console.warn(e); pacotePix = { pacoteId: id, estado: 'erro', msg: e.msg || 'Não consegui gerar o Pix agora. Confira a internet e tente de novo.' }; }
-    carregarPacotes();
-  },
-  'pacote-verificar': async (_, b) => {
-    if (!pacotePix?.vendaId) return; b.disabled = true;
-    try { const r = await chamarApi('/pacote/verificar', { vendaId: pacotePix.vendaId }); if (r.estado === 'pago') { pacotePix = null; recado('Pacote comprado! Os jogos estão na sua biblioteca.'); await carregarCompras(); carregarPacotes(); } else recado('Ainda não recebemos o pagamento. Depois de pagar, pode levar alguns segundos.'); }
-    catch (e) { console.warn(e); recado(e.msg || 'Não consegui verificar agora. Tente de novo.', true); }
-    b.disabled = false;
-  },
   'produto-criar': async (_, b) => {
     if (!usuario || !window.fbLoja || !window.fbEnvios) return;
     const nome = ($('#pd-nome')?.value || '').trim().slice(0, 80), pr = precoDeTexto($('#pd-preco')?.value), tipo = $('#pd-tipo')?.value || 'arte', arq = $('#pd-arquivo')?.files?.[0];
@@ -6270,16 +6222,8 @@ Object.assign(acoes, {
   'copiar-regras': () => copiar($('#regras').value, 'Regras do Firestore copiadas'),
   'copiar-regras-storage': () => copiar($('#regras-storage').value, 'Regras do Storage copiadas'),
 });
-/* Fases 4-7 (2026-12-09): desejos, seguir, denúncias, notificações, cupons, admin. */
+/* Fases 4-7 (2026-12-09): seguir, denúncias, notificações, cupons, admin. */
 Object.assign(acoes, {
-  desejo: (v, b) => {
-    let d = lista_('desejos'); const tem = !d.includes(v);
-    d = tem ? [...d, v] : d.filter(x => x !== v); guardar('desejos', JSON.stringify(d));
-    b.setAttribute('aria-pressed', tem); b.setAttribute('aria-label', tem ? 'Tirar da lista de desejos' : 'Salvar na lista de desejos');
-    if (tem && !semEfeitos()) confeteEm(b);
-    recado(tem ? 'Salvo na lista de desejos (neste aparelho)' : 'Tirado da lista de desejos');
-    if (rotaAtual() === 'desejos') desenhar();
-  },
   'denunciar-jogo': (v, b) => denunciar('jogo', v, b),
   'denunciar-perfil': (v, b) => denunciar('perfil', v, b),
   'not-lida': async (id, b) => {
@@ -7849,49 +7793,6 @@ const nomeMoldura = id => MOLDURAS[id]?.nome || lojaItensCache.find(i => i.estil
 const nomeCapa = id => CAPAS[id]?.nome || lojaItensCache.find(i => i.estilo === id && i.tipo === 'capa')?.nome || 'Capa';
 
 let lojaFiltroCat = 'Todas', lojaItensCache = [], lojaCompradosCache = null, saldoPix = null;
-/* ----- pacotes de jogos (Fase 2/3) ----- */
-let pacotesCache = null, pacotePix = null, sondaPacote;
-function telaPacotes() {
-  queueMicrotask(carregarPacotes);
-  const meus = usuario ? jogos().filter(j => souAutor(j) || dono()) : [];
-  return `${titulo('sacola', 'Pacotes')}<div id="pacotes-conteudo"><p class="dica-vazia">Carregando pacotes...</p></div>
-  ${usuario ? `<section class="bloco"><h3>Criar pacote</h3><p>Junte seus jogos num preço só.</p><div class="campos"><div class="campo"><label for="pac-nome">Nome do pacote</label><input id="pac-nome" maxlength="80" autocomplete="off"></div><div class="campo"><label for="pac-preco">Preço (R$)</label><input id="pac-preco" inputmode="decimal" autocomplete="off" placeholder="19,90"></div></div>${meus.length ? `<div class="campos">${meus.map(j => `<label class="marca-op"><input type="checkbox" class="pac-jogo" value="${h(chaveLoja(j))}"><span>${h(j.nome)} · ${reais(preco(j))}</span></label>`).join('')}</div>` : '<p class="dica-vazia">Você ainda não tem jogos para juntar.</p>'}<div class="acoes"><button class="btn cheio" data-acao="pacote-criar">Criar pacote</button></div></section>` : ''}`;
-}
-async function carregarPacotes() {
-  const caixa = $('#pacotes-conteudo'); if (!caixa) return;
-  try {
-    const lista = window.fbLoja ? await window.fbLoja.pacotes() : [];
-    pacotesCache = lista;
-    if (!caixa.isConnected) return;
-    caixa.innerHTML = lista.length ? `<div class="lista">${lista.map(p => {
-      const jogosPac = (p.jogos || []).map(id => jogos().find(j => chaveLoja(j) === id)?.nome || id);
-      const pix = pacotePix?.pacoteId === p.id ? pacotePixHtml() : '';
-      return `<div class="item"><div class="nome"><b>${h(p.nome)}</b><small>${jogosPac.length} ${jogosPac.length === 1 ? 'jogo' : 'jogos'}${jogosPac.length ? ' · ' + h(jogosPac.slice(0, 3).join(', ')) + (jogosPac.length > 3 ? '...' : '') : ''}</small></div><span class="valor">${reais(p.preco)}</span><div class="acoes">${usuario ? `<button class="btn peq cheio" data-acao="pacote-comprar-saldo" data-v="${h(p.id)}">Saldo</button>${modoAuto() ? `<button class="btn peq" data-acao="pacote-comprar-pix" data-v="${h(p.id)}">Pix</button>` : ''}` : `<a class="btn peq cheio" href="#entrar">Entrar</a>`}</div>${pix}</div>`;
-    }).join('')}</div>` : '<div class="vazio">Ainda não há pacotes.</div>';
-  } catch (e) { console.warn(e); if (caixa.isConnected) caixa.innerHTML = '<div class="vazio">Não consegui carregar os pacotes.</div>'; }
-}
-function pacotePixHtml() {
-  const a = pacotePix; if (!a) return '';
-  if (a.estado === 'gerando') return '<div class="bloco" role="status"><p>Gerando o Pix...</p></div>';
-  if (a.estado === 'erro') return `<div class="aviso erro" role="alert"><span>${h(a.msg)}</span></div>`;
-  return `<div class="bloco" role="status"><h3>Pagar com Pix</h3>
-    ${a.qr ? `<div class="qr-pix"><img src="data:image/png;base64,${a.qr}" alt="QR Code do Pix de ${reais(a.valor)}"></div>` : ''}
-    <ol class="passos-compra"><li>${a.qr ? 'Leia o QR Code com o app do banco, ou toque' : 'Toque'} em <b>Copiar código Pix</b> e cole em <b>Pix &gt; Pix Copia e Cola</b>.</li><li>Confira o valor: <b>${reais(a.valor)}</b>.</li><li>Pague e fique nesta tela: os jogos entram na sua biblioteca sozinhos.</li></ol>
-    <textarea class="regras curta" readonly spellcheck="false" aria-label="Código Pix copia e cola">${h(a.pix)}</textarea>
-    <div class="acoes"><button class="btn cheio grande" data-acao="copiar-pix">Copiar código Pix</button><button class="btn grande" data-acao="pacote-verificar">Já paguei: verificar</button></div>
-    <p class="hash">Aguardando o pagamento.</p><small>Pedido ${h(a.codigo)}${a.expiraEm ? ' · o Pix vale até ' + horaCurta(a.expiraEm) : ''}.</small></div>`;
-}
-function esperarPacote() {
-  clearTimeout(sondaPacote);
-  const d = pacotePix; if (!d || d.estado !== 'pronto') return;
-  const volta = async () => {
-    if (pacotePix !== d || d.estado !== 'pronto' || !usuario) return;
-    try { const r = await chamarApi('/pacote/verificar', { vendaId: d.vendaId }); if (r.estado === 'pago') { pacotePix = null; recado('Pacote comprado! Os jogos estão na sua biblioteca.'); await carregarCompras(); carregarPacotes(); return; } } catch (e) { console.warn(e); }
-    if (d.expiraEm && Date.now() > d.expiraEm + 90000) { pacotePix = { ...d, estado: 'erro', msg: 'O Pix venceu. Gere outro.' }; carregarPacotes(); return; }
-    sondaPacote = setTimeout(volta, 5000);
-  };
-  sondaPacote = setTimeout(volta, 5000);
-}
 
 /* ----- produtos digitais (Fase 2/3) ----- */
 let produtosCache = null, produtoPix = null, sondaProdutoPix, produtosComprados = new Set(), produtosRegraFalta = false;
