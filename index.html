@@ -2711,7 +2711,7 @@ async function mostrarAtualizacoesBib() {
     caixa.innerHTML = unicos.length ? `${titulo('foguete', 'Atualizações disponíveis')}<div class="lista">${unicos.map(c => { const j = acharJogo(c.jogoId); return `<div class="item"><div class="nome"><b>${h(j.nome)}</b><small>Atualização${c.versao ? ' v' + h(c.versao) : ''} · ${haQuanto(c.criadoMs)}</small></div><a class="btn peq cheio" href="#jogo-${h(j.id)}">Baixar atualização</a></div>`; }).join('')}</div>` : '';
   } catch (e) { console.warn(e); }
 }
-/* --- Fase 4: perfil público do criador (jogos + avaliações recebidas + seguir) --- */
+/* --- Fase 4: perfil público do criador (jogos + avaliações recebidas) --- */
 async function carregarPerfilCriador(uid) {
   const caixa = $('#perfil-criador'); if (!caixa) return;
   const jogosAutor = comunidade.filter(j => j.autor === uid);
@@ -2720,11 +2720,8 @@ async function carregarPerfilCriador(uid) {
   try { totais = await Promise.all(jogosAutor.map(async j => { try { return (await window.fbAvaliacoesAudio.listar(chaveLoja(j))).length; } catch { return 0; } })); }
   catch { totais = jogosAutor.map(() => 0); }
   const totalAv = totais.reduce((n, x) => n + x, 0);
-  const seguindo = lista_('seguindo').includes(uid);
   caixa.innerHTML = `<section class="bloco"><h3>Jogos deste criador</h3><div class="grade">${jogosAutor.map(carta).join('')}</div>
-  <p class="dica-vazia">${totalAv ? `${totalAv} ${totalAv === 1 ? 'avaliação por áudio' : 'avaliações por áudio'} recebidas` : 'Ainda sem avaliações recebidas.'}</p>
-  <div class="acoes">${usuario && usuario.uid !== uid ? `<button class="btn ${seguindo ? '' : 'cheio'}" data-acao="seguir" data-v="${h(uid)}">${seguindo ? 'Seguindo ✓ (neste aparelho)' : 'Seguir'}</button>` : ''}</div>
-  <small>Seguir salva só neste aparelho por enquanto: falta uma regra nova no Firestore para seguidores.</small></section>`;
+  <p class="dica-vazia">${totalAv ? `${totalAv} ${totalAv === 1 ? 'avaliação por áudio' : 'avaliações por áudio'} recebidas` : 'Ainda sem avaliações recebidas.'}</p></section>`;
 }
 /* --- Fase 6: checklist do envio + sugestão de categoria/tags --- */
 function checklistEnvioHtml() {
@@ -6278,13 +6275,6 @@ Object.assign(acoes, {
     if (tem && !semEfeitos()) confeteEm(b);
     recado(tem ? 'Salvo na lista de desejos (neste aparelho)' : 'Tirado da lista de desejos');
     if (rotaAtual() === 'desejos') desenhar();
-  },
-  seguir: (v, b) => {
-    if (!usuario) { location.hash = 'entrar'; return; }
-    let s = lista_('seguindo'); const tem = !s.includes(v);
-    s = tem ? [...s, v] : s.filter(x => x !== v); guardar('seguindo', JSON.stringify(s));
-    recado(tem ? 'Seguindo (só neste aparelho por enquanto)' : 'Deixou de seguir');
-    if (rotaAtual().startsWith('perfil-')) desenhar();
   },
   'denunciar-jogo': (v, b) => denunciar('jogo', v, b),
   'denunciar-perfil': (v, b) => denunciar('perfil', v, b),
