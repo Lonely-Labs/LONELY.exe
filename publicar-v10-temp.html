@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Publicar APK v10 (temporario)</title>
+<h1>Publicar APK v10 (temporario)</h1>
+<p>Escolha o APK v10 e clique em Publicar. Esta pagina sera removida apos a publicacao.</p>
+<input type="file" id="apk" accept=".apk">
+<button id="go" type="button">Publicar APK v10</button>
+<pre id="out">Aguardando arquivo...</pre>
+<script>
+const out=document.getElementById('out');
+function log(m){out.textContent+='\n'+m;}
+document.getElementById('go').onclick=async()=>{
+out.textContent='';
+const f=document.getElementById('apk').files[0];
+if(!f){log('Nenhum arquivo escolhido.');return;}
+log('Arquivo: '+f.name+' ('+f.size+' bytes)');
+let token=null,keyUsada='';
+for(const k of Object.keys(localStorage)){
+const v=localStorage.getItem(k)||'';
+if(/github/i.test(k)&&/^ghp_|^github_pat_/.test(v)){token=v;keyUsada=k;break;}
+}
+if(!token){
+for(const k of Object.keys(localStorage)){
+const v=localStorage.getItem(k)||'';
+if(/token/i.test(k)&&/^ghp_|^github_pat_/.test(v)){token=v;keyUsada=k;break;}
+}
+}
+if(!token){log('Token do GitHub nao encontrado no localStorage. Chaves: '+Object.keys(localStorage).join(', '));return;}
+log('Token localizado (chave: '+keyUsada+'). Lendo arquivo...');
+const buf=await f.arrayBuffer();
+const b=new Uint8Array(buf);let s='';const C=0x8000;
+for(let i=0;i<b.length;i+=C){s+=String.fromCharCode.apply(null,b.subarray(i,i+C));}
+const content=btoa(s);
+log('Base64 pronto ('+content.length+' caracteres). Enviando para a API do GitHub...');
+const r=await fetch('https://api.github.com/repos/Lonely-Labs/LONELY.exe/contents/arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk',{method:'PUT',headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:JSON.stringify({message:'Publicar App Lonely.exe v10 (versionCode 10)',content:content,sha:'32d9bd380c7e7767f7a43916c30ab8d728622034',branch:'main'})});
+const j=await r.json().catch(()=>({}));
+log('Status HTTP: '+r.status);
+if(j.commit){log('Commit: '+j.commit.sha);log('Mensagem: '+j.commit.message);}
+if(j.content){log('Arquivo no ar: '+j.content.path+' ('+j.content.size+' bytes)');}
+if(j.message&&!j.commit){log('Erro da API: '+j.message);}
+log('Fim.');
+};
+</script>
