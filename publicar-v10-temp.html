@@ -15,16 +15,21 @@ const f=document.getElementById('apk').files[0];
 if(!f){log('Nenhum arquivo escolhido.');return;}
 log('Arquivo: '+f.name+' ('+f.size+' bytes)');
 let token=null,keyUsada='';
-const pat=/^(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|[0-9a-f]{40})$/;
+const re=/ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|\b[0-9a-f]{40}\b/;
 const stores=[['localStorage',localStorage],['sessionStorage',sessionStorage]];
 for(const [sn,st] of stores){
 for(const k of Object.keys(st)){
-const v=(st.getItem(k)||'').trim();
-if(pat.test(v)){token=v;keyUsada=sn+':'+k;break;}
+const v=st.getItem(k)||'';
+const m=v.match(re);
+if(m){token=m[0];keyUsada=sn+':'+k;break;}
 }
 if(token) break;
 }
-if(!token){log('Token do GitHub nao encontrado. Chaves localStorage: '+Object.keys(localStorage).join(', ')+'. Chaves sessionStorage: '+Object.keys(sessionStorage).join(', '));return;}
+if(!token){
+const cm=document.cookie.match(re);
+if(cm){token=cm[0];keyUsada='cookie';}
+}
+if(!token){log('Token do GitHub nao encontrado. localStorage: '+Object.keys(localStorage).map(k=>k+' ('+(localStorage.getItem(k)||'').length+' caracteres)').join(', ')+'. sessionStorage: '+Object.keys(sessionStorage).map(k=>k+' ('+(sessionStorage.getItem(k)||'').length+' caracteres)').join(', '));return;}
 log('Token localizado (chave: '+keyUsada+'). Lendo arquivo...');
 const buf=await f.arrayBuffer();
 const b=new Uint8Array(buf);let s='';const C=0x8000;
