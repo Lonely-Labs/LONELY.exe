@@ -758,10 +758,10 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 
 /* menu */
 .lado{position:fixed;inset:0 auto 0 0;width:var(--lado);background:linear-gradient(180deg,color-mix(in srgb,var(--bg2) 82%,transparent),color-mix(in srgb,var(--painel) 82%,transparent));backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border-right:1px solid color-mix(in srgb,var(--lilas) 28%,transparent);box-shadow:18px 0 44px -22px var(--brilho);display:flex;flex-direction:column;gap:6px;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto;z-index:30}
-.logo{display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:14px}
+.logo{display:flex;flex-direction:column;align-items:center;gap:2px;margin-bottom:8px}
 .logo .marca{font-size:28px;color:var(--lilas);text-shadow:0 0 24px var(--brilho)}
 .logo .marca b{color:var(--roxo)}
-.nav a{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:12px;font-weight:500;border:1px solid transparent}
+.nav a{display:flex;align-items:center;gap:14px;padding:8px 14px;border-radius:12px;font-weight:500;border:1px solid transparent}
 .nav a svg{color:var(--lilas)}
 .nav a:hover{background:color-mix(in srgb,var(--roxo) 16%,var(--painel2));box-shadow:0 0 14px -4px var(--brilho)}
 .nav a[aria-current="page"]{background:linear-gradient(90deg,var(--roxo2),color-mix(in srgb,var(--roxo) 35%,transparent));border-color:var(--lilas);color:#fff;box-shadow:0 0 18px var(--brilho),0 0 34px color-mix(in srgb,var(--rosa) 30%,transparent)}
@@ -788,14 +788,14 @@ svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .priv-secao .priv-corpo li{margin-bottom:6px}
 .priv-secao .priv-corpo li:last-child{margin-bottom:0}
 .priv-secao .priv-corpo p + p{margin-top:8px}
-.apoio{text-align:center;border-color:var(--roxo);display:grid;gap:6px;justify-items:center;margin-top:12px}
+.apoio{text-align:center;border-color:var(--roxo);display:grid;gap:6px;justify-items:center;margin-top:8px}
 .apoio svg{color:var(--aviso);width:28px;height:28px}
 .apoio strong{color:var(--aviso)}
-.rodape-lado{margin-top:auto;display:grid;gap:12px;padding-top:12px}
+.rodape-lado{margin-top:auto;display:grid;gap:8px;padding-top:8px}
 .temas{display:flex;justify-content:center;gap:10px}
 .temas button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--painel2);color:var(--lilas)}
 .temas button[aria-pressed="true"]{background:var(--grad-neon);background-size:180% 180%;color:#fff;box-shadow:0 0 16px var(--brilho)}
-.status{display:flex;gap:10px;align-items:center;font-size:13px}
+.status{display:flex;gap:10px;align-items:center;font-size:13px}.status span{flex:1;min-width:0;overflow-wrap:anywhere}
 .status::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);flex:none;animation:brilho-pulso 2s ease-in-out infinite}
 
 /* topo */
@@ -1437,8 +1437,7 @@ textarea.regras.curta{min-height:96px;height:96px;font-size:12px}
 .modo-entrar .pe,.modo-entrar .abas-baixo{display:none}
 
 @media (max-width:900px){
-  .lado{transform-origin:left center;transform:perspective(900px) rotateY(-45deg);transition:translate .38s cubic-bezier(.2,.8,.2,1),transform .38s cubic-bezier(.2,.8,.2,1),visibility .38s}
-  body.aberto .lado{transform:none}
+  .lado{border-radius:0;transition:translate .38s cubic-bezier(.2,.8,.2,1),visibility .38s}
   .abas-baixo{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:fixed;left:0;right:0;bottom:0;z-index:26;padding:6px 8px calc(26px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--painel) 78%,transparent);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border-top:1px solid color-mix(in srgb,var(--lilas) 30%,transparent);box-shadow:0 -12px 32px -12px rgba(0,0,0,.7),0 0 24px -8px var(--brilho);view-transition-name:abas}
   .abas-baixo a{display:grid;justify-items:center;gap:1px;padding:6px 0;border-radius:14px;font-size:11px;font-weight:600;color:var(--mut)}
   .abas-baixo a[aria-current="page"]{color:#fff;background:var(--grad-neon);background-size:180% 180%;box-shadow:0 0 18px var(--brilho),inset 0 1px 0 rgba(255,255,255,.25)}
@@ -2292,7 +2291,7 @@ const cenaSvg = (lista = []) => `<div class="palco3d" data-orbita><svg viewBox="
 </svg>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
 <path d="M528 222A228 60 0 0 1 72 222" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 <path d="M264 62 256 22l24 18 20-30 20 30 24-18-8 40z" fill="#c084fc" stroke="#e9d5ff" stroke-width="3" stroke-linejoin="round" transform="rotate(8 300 40)"/>
-<g class="cubinho">${cubo(140, 92, 1.3)}</g><g class="cubinho">${cubo(505, 330, 1)}</g><g class="cubinho">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
+<g class="cubinho" data-p="1.3">${cubo(140, 92, 1.3)}</g><g class="cubinho" data-p="1">${cubo(505, 330, 1)}</g><g class="cubinho" data-p=".8">${cubo(430, 66, .8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
 ${lista.map(g => `<a class="satelite" draggable="false" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt="" draggable="false" decoding="async"></a>`).join('')}</div>`;
 
 /* ===== Dados: publicados (jogos.js) + alterações deste navegador ===== */
@@ -4583,6 +4582,10 @@ function ligarCeu() {
   const ARESTAS = []; VERTICES.forEach((a, i) => VERTICES.forEach((b, k) => { if (k > i && a.filter((v, n) => v !== b[n]).length === 1) ARESTAS.push([i, k]); }));
   const pintar = dt => {
     olhar.x += (alvo.x - olhar.x) * .05; olhar.y += (alvo.y - olhar.y) * .05;
+    // cubos do hero seguem a inclinação (parallax: cubo maior/perto mexe mais, na direção oposta)
+    const cubinhos = document.querySelectorAll('.cubinho');
+    if (semEfeitos()) { for (const g of cubinhos) g.removeAttribute('transform'); }
+    else for (const g of cubinhos) { const p = parseFloat(g.dataset.p || '1'); g.setAttribute('transform', 'translate(' + (-olhar.x * p * 16).toFixed(2) + ' ' + (-olhar.y * p * 16).toFixed(2) + ')'); }
     x.clearRect(0, 0, W, H); x.fillStyle = cor; x.strokeStyle = cor; x.lineWidth = 1;
     const rolou = scrollY * .00012;
     for (let i = 0; i < estrelas.length; i++) {
