@@ -172,39 +172,6 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       }
       return total;
     }),
-    estornar: (id, motivo) => runTransaction(db, async t => {
-      const rv = col('vendas', id), v = await t.get(rv);
-      if (!v.exists() || !['pago', 'repassado'].includes(v.data().estado)) throw falta('loja/mudou');
-      const x = v.data(), devolve = x.estado === 'repassado' && x.vendedor && x.liquido > 0;
-      const c = devolve ? await t.get(col('carteiras', x.vendedor)) : null;
-      if (devolve) {
-        const a = c.data() || {};
-        // B3: não estorna se a carteira do criador não cobre o valor (evita saldo negativo)
-        if ((a.disponivel ?? a.saldo ?? 0) < x.liquido) throw falta('loja/saldo');
-        t.set(col('carteiras', x.vendedor), { saldo: (a.saldo || 0) - x.liquido, ganho: (a.ganho || 0) - x.liquido, sacado: a.sacado || 0 });
-        t.set(col('movimentos', 'e_' + id), { uid: x.vendedor, tipo: 'estorno', valor: -x.liquido, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
-      }
-      // o valor integral da venda volta para a carteira do COMPRADOR (o dinheiro não fica no Mercado Pago)
-      const rc = col('carteiras', x.comprador), cb = await t.get(rc), b = cb.data() || {};
-      t.set(rc, { saldo: (b.saldo || 0) + x.valor, ganho: b.ganho || 0, sacado: b.sacado || 0 });
-      t.set(col('movimentos', 'r_' + id), { uid: x.comprador, tipo: 'reembolso', valor: x.valor, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
-      const rec = await t.get(col('recebimento', x.comprador)), r = rec.data() || {};
-      t.delete(col('compras', x.comprador + '_' + x.jogo));
-      t.update(rv, { estado: 'estornado', motivo, estornadoEm: serverTimestamp(), devolvido: x.valor, devolvidoEm: serverTimestamp() });
-      return { comprador: x.comprador, valor: x.valor, chave: r.chave || '', nome: r.nome || '' };
-    }),
-    // devolve ao comprador o valor de uma venda recusada (o dinheiro dele ficou preso)
-    devolver: id => runTransaction(db, async t => {
-      const rv = col('vendas', id), v = await t.get(rv);
-      if (!v.exists() || v.data().estado !== 'recusado' || v.data().devolvido) throw falta('loja/mudou');
-      const x = v.data();
-      const rc = col('carteiras', x.comprador), cb = await t.get(rc), b = cb.data() || {};
-      t.set(rc, { saldo: (b.saldo || 0) + x.valor, ganho: b.ganho || 0, sacado: b.sacado || 0 });
-      t.set(col('movimentos', 'r_' + id), { uid: x.comprador, tipo: 'reembolso', valor: x.valor, jogo: x.jogo, nome: x.nome || '', em: serverTimestamp() });
-      const rec = await t.get(col('recebimento', x.comprador)), r = rec.data() || {};
-      t.update(rv, { devolvido: x.valor, devolvidoEm: serverTimestamp() });
-      return { comprador: x.comprador, valor: x.valor, chave: r.chave || '', nome: r.nome || '' };
-    }),
     // confirma um pedido de "Adicionar saldo": o valor do Pix entra na carteira do comprador
     confirmarSaldo: id => runTransaction(db, async t => {
       const rv = col('vendas', id), v = await t.get(rv);
@@ -2376,6 +2343,7 @@ async function carregarPausas() {
 }
 const acharJogo = id => jogos().find(j => j.id === id);
 let usuario = null, criador = null, verificando = true; // preenchidos pelo login
+let meuHandle = ''; // @usuario do perfil logado (carregado do Firestore); o e-mail nunca aparece na tela
 const dono = () => !!criador;
 
 let tempoRecado;
@@ -2408,7 +2376,7 @@ function menu(rota) {
   if (!lado.firstElementChild) lado.innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">Lonely<b>.exe</b></span><small>Lønely Labs</small></a><div style="display:contents"></div>`;
   trocarHtml(lado.lastElementChild, `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}${r === 'painel' && pendentes ? `<span class="conta" aria-label="${pendentes} esperando aprovação">${pendentes}</span>` : ''}</a>`).join('')}</nav>
   ${urlOk(configSite?.apoio || cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(configSite?.apoio || cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
-  <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b>${h(usuario.email)}</b><a class="btn peq" href="#perfil-${h(usuario.uid)}">Meu perfil</a><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
+  <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b id="quem-eu">${h(arrobaEu())}</b><a class="btn peq" href="#perfil-${h(usuario.uid)}">Meu perfil</a><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`);
   const yt = urlOk(configSite?.youtube || cfg.youtube) ? `<a class="btn" href="${h(configSite?.youtube || cfg.youtube)}" target="_blank" rel="noopener">${ic('jogar')}<span>Canal</span></a>` : '';
   trocarHtml($('#topo-acoes'), `<div class="acoes" style="flex-wrap:nowrap">${yt}${usuario ? `<a class="btn sino" href="#notificacoes" aria-label="Notificações">${ic('sino')}<span class="sino-conta" id="sino-conta" ${notifs.naoLidas ? '' : 'hidden'}>${notifs.naoLidas}</span></a>` : ''}${dono() ? `<a class="btn cheio" href="#painel" aria-label="Publicar jogo">${ic('mais')}<span>Publicar jogo</span></a>` : `<a class="btn" href="#entrar" aria-label="${usuario ? 'Minha conta' : 'Entrar ou criar conta'}">${ic('perfil')}<span>${usuario ? 'Perfil' : 'Entrar'}</span></a>`}</div>`);
@@ -3052,7 +3020,7 @@ const acoesFicha = {
     try {
       let nome = '';
       try { const p = await window.fbPerfil?.ler(usuario.uid); nome = texto(p?.nome, 40) || texto(p?.usuario, 40) || ''; } catch {}
-      if (!nome) nome = (usuario.email || 'Criador').split('@')[0].slice(0, 40);
+      if (!nome) nome = 'Criador';
       await window.fbAtualizacoes.criar({ jogoId: jogo, uid: usuario.uid, nome, versao: versao.slice(0, 30), titulo: titulo.slice(0, 100), texto: textoBruto.slice(0, AT_MAX_TEXTO) });
       recado('Atualização publicada!');
       await mostrarAtualizacoes();
@@ -3896,7 +3864,7 @@ const posRange = r => { const f = r.cab('range'); return f ? parseInt(f.match(/\
 async function driveConferirEspaco(d, token, sinal) {
   const r = await driveChamar('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress),storageQuota(limit,usage)', { cabecalhos: { authorization: 'Bearer ' + token }, sinal });
   if (r.status !== 200) throw erroDrive(r);
-  d.conta = r.json?.user?.emailAddress || r.json?.user?.displayName || '';
+  d.conta = r.json?.user?.displayName || '';
   const q = r.json?.storageQuota;
   if (q?.limit) { const livre = Number(q.limit) - Number(q.usage || 0); if (livre < d.arquivo.size) throw new Error(`O Drive ${d.conta ? 'de ' + d.conta : 'desta conta'} tem só ${mb(Math.max(0, livre))} livres e o arquivo tem ${mb(d.arquivo.size)}. Libere espaço ou toque em "Usar outra conta".`); }
 }
@@ -4460,7 +4428,7 @@ async function exportarZip() {
 /* ===== LOGIN DO CRIADOR (Firebase) ===== */
 // Só este e-mail abre o estúdio do criador. Todas as outras contas são de visitantes.
 const EMAILS_DO_CRIADOR = ['kaiquecaldeira600@gmail.com'];
-const SO_CRIADOR = ['aba', 'manual', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-estornar', 'fin-devolver', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar', 'loja-ouvir-previa', 'loja-publicar-voz', 'loja-salvar-preco', 'loja-apagar-item', 'loja-exemplos', 'loja-remover-duplicados', 'fin-confirmar-saldo'];
+const SO_CRIADOR = ['aba', 'manual', 'descartar', 'tirar', 'tirar-clipe','outra-capa', 'reescrever', 'editar', 'apagar', 'salvar-site', 'salvar-gh', 'enviar', 'exportar', 'ir-financeiro', 'fin-atualizar', 'fin-testar-api', 'fin-sincronizar', 'fin-salvar', 'fin-confirmar', 'fin-recusar', 'fin-repassar', 'fin-repassar-todos', 'fin-saque-pago', 'fin-saque-recusar', 'copiar-regras', 'copiar-regras-storage', 'ap-abrir', 'ap-atualizar', 'ap-aprovar', 'ap-recusar', 'ap-retirar', 'ap-apagar', 'ap-baixar', 'ap-testar', 'drive-enviar', 'drive-cancelar', 'drive-tirar', 'loja-ouvir-previa', 'loja-publicar-voz', 'loja-salvar-preco', 'loja-apagar-item', 'loja-exemplos', 'loja-remover-duplicados', 'fin-confirmar-saldo'];
 let pronto = false, erroLogin = '', falhaFirebase = false, criandoConta = false, jaObservou = false, saindo = false, sessaoCaiu = false;
 
 function telaEntrar() {
@@ -4477,7 +4445,7 @@ function telaEntrar() {
   }
   if (usuario) {
     $('#tela').innerHTML = `<section class="entrar">${arte}<div class="entrar-cartao">
-    <span class="marca">Lonely<b>.exe</b></span><h1>Minha conta</h1><p class="conta-email">${h(usuario.email)}</p>
+    <span class="marca">Lonely<b>.exe</b></span><h1>Minha conta</h1><p class="conta-email" id="conta-arroba">${h(arrobaEu())}</p>
     <a class="btn cheio grande" href="#perfil-${h(usuario.uid)}">${ic('perfil')}Meu perfil</a>
     <a class="btn" href="#carteira">${ic('carteira')}Minha carteira</a>
     <button class="btn" data-acao="sair">Sair da conta</button>
@@ -4567,6 +4535,7 @@ function ligarLogin() {
     if (criador && !ehCriador(u)) salvarRascunhoPendente(); // grava antes de trocar de tela
     jaObservou = true; verificando = false;
     usuario = u || null;
+    if (u) carregarMeuHandle(); else meuHandle = '';
     criador = ehCriador(u) ? u : null;
     if (u) { guardar('sessao', '1'); sessaoCaiu = false; }
     else { sessaoCaiu = !!guardado('sessao') && !saindo; guardar('sessao', ''); }
@@ -5312,10 +5281,10 @@ function telaPrivacidade() {
   <details class="caixa priv-secao" id="priv-1" open><summary><h3>1. Quais dados coletamos</h3></summary><div class="priv-corpo"><p>Quando você cria uma conta e usa o Lonely.exe, podemos coletar:</p><ul>
   <li><b>Conta:</b> nome, e-mail, foto de perfil e capa (por link) e a sua chave Pix, quando você cadastra para receber saques.</li>
   <li><b>Conteúdo:</b> jogos que você publica, descrições, imagens, arquivos, comentários e avaliações.</li>
-  <li><b>Compras e carteira:</b> histórico de compras, saldo da carteira e registros de saques e reembolsos.</li>
+  <li><b>Compras e carteira:</b> histórico de compras, saldo da carteira e registros de saques.</li>
   <li><b>Uso e aparelho:</b> dados técnicos de uso e do dispositivo, coletados pelo Firebase/Google para login, banco de dados e funcionamento do aplicativo.</li>
   </ul></div></details>
-  <details class="caixa priv-secao" id="priv-2"><summary><h3>2. Para que usamos seus dados</h3></summary><div class="priv-corpo"><p>Usamos os dados para criar e manter a sua conta, mostrar e baixar jogos, processar compras, saques e reembolsos, moderar comentários, melhorar o serviço e cumprir obrigações legais. Não usamos os seus dados para vender publicidade.</p></div></details>
+  <details class="caixa priv-secao" id="priv-2"><summary><h3>2. Para que usamos seus dados</h3></summary><div class="priv-corpo"><p>Usamos os dados para criar e manter a sua conta, mostrar e baixar jogos, processar compras e saques, moderar comentários, melhorar o serviço e cumprir obrigações legais. Não usamos os seus dados para vender publicidade.</p></div></details>
   <details class="caixa priv-secao" id="priv-3"><summary><h3>3. Com quem compartilhamos</h3></summary><div class="priv-corpo"><p>Compartilhamos os dados apenas com os serviços que fazem o Lonely.exe funcionar: Google Firebase (login, banco de dados e arquivos), Mercado Pago (pagamentos via Pix), Backblaze B2 (arquivos dos jogos) e Cloudflare (processamento de pagamentos e downloads). Não vendemos os seus dados para ninguém.</p></div></details>
   <details class="caixa priv-secao" id="priv-4"><summary><h3>4. Por quanto tempo guardamos</h3></summary><div class="priv-corpo"><p>Guardamos os dados enquanto a sua conta existir. Quando você pede a exclusão da conta, apagamos os seus dados pessoais. Jogos publicados podem continuar visíveis até serem removidos, mas sem os seus dados pessoais.</p></div></details>
   <details class="caixa priv-secao" id="priv-5"><summary><h3>5. Seus direitos (LGPD)</h3></summary><div class="priv-corpo"><p>Você pode pedir acesso, correção, exclusão e portabilidade dos seus dados, e revogar o consentimento a qualquer momento. Para isso, escreva para <b>kaiquecaldeira600@gmail.com</b> informando o e-mail da sua conta. Respondemos em até 15 dias.</p></div></details>
@@ -5323,7 +5292,7 @@ function telaPrivacidade() {
   <details class="caixa priv-secao" id="priv-7"><summary><h3>7. Cookies e dados no aparelho</h3></summary><div class="priv-corpo"><p>Usamos o armazenamento local do navegador e do aplicativo (localStorage e IndexedDB) para manter a sua sessão, as suas preferências e os rascunhos. Você pode apagar esses dados nas configurações do navegador ou do aplicativo, mas precisará entrar na conta de novo.</p></div></details>
   <details class="caixa priv-secao" id="priv-8"><summary><h3>8. Segurança</h3></summary><div class="priv-corpo"><p>Protegemos os dados com as medidas de segurança dos serviços que usamos (Firebase, Mercado Pago, Backblaze e Cloudflare). Nenhum sistema é 100% seguro, por isso não compartilhe a sua senha com ninguém.</p></div></details>
   <details class="caixa priv-secao" id="priv-9"><summary><h3>9. Mudanças nesta política</h3></summary><div class="priv-corpo"><p>Se mudarmos algo importante nesta política, avisaremos no site e no aplicativo. A versão atual é sempre esta página.</p></div></details>
-  <details class="caixa priv-secao" id="priv-10"><summary><h3>Termos de Uso</h3></summary><div class="priv-corpo"><p>Use o Lonely.exe de forma legal. Não publique conteúdo ilegal, com vírus ou que viole direitos de terceiros. Cada jogo é responsabilidade de quem o publicou. Compras, reembolsos e saques seguem as regras da loja. O serviço é fornecido como está, e podemos atualizar estas regras quando necessário.</p><p>Dúvidas sobre privacidade ou sobre estes termos: <b>kaiquecaldeira600@gmail.com</b>.</p></div></details>
+  <details class="caixa priv-secao" id="priv-10"><summary><h3>Termos de Uso</h3></summary><div class="priv-corpo"><p>Use o Lonely.exe de forma legal. Não publique conteúdo ilegal, com vírus ou que viole direitos de terceiros. Cada jogo é responsabilidade de quem o publicou. Compras e saques seguem as regras da loja. O serviço é fornecido como está, e podemos atualizar estas regras quando necessário.</p><p>Dúvidas sobre privacidade ou sobre estes termos: <b>kaiquecaldeira600@gmail.com</b>.</p></div></details>
   </section>`;
 }
 /* botão de download dos jogos pagos */
@@ -5579,7 +5548,7 @@ service cloud.firestore {
       allow delete: if criador() || minhaVaga();
     }
 
-    // Pedidos de compra. O comprador só cria o pedido (aguardando). Só o dono confirma, recusa ou estorna.
+    // Pedidos de compra. O comprador só cria o pedido (aguardando). Só o dono confirma ou recusa.
     match /vendas/{venda} {
       allow read: if criador() || (request.auth != null
         && (resource.data.comprador == request.auth.uid || resource.data.vendedor == request.auth.uid));
@@ -5847,6 +5816,17 @@ service firebase.storage {
 /* ----- painel do ADM: financeiro ----- */
 const nomesPerfil = new Map();
 const nomeDe = uid => !uid ? 'Lonely (sua)' : nomesPerfil.get(uid) || uid.slice(0, 8) + '…';
+const arrobaEu = () => meuHandle ? '@' + meuHandle : (usuario ? nomeDe(usuario.uid) : '');
+async function carregarMeuHandle() {
+  if (!usuario || !window.fbPerfil) return;
+  try {
+    const [p] = await Promise.all([window.fbPerfil.ler(usuario.uid), carregarNomes([usuario.uid])]);
+    meuHandle = texto(p?.usuario, 20) || '';
+  } catch (e) { console.warn(e); }
+  const t = arrobaEu();
+  const q = $('#quem-eu'); if (q) q.textContent = t;
+  const c = $('#conta-arroba'); if (c) c.textContent = t;
+}
 async function carregarNomes(uids) {
   const novos = [...new Set(uids)].filter(u => u && !nomesPerfil.has(u));
   if (!novos.length || !window.fbPerfil) return;
@@ -5921,12 +5901,12 @@ function financeiroHtml() {
   ${titulo('estrela', 'Criadores')}${r.criadores.length ? `<div class="lista">${r.criadores.map(criador).join('')}</div><small class="dica-analise">Sua parte já está descontada. "Repassar" põe o dinheiro na carteira dele.</small>` : '<div class="vazio">Ainda não há vendas de criadores.</div>'}
   ${titulo('baixar', `Pedidos de saque (${pedSaques.length})`)}${pedSaques.length ? `<div class="lista">${pedSaques.map(saque).join('')}</div>` : '<div class="vazio">Nenhum pedido de saque.</div>'}
   ${recentes.length ? `${titulo('relogio', 'Últimas vendas')}<div class="lista">${recentes.map(v => `<div class="item"><div class="nome"><b>${h(v.nome || 'Jogo')}</b><small>${horaDe(v.pagoMs || v.criadoMs)} · ${reais(v.valor)} · ${h(nomeDe(v.comprador))}${v.jogo === 'saldo' ? ' (saldo)' : ` comprou de ${h(nomeDe(v.vendedor))}`}</small>${v.estado === 'recusado' ? `<small>Recusado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''}${v.devolvido ? ` · ${reais(v.devolvido)} devolvido ao comprador` : ''}</small>` : v.estado === 'estornado' ? `<small>Estornado${v.motivo ? ': ' + h(texto(v.motivo, 300)) : ''} · ${reais(v.devolvido ?? v.valor)} devolvido para a carteira do comprador</small>` : `${v.jogo === 'saldo' ? '<small>Saldo adicionado à carteira do comprador.</small>' : `<small>Minha parte ${reais(v.taxa)} · criador ${reais(v.liquido)} · ${v.estado === 'repassado' ? 'pago — repasse em 7 dias' : 'a repassar'}</small>`}`}</div>
-    ${v.estado === 'pago' || v.estado === 'repassado' ? `<button class="btn peq perigo" data-acao="fin-estornar" data-v="${h(v.id)}">Estornar</button>` : v.estado === 'recusado' && !v.devolvido ? `<button class="btn peq" data-acao="fin-devolver" data-v="${h(v.id)}">Devolver ao comprador</button>` : `<span class="estado-envio ${v.estado === 'recusado' || v.estado === 'estornado' ? 'recusado' : 'aprovado'}">${rotuloPedido[v.estado] || h(v.estado)}</span>`}</div>`).join('')}</div>` : ''}`;
+    <span class="estado-envio ${v.estado === 'recusado' || v.estado === 'estornado' ? 'recusado' : 'aprovado'}">${rotuloPedido[v.estado] || h(v.estado)}</span></div>`).join('')}</div>` : ''}`;
 }
 function abaFinanceiro() {
   queueMicrotask(carregarFinanceiro);
   const l = loja;
-  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica escolhe o preço ou deixa grátis. O comprador paga o Pix para a sua chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada; você repassa para a carteira dele. Quando ele pedir saque, você faz o Pix e marca como pago. Estorno volta para a carteira do comprador. Com o servidor automático, o Pix é do Mercado Pago e o download abre sozinho.</p></div>
+  return `<div class="bloco"><h3>Como a loja funciona</h3><p>Quem publica escolhe o preço ou deixa grátis. O comprador paga o Pix para a sua chave e avisa no site. Você confere no banco e confirma: o download abre para ele. A parte do criador fica registrada; você repassa para a carteira dele. Quando ele pedir saque, você faz o Pix e marca como pago. Com o servidor automático, o Pix é do Mercado Pago e o download abre sozinho.</p></div>
   <div class="bloco"><h3>Configuração da loja</h3>
   <div class="campos"><div class="campo"><label for="f-taxa">Minha parte em cada venda (%)</label><input id="f-taxa" inputmode="decimal" value="${String(l.taxa).replace('.', ',')}"><small>O criador recebe o resto.</small></div>
   <div class="campo"><label for="f-saque">Saque mínimo (R$)</label><input id="f-saque" inputmode="decimal" value="${precoEmTexto(l.saqueMin)}"></div>
@@ -6050,7 +6030,7 @@ Object.assign(acoes, {
     b.disabled = true; caixa.innerHTML = '<p class="dica-vazia">Carregando resumo...</p>';
     try {
       const r = await chamarApiGet('/admin/resumo');
-      caixa.innerHTML = `<div class="cifras"><div class="cifra"><small>Vendas pagas</small><b>${r.vendas?.quantidade || 0} · ${reais(r.vendas?.totalCentavos || 0)}</b></div><div class="cifra"><small>Minha parte</small><b>${reais(r.vendas?.comissaoCentavos || 0)}</b></div><div class="cifra"><small>Saques esperando</small><b>${r.saquesPendentes?.quantidade || 0} · ${reais(r.saquesPendentes?.totalCentavos || 0)}</b></div><div class="cifra"><small>Reembolsos</small><b>${r.reembolsos?.quantidade || 0}</b></div><div class="cifra"><small>Denúncias</small><b>${r.denuncias?.quantidade || 0}</b></div></div>${r.aviso ? `<small>${h(r.aviso)}</small>` : ''}`;
+      caixa.innerHTML = `<div class="cifras"><div class="cifra"><small>Vendas pagas</small><b>${r.vendas?.quantidade || 0} · ${reais(r.vendas?.totalCentavos || 0)}</b></div><div class="cifra"><small>Minha parte</small><b>${reais(r.vendas?.comissaoCentavos || 0)}</b></div><div class="cifra"><small>Saques esperando</small><b>${r.saquesPendentes?.quantidade || 0} · ${reais(r.saquesPendentes?.totalCentavos || 0)}</b></div><div class="cifra"><small>Denúncias</small><b>${r.denuncias?.quantidade || 0}</b></div></div>${r.aviso ? `<small>${h(r.aviso)}</small>` : ''}`;
     } catch (e) { console.warn(e); caixa.innerHTML = `<p class="dica-vazia">${h(e.msg || 'Não consegui carregar o resumo.')}</p>`; }
     b.disabled = false;
   },
@@ -6272,35 +6252,11 @@ Object.assign(acoes, {
     catch (e) { console.warn(e); recado(`Parei no meio (${reais(total)} já repassados). Atualizando.`, true); }
     await carregarFinanceiro();
   },
-  'fin-estornar': async (id, b) => {
-    if (confirmar(b, 'Estornar? Toque de novo')) return;
-    b.disabled = true;
-    try {
-      const r = await window.fbLoja.estornar(id, 'Estornado pelo ADM');
-      let saqueOk = false;
-      if (r?.chave) { try { await window.fbLoja.pedirSaque(r.comprador, r.valor, r.chave, r.nome); saqueOk = true; } catch (e) { console.warn(e); } }
-      recado(`Venda estornada: ${reais(r.valor)} voltou para a carteira do comprador${saqueOk ? ' e o pedido de saque já está pronto para você pagar o Pix' : ' e ele pode pedir o saque na Carteira quando quiser'}.`);
-    }
-    catch (e) { console.warn(e); recado(e?.code === 'loja/saldo' ? 'O saldo do criador não cobre o valor a devolver. Não estornei.' : 'Não consegui estornar. Atualizando.', true); }
-    await carregarFinanceiro();
-  },
-  'fin-devolver': async (id, b) => {
-    if (confirmar(b, 'Devolver? Toque de novo')) return;
-    b.disabled = true;
-    try {
-      const r = await window.fbLoja.devolver(id);
-      let saqueOk = false;
-      if (r?.chave) { try { await window.fbLoja.pedirSaque(r.comprador, r.valor, r.chave, r.nome); saqueOk = true; } catch (e) { console.warn(e); } }
-      recado(`${reais(r.valor)} devolvido para a carteira do comprador${saqueOk ? ' e o pedido de saque já está pronto para você pagar o Pix' : ' e ele pode pedir o saque na Carteira quando quiser'}.`);
-    }
-    catch (e) { console.warn(e); recado('Não consegui devolver. Atualizando.', true); }
-    await carregarFinanceiro();
-  },
   'fin-saque-pago': async (id, b) => {
     if (confirmar(b, 'Fez o Pix mesmo? Toque de novo')) return;
     b.disabled = true;
     try { await window.fbLoja.pagarSaque(id); recado('Saque marcado como pago e tirado da carteira dele.'); }
-    catch (e) { console.warn(e); recado(e?.code === 'loja/saldo' ? 'O saldo dele é menor que o saque (houve estorno?). Recuse o pedido.' : 'Não consegui marcar. Atualizando.', true); }
+    catch (e) { console.warn(e); recado(e?.code === 'loja/saldo' ? 'O saldo dele é menor que o saque. Recuse o pedido.' : 'Não consegui marcar. Atualizando.', true); }
     await carregarFinanceiro();
   },
   'fin-saque-recusar': async (id, b) => {
@@ -6930,7 +6886,7 @@ function listaMeusEnvios() {
       : '';
     return `<div class="item"><img src="${FOTO_OK.test(m.capa) ? m.capa : ''}" alt=""><div class="nome"><b>${h(texto(m.nome, 80))}</b>${seloEstado(m.estado)}
     ${m.estado === 'recusado' && m.motivo ? `<small>Motivo: ${h(texto(m.motivo, 500))}</small>` : m.estado === 'rascunho' ? '<small>O envio não terminou. Exclua e envie de novo.</small>' : ''}${assHtml}</div>
-    ${m.estado === 'aprovado' && j ? `<a class="btn peq" href="#jogo-${h(j.id)}">Ver no site</a>` : ''}<button class="btn peq perigo" data-acao="env-excluir" data-v="${h(m.id)}" ${subindo ? 'disabled' : ''}>Excluir</button></div>`;
+    ${m.estado === 'aprovado' && j ? `<a class="btn peq" href="#jogo-${h(j.id)}">Ver no site</a>` : ''}${m.estado === 'aprovado' ? '' : `<button class="btn peq perigo" data-acao="env-excluir" data-v="${h(m.id)}" ${subindo ? 'disabled' : ''}>Excluir</button>`}</div>`;
   }).join('')}</div>`;
 }
 
@@ -8431,7 +8387,9 @@ Object.assign(acoes, {
   'env-pausar': () => { if (!subindo?.tarefa || subindo.tarefa.pausavel === false) return recado('Este envio não pode ser pausado. Para parar, cancele e envie de novo.', true); subindo.pausado = !subindo.pausado; subindo.tarefa[subindo.pausado ? 'pausar' : 'continuar'](); pintarEnvio(); },
   'env-cancelar': (_, b) => { if (!subindo || confirmar(b, 'Cancelar mesmo')) return; subindo.cancelado = true; subindo.tarefa?.cancelar(); b.disabled = true; },
   'env-excluir': async (id, b) => {
-    const m = Array.isArray(meusEnvios) && meusEnvios.find(x => x.id === id); if (!m || subindo || confirmar(b, 'Excluir de vez')) return;
+    const m = Array.isArray(meusEnvios) && meusEnvios.find(x => x.id === id); if (!m || subindo) return;
+    if (m.estado === 'aprovado') return recado('Jogo aprovado não pode ser apagado. Quem comprou não pode perder o jogo.', true);
+    if (confirmar(b, 'Excluir de vez')) return;
     b.disabled = true;
     try { await excluirEnvio(m); recado('Envio excluído'); } catch (e) { console.warn(e); recado('Não consegui excluir.', true); }
     carregarMeusEnvios();
