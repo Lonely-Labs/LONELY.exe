@@ -7,26 +7,17 @@
 <script>
 const out=document.getElementById('out');
 function log(m){out.textContent+='\n'+m;}
-async function checarApk(){
-try{
-const r=await fetch('https://lonely-labs.github.io/LONELY.exe/arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk',{method:'HEAD'});
-log('APK status: '+r.status);
-log('APK content-length: '+r.headers.get('content-length'));
-log('APK content-type: '+r.headers.get('content-type'));
-log('APK URL final: '+r.url);
-}catch(e){
-log('APK HEAD falhou: '+e.message+'. Tentando GET...');
-try{
-const r=await fetch('https://lonely-labs.github.io/LONELY.exe/arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk');
-log('APK GET status: '+r.status);
-log('APK GET content-length: '+r.headers.get('content-length'));
-if(r.body){await r.body.cancel();}
-}catch(e2){log('APK GET falhou: '+e2.message);}
-}
-}
 document.getElementById('go').onclick=async()=>{
 out.textContent='';
-await checarApk();
+const urls=['https://lonely-labs.github.io/LONELY.exe/arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk','https://lonelyexe.com.br/arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk'];
+for(const u of urls){
+try{
+const r=await fetch(u,{method:'HEAD'});
+log('APK HEAD '+u);
+log('  status: '+r.status+', content-length: '+r.headers.get('content-length')+', content-type: '+r.headers.get('content-type'));
+log('  URL final: '+r.url);
+}catch(e){log('APK HEAD '+u+' falhou: '+e.message);}
+}
 try{
 const r2=await fetch('https://lonelyexe.com.br/jogos.js',{cache:'no-store'});
 const t=await r2.text();
