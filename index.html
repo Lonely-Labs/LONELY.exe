@@ -3207,8 +3207,8 @@ async function prepararBiblioteca() {
   let salvos = {}; try { salvos = JSON.parse(guardado('baixando') || '{}') || {}; } catch {}
   for (const [id, g] of Object.entries(salvos)) {
     const j = acharJogo(id), no = await armazem.tamanho(id);
-    // jogo apagado ou com arquivo novo: a cópia antiga não serve mais
-    const velho = j ? chaveDownload(j) !== g.chave || !!preco(j) : !!window.LONELY_DADOS?.jogos?.length;
+    // jogo apagado ou agora pago: a cópia antiga não serve mais (arquivo novo vira "Atualizar", não apaga)
+    const velho = j ? !!preco(j) : !!window.LONELY_DADOS?.jogos?.length;
     const s = baixando(id);
     if (no && !velho) Object.assign(s, { chave: g.chave, url: g.url, nome: g.nome, total: g.total, recebido: no, fase: no === g.total ? 'concluido' : 'pausado' });
     else { await armazem.apagar(id); lembrarDownload(id); }
@@ -3321,6 +3321,16 @@ async function salvarArquivo(id) {
   } catch (e) { console.warn(e); falhar('Não consegui entregar o arquivo para a pasta Download. Use "Baixar pelo navegador".'); }
 }
 
+/* Botão "Atualizar" da Biblioteca: baixa a versão nova se o arquivo mudou, senão avisa que já está na mais recente. */
+function atualizarJogo(id) {
+  const j = acharJogo(id), s = baixando(id);
+  if (!j || dlAtivo(s)) return;
+  s.erro = '';
+  if (chaveDownload(j) !== s.chave) { baixarJogo(id); return; }
+  s.aviso = 'Você já está com a versão mais recente.';
+  pintar(id);
+}
+
 /* ----- tela ----- */
 const medida = b => !b ? '0 MB' : b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',') + ' GB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
 const falta = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${Math.floor(s % 60)} s` : `${Math.max(1, Math.ceil(s))} s`;
@@ -3392,11 +3402,11 @@ function pintar(id) {
   q('.dl-andamento small').textContent = {
     conectando: 'Conectando...',
     baixando: s.velocidade ? `${medida(s.velocidade)}/s${s.total ? ' · faltam ' + falta((s.total - s.recebido) / s.velocidade) : ''}` : 'Baixando...',
-    pausando: 'Parando...', pausado: 'Pausado', concluido: 'Concluído. Não achou na pasta Download? Toque em Salvar de novo.', erro: 'Parado'
+    pausando: 'Parando...', pausado: 'Pausado', concluido: 'Concluído.', erro: 'Parado'
   }[s.fase] || '';
   const msg = q('.dl-msg'); msg.textContent = s.erro || s.aviso; msg.hidden = !msg.textContent; msg.classList.toggle('aviso-leve', !s.erro);
   const principal = q('[data-acao="dl-principal"]'), cancela = q('[data-acao="dl-cancelar"]');
-  const rotulo = { parado: 'Baixar', conectando: 'Pausar', baixando: 'Pausar', pausando: 'Aguarde...', pausado: 'Continuar', concluido: 'Salvar de novo', erro: s.recebido ? 'Continuar' : 'Tentar de novo' }[s.fase];
+  const rotulo = { parado: 'Baixar', conectando: 'Pausar', baixando: 'Pausar', pausando: 'Aguarde...', pausado: 'Continuar', concluido: 'Atualizar', erro: s.recebido ? 'Continuar' : 'Tentar de novo' }[s.fase];
   if (principal.textContent !== rotulo) principal.textContent = rotulo;
   principal.disabled = cancela.disabled = s.fase === 'pausando';
   if (!cancela.textContent.endsWith('Confirmar')) cancela.textContent = s.fase === 'concluido' ? 'Liberar espaço' : 'Cancelar';
@@ -3414,7 +3424,7 @@ function pintarBarra() {
   b.textContent = l.length > 1 ? `${l.length} downloads em andamento ›` : `Baixando ${acharJogo(id)?.nome || 'jogo'}${s.total ? ' · ' + Math.floor(s.recebido / s.total * 100) + '%' : ''} ›`;
 }
 const acoesBiblioteca = {
-  'dl-principal': v => { const s = baixando(v); if (['conectando', 'baixando'].includes(s.fase)) pausar(v); else if (s.fase === 'concluido') salvarArquivo(v); else baixarJogo(v); },
+  'dl-principal': v => { const s = baixando(v); if (['conectando', 'baixando'].includes(s.fase)) pausar(v); else if (s.fase === 'concluido') atualizarJogo(v); else baixarJogo(v); },
   'dl-cancelar': (v, b) => {
     const s = baixando(v);
     if (confirmar(b, s.fase === 'concluido' ? 'Já salvou? Confirmar' : 'Confirmar')) return;
