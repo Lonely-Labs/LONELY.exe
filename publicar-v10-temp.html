@@ -15,17 +15,16 @@ const f=document.getElementById('apk').files[0];
 if(!f){log('Nenhum arquivo escolhido.');return;}
 log('Arquivo: '+f.name+' ('+f.size+' bytes)');
 let token=null,keyUsada='';
-for(const k of Object.keys(localStorage)){
-const v=localStorage.getItem(k)||'';
-if(/github/i.test(k)&&/^ghp_|^github_pat_/.test(v)){token=v;keyUsada=k;break;}
+const pat=/^(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|[0-9a-f]{40})$/;
+const stores=[['localStorage',localStorage],['sessionStorage',sessionStorage]];
+for(const [sn,st] of stores){
+for(const k of Object.keys(st)){
+const v=(st.getItem(k)||'').trim();
+if(pat.test(v)){token=v;keyUsada=sn+':'+k;break;}
 }
-if(!token){
-for(const k of Object.keys(localStorage)){
-const v=localStorage.getItem(k)||'';
-if(/token/i.test(k)&&/^ghp_|^github_pat_/.test(v)){token=v;keyUsada=k;break;}
+if(token) break;
 }
-}
-if(!token){log('Token do GitHub nao encontrado no localStorage. Chaves: '+Object.keys(localStorage).join(', '));return;}
+if(!token){log('Token do GitHub nao encontrado. Chaves localStorage: '+Object.keys(localStorage).join(', ')+'. Chaves sessionStorage: '+Object.keys(sessionStorage).join(', '));return;}
 log('Token localizado (chave: '+keyUsada+'). Lendo arquivo...');
 const buf=await f.arrayBuffer();
 const b=new Uint8Array(buf);let s='';const C=0x8000;
