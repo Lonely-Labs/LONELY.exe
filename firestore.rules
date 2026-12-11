@@ -1,5 +1,27 @@
 rules_version = '2';
 // ============================================================================
+// v41 (2026-12-11) — correcoes da auditoria de envios (auditoria-envios-
+// 2026-12-11.md), cada uma comentada no trecho: A1 /protegidos aceita
+// link=='' (download por arquivo R2); A19 autor tira o proprio jogo aprovado
+// do ar (aprovado -> recusado, sem apagar; aprovado nao e apagavel pelo
+// autor); A20 /atualizacoes e /dlcs conferem a autoria do jogoId em /envios
+// (jogo do catalogo sem doc em /envios: so o criador); A25 avaliacao por
+// audio exige a compra do audio (ou ser o dono); A26 /loja-compras sem
+// escrita pelo cliente (so o Worker, conta de servico); A27 subcolecao
+// /produtos-digitais/{id}/protegido para o link fora do doc publico (a
+// migracao do fluxo depende do Worker/app/site, ver comentario no trecho);
+// A28 /loja-itens aceita 'categoria' validada e criadoEm ausente nas
+// sementes; A29 /bibliotecas aceita {baixados, marcas} (site) e
+// {baixados, atualizadoEm} (app); A34/A35 /afiliados aceita criadoEm com
+// contadores zerados, painel le afiliado OU afiliadoUid e existe regra
+// para /afiliado-cliques; A37 /denuncias aceita tipo 'post'; A14 o ADM
+// edita jogo de outro autor sem trocar o autor (caminhos na pasta do
+// autor); A5 caminhos de arquivo aceitam a geracao alternativa q0..q3
+// (editar sobe para a outra geracao e so troca o doc no sucesso, o jogo
+// aprovado nao sai do ar nem perde o arquivo antigo se o upload falhar);
+// B: @ e nome nao vazios em /usuarios e e-mail do dono sem diferenciar
+// maiusculas. A copia embutida no app (REGRAS_FIRESTORE_APP) foi
+// sincronizada com esta versao na v41 do app.
 // v40 (2026-12-11) — base: regras v39, com 1 acréscimo: o campo 'video'
 // (link do YouTube do gameplay) aceito em /envios. Sem isso, envio com
 // link do YouTube era recusado pelo hasOnly de valido().
@@ -14,8 +36,8 @@ rules_version = '2';
 // afrouxado além disso: aprovação continua só do dono do site, e o Worker
 // (conta de serviço) continua passando por cima das regras.
 // ATENÇÃO: a cópia embutida no app (REGRAS_FIRESTORE_APP, botão "copiar
-// regras") fica desatualizada depois de publicar esta versão — sincronizar
-// na próxima versão do app.
+// regras") foi sincronizada com a v41; ao publicar uma versão nova das
+// regras, sincronizar a cópia do app de novo.
 // ----------------------------------------------------------------------------
 // RASCUNHO — MISSÃO 2 (Lonely.exe). NÃO PUBLICADO. Não copiar para o Console
 // sem revisão e sem migrar o código do site que ainda escreve na carteira
@@ -34,7 +56,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Dono do site. Não apague essa conta no Firebase Authentication.
     function criador() {
-      return request.auth != null && request.auth.token.email == 'kaiquecaldeira600@gmail.com';
+      // v41 (B): e-mail sem diferenciar maiusculas/minusculas.
+      return request.auth != null && request.auth.token.email.lower() == 'kaiquecaldeira600@gmail.com';
     }
 
     // Perfis públicos: cada pessoa só edita o próprio.
@@ -47,9 +70,10 @@ service cloud.firestore {
         ])
         && request.resource.data.uid == uid
         && request.resource.data.nome is string
-        && request.resource.data.nome.size() <= 40
+        && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 40
         && request.resource.data.usuario is string
-        && request.resource.data.usuario.size() <= 20
+        // v41 (B): @ nao pode ser vazio (o teto de 20 ja existia).
+        && request.resource.data.usuario.size() >= 1 && request.resource.data.usuario.size() <= 20
         && request.resource.data.bio is string
         && request.resource.data.bio.size() <= 240
         && request.resource.data.avatar is string
@@ -164,6 +188,13 @@ service cloud.firestore {
     // (para contar o destaque); só o próprio usuário cria, troca ou apaga a
     // sua escolha. O áudio tem que existir em /loja-itens.
     match /avaliacoes-audio/{id} {
+      // v41 (A25): avaliar com um audio exige ter comprado esse audio
+      // (/loja-compras/{uid}_{audioId}, gravado so pelo Worker) ou ser o
+      // dono do site (que usa todos os audios sem comprar).
+      function comprouAudio() {
+        return criador()
+          || exists(/databases/$(database)/documents/loja-compras/$(request.auth.uid + '_' + request.resource.data.audioId));
+      }
       allow read: if true;
       allow create: if request.auth != null
         && id == request.resource.data.jogoId + '_' + request.auth.uid
@@ -176,7 +207,8 @@ service cloud.firestore {
         && request.resource.data.audioTexto is string
         && request.resource.data.audioTexto.size() >= 1 && request.resource.data.audioTexto.size() <= 300
         && request.resource.data.criadoEm == request.time
-        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId));
+        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId))
+        && comprouAudio();
       allow update: if request.auth != null
         && request.auth.uid == resource.data.uid
         && id == request.resource.data.jogoId + '_' + request.auth.uid
@@ -188,17 +220,25 @@ service cloud.firestore {
         && request.resource.data.audioTexto is string
         && request.resource.data.audioTexto.size() >= 1 && request.resource.data.audioTexto.size() <= 300
         && request.resource.data.criadoEm == request.time
-        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId));
+        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId))
+        && comprouAudio();
       allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
     }
 
     // Atualizações do jogo: só o criador do jogo (ou o dono do site) posta.
-    // Todo mundo lê. A regra não consegue verificar que quem posta é o criador
-    // do jogo (o autor está no jogos.js, não no Firestore) — a interface só
-    // mostra o formulário para o criador e para o dono, e o dono apaga qualquer uma.
+    // Todo mundo lê.
+    // v41 (A20): a autoria e conferida em /envios/{jogoId} (autor == uid).
+    // Jogo do catalogo (jogos.js) nao tem doc em /envios: nesse caso so o
+    // dono do site posta, porque nao ha como provar a autoria nas regras.
     match /atualizacoes/{atualizacao} {
+      function autorDoJogo() {
+        return criador()
+          || (exists(/databases/$(database)/documents/envios/$(request.resource.data.jogoId))
+            && get(/databases/$(database)/documents/envios/$(request.resource.data.jogoId)).data.get('autor', '') == request.auth.uid);
+      }
       allow read: if true;
       allow create: if request.auth != null
+        && autorDoJogo()
         && request.resource.data.keys().hasOnly(['jogoId', 'uid', 'nome', 'versao', 'titulo', 'texto', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.jogoId is string
@@ -218,8 +258,15 @@ service cloud.firestore {
     // DLCs grátis do jogo: só o criador do jogo (ou o dono do site) adiciona.
     // O link é direto e público porque a DLC é grátis. Todo mundo lê e baixa.
     match /dlcs/{dlc} {
+      // v41 (A20): mesma conferencia de autoria de /atualizacoes.
+      function autorDoJogo() {
+        return criador()
+          || (exists(/databases/$(database)/documents/envios/$(request.resource.data.jogoId))
+            && get(/databases/$(database)/documents/envios/$(request.resource.data.jogoId)).data.get('autor', '') == request.auth.uid);
+      }
       allow read: if true;
       allow create: if request.auth != null
+        && autorDoJogo()
         && request.resource.data.keys().hasOnly(['jogoId', 'uid', 'nome', 'descricao', 'link', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.jogoId is string
@@ -242,9 +289,16 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['downloads', 'visitas'])
         && request.resource.data.get('downloads', 1) == 1
         && request.resource.data.get('visitas', 1) == 1;
+      // v41 frente 3 (B): cada contador sobe no maximo +1 por vez e o outro
+      // pode ficar igual (antes exigia +1 nos DOIS, entao incrementar so
+      // downloads ou so visitas era recusado quando o outro campo existia).
       allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['downloads', 'visitas'])
-        && request.resource.data.get('downloads', resource.data.get('downloads', 0) + 1) == resource.data.get('downloads', 0) + 1
-        && request.resource.data.get('visitas', resource.data.get('visitas', 0) + 1) == resource.data.get('visitas', 0) + 1;
+        && request.resource.data.get('downloads', 0) is int
+        && request.resource.data.get('visitas', 0) is int
+        && request.resource.data.get('downloads', 0) >= resource.data.get('downloads', 0)
+        && request.resource.data.get('downloads', 0) <= resource.data.get('downloads', 0) + 1
+        && request.resource.data.get('visitas', 0) >= resource.data.get('visitas', 0)
+        && request.resource.data.get('visitas', 0) <= resource.data.get('visitas', 0) + 1;
       allow delete: if false;
     }
 
@@ -284,17 +338,24 @@ service cloud.firestore {
     // só o dono do site cria, muda o preço ou apaga.
     match /loja-itens/{item} {
       function itemValido(d) {
-        return d.keys().hasOnly(['tipo', 'nome', 'preco', 'estilo', 'texto', 'criadoEm', 'ativo'])
+        // v41 (A28): 'categoria' aceita e validada (as sementes e os audios
+        // novos gravam categoria; sem ela no hasOnly, semente/audio novo e
+        // ate a edicao de preco de item com categoria eram recusados).
+        // criadoEm e opcional aqui (sementes nao gravam); no create ele so
+        // pode ser o horario do servidor (ver abaixo), nunca uma data falsa.
+        return d.keys().hasOnly(['tipo', 'nome', 'preco', 'estilo', 'texto', 'criadoEm', 'ativo', 'categoria'])
           && d.tipo in ['moldura', 'capa', 'voz', 'figurinha']
           && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
           && d.preco is int && d.preco >= 100 && d.preco <= 999900
           && d.estilo is string && d.estilo.size() <= 40
           && d.texto is string && d.texto.size() <= 300
-          && d.ativo is bool;
+          && d.ativo is bool
+          && (!('categoria' in d) || d.categoria in ['Ação', 'Tiro', 'Luta', 'Terror', 'RPG', 'Corrida', 'Estratégia e construção', 'Magia', 'Plataforma', 'Mundo aberto', 'Sobrevivência', 'Avaliações gerais', 'Loýse', 'Outros'])
+          && (!('criadoEm' in d) || d.criadoEm is timestamp);
       }
       allow read: if true;
       allow create: if criador() && itemValido(request.resource.data)
-        && request.resource.data.criadoEm == request.time;
+        && (!('criadoEm' in request.resource.data) || request.resource.data.criadoEm == request.time);
       allow update: if criador() && itemValido(request.resource.data);
       allow delete: if criador();
     }
@@ -384,22 +445,49 @@ service cloud.firestore {
       allow update: if produtoValido(request.resource.data)
         && (criador() || (donoProduto(resource.data) && donoProduto(request.resource.data)));
       allow delete: if criador() || donoProduto(resource.data);
+
+      // v41 (A27): lugar protegido para o link/arquivo do produto, fora do
+      // doc publico: le so quem comprou (/produtos-compras/{uid}_{id}), o
+      // criador do produto e o dono do site; escreve so o criador do
+      // produto (ou o dono). O fluxo atual (app/site) ainda grava e le o
+      // link no doc publico, entao nada quebra ao publicar isto; a troca
+      // completa precisa do Worker entregar o download conferindo a compra
+      // (ou app/site lerem daqui e pararem de gravar o link no doc publico
+      // e limparem os links antigos) — sem isso, produto antigo continua
+      // com o link visivel no doc ativo.
+      match /protegido/{parte} {
+        function paiProduto() {
+          return get(/databases/$(database)/documents/produtos-digitais/$(id)).data;
+        }
+        function donoDoPai() {
+          return request.auth != null
+            && ((('criador' in paiProduto()) && paiProduto().criador == request.auth.uid)
+              || (('criadorUid' in paiProduto()) && paiProduto().criadorUid == request.auth.uid));
+        }
+        allow read: if criador() || donoDoPai()
+          || (request.auth != null
+            && exists(/databases/$(database)/documents/produtos-compras/$(request.auth.uid + '_' + id)));
+        allow create, update: if (criador() || donoDoPai())
+          && request.resource.data.keys().hasOnly(['link', 'arquivo'])
+          && (!('link' in request.resource.data) || (request.resource.data.link is string
+            && request.resource.data.link.size() <= 500
+            && (request.resource.data.link == '' || request.resource.data.link.matches('https://.+'))))
+          && (!('arquivo' in request.resource.data) || (request.resource.data.arquivo is string
+            && request.resource.data.arquivo.size() <= 500
+            && (request.resource.data.arquivo == '' || request.resource.data.arquivo.matches('https://.+'))));
+        allow delete: if criador() || donoDoPai();
+      }
     }
 
     // Compras da Loja da Loýse. O documento é uid_itemId: um item só é comprado
-    // uma vez por conta. Só o próprio comprador (e o dono) lê; ninguém edita.
+    // uma vez por conta. Só o próprio comprador (e o dono) lê.
+    // v41 (A26): NINGUEM escreve pelo cliente (nem o dono logado no app/site):
+    // quem grava e o Worker (conta de servico, passa por cima das regras) ao
+    // confirmar o Pix. Antes o cliente criava a propria compra sem pagar.
+    // Conferido: app e site so LEEM esta colecao (a compra e Pix direto).
     match /loja-compras/{id} {
       allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
-      allow create: if request.auth != null
-        && id == request.auth.uid + '_' + request.resource.data.itemId
-        && request.resource.data.keys().hasOnly(['uid', 'itemId', 'tipo', 'estilo', 'criadoEm'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.itemId is string
-        && request.resource.data.tipo in ['moldura', 'capa', 'voz', 'figurinha']
-        && request.resource.data.estilo is string && request.resource.data.estilo.size() <= 40
-        && request.resource.data.criadoEm == request.time
-        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.itemId));
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     // Configuração pública da loja: divisão, chave Pix para pagar e saque mínimo. Só o dono muda.
@@ -429,7 +517,10 @@ service cloud.firestore {
           && d.dono == request.auth.uid
           && d.link is string
           && d.link.size() <= 500
-          && d.link.matches('https://.+')
+          // v41 (A1): link vazio = download e o arquivo salvo no R2
+          // (caminhos em /envios); link preenchido continua exigindo https.
+          // A trava de preco == preco do envio continua logo abaixo.
+          && (d.link == '' || d.link.matches('https://.+'))
           && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900
             && (!exists(/databases/$(database)/documents/envios/$(jogo))
               || d.preco == get(/databases/$(database)/documents/envios/$(jogo)).data.get('preco', 0))))
@@ -442,7 +533,10 @@ service cloud.firestore {
       allow create, update: if criador()
         || ((minhaVaga() || (resource != null && resource.data.get('dono', '') == request.auth.uid))
           && protegidoValido(request.resource.data));
-      allow delete: if criador() || minhaVaga();
+      // v41 (A4/A18): o dono do documento tambem apaga (virar gratis e
+      // excluir o envio sempre limpam /protegidos, nao so quando tem preco).
+      allow delete: if criador() || minhaVaga()
+        || (request.auth != null && resource.data.get('dono', '') == request.auth.uid);
     }
 
     // Pedidos de compra. O comprador só cria o pedido (aguardando). Só o dono confirma, recusa ou estorna.
@@ -553,19 +647,26 @@ service cloud.firestore {
     // Comissão padrão da Missão 2: 5% da parte da plataforma, a confirmar.
     match /afiliados/{uid} {
       allow read: if criador() || (request.auth != null && request.auth.uid == uid);
+      // v41 (A34): app e site gravam {codigo, criadoEm} com merge. O create
+      // aceita esse formato (contadores ausentes ou zerados, criadoEm so o
+      // horario do servidor) e o update aceita trocar codigo/criadoEm sem
+      // tocar nos contadores (que so o Worker escreve).
       allow create: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['codigo', 'cliques', 'vendas', 'comissao'])
+        && request.resource.data.keys().hasOnly(['codigo', 'cliques', 'vendas', 'comissao', 'criadoEm'])
         && request.resource.data.codigo is string
         && request.resource.data.codigo.size() >= 3 && request.resource.data.codigo.size() <= 30
         && request.resource.data.codigo.matches('[A-Za-z0-9_-]+')
-        && request.resource.data.cliques == 0
-        && request.resource.data.vendas == 0
-        && request.resource.data.comissao == 0;
+        && request.resource.data.get('cliques', 0) == 0
+        && request.resource.data.get('vendas', 0) == 0
+        && request.resource.data.get('comissao', 0) == 0
+        && (!('criadoEm' in request.resource.data) || request.resource.data.criadoEm == request.time);
       allow update: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['codigo'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['codigo', 'criadoEm'])
         && request.resource.data.codigo is string
         && request.resource.data.codigo.size() >= 3 && request.resource.data.codigo.size() <= 30
-        && request.resource.data.codigo.matches('[A-Za-z0-9_-]+');
+        && request.resource.data.codigo.matches('[A-Za-z0-9_-]+')
+        && (!('criadoEm' in request.resource.data) || request.resource.data.criadoEm == request.time
+          || request.resource.data.criadoEm == resource.data.get('criadoEm', request.time));
       allow delete: if criador();
     }
 
@@ -573,8 +674,23 @@ service cloud.firestore {
     // site) lê. Criação SÓ pelo Worker (conta de serviço) ao confirmar a venda
     // — o cliente nunca cria aqui. O dono do site pode corrigir/apagar.
     match /afiliado-vendas/{id} {
-      allow read: if criador() || (request.auth != null && resource.data.afiliado == request.auth.uid);
+      // v41 (A35): o painel (app e site) consulta where('afiliadoUid', ...)
+      // e a regra antiga so lia 'afiliado' — o painel ficava zerado. Aceita
+      // os dois nomes de campo; quem grava continua sendo so o Worker.
+      allow read: if criador() || (request.auth != null
+        && (resource.data.get('afiliado', '') == request.auth.uid
+          || resource.data.get('afiliadoUid', '') == request.auth.uid));
       allow write: if criador();
+    }
+
+    // Cliques no link de afiliado. v41 (A35): nao havia regra (leitura do
+    // painel sempre negada). Le o dono do codigo (afiliado ou afiliadoUid)
+    // e o dono do site; escreve so o Worker (conta de servico).
+    match /afiliado-cliques/{id} {
+      allow read: if criador() || (request.auth != null
+        && (resource.data.get('afiliado', '') == request.auth.uid
+          || resource.data.get('afiliadoUid', '') == request.auth.uid));
+      allow create, update, delete: if false;
     }
 
     // Patrocínio/destaque de jogo. Todo mundo lê os ativos; o criador do jogo lê
@@ -705,6 +821,11 @@ service cloud.firestore {
       function pasta() {
         return 'envios/' + request.auth.uid + '/' + envio.split('_')[1] + '/';
       }
+      // v41 (A14): pasta do AUTOR do envio (o ADM editando jogo alheio sobe
+      // para a pasta do autor, sem trocar o autor do documento).
+      function pastaDe(autorUid) {
+        return 'envios/' + autorUid + '/' + envio.split('_')[1] + '/';
+      }
       // v39: promoção do próprio jogo (precoPromo + janela em ms). precoPromo
       // nulo = sem promoção; se tiver valor, tem que ser menor que o preco.
       function promoValida(d) {
@@ -715,13 +836,16 @@ service cloud.firestore {
           && (!('promoFim' in d) || (d.promoFim is int && d.promoFim >= 0));
       }
       function valido(d) {
+        return validoDe(d, request.auth.uid);
+      }
+      function validoDe(d, autorUid) {
         return d.keys().hasOnly([
             'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
             'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm', 'preco',
             'precoPromo', 'promoInicio', 'promoFim', 'video'
           ])
           && promoValida(d)
-          && d.autor == request.auth.uid
+          && d.autor == autorUid
           && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
           && d.categoria is string && d.categoria.size() <= 30
           && d.resumo is string && d.resumo.size() <= 160
@@ -737,7 +861,12 @@ service cloud.firestore {
               && d.video.matches('https://.+')))
           && d.arquivos is list && d.arquivos.size() <= 4
           && d.caminhos is list && d.caminhos.size() == d.arquivos.size()
-          && d.caminhos.hasOnly([pasta() + 'p0', pasta() + 'p1', pasta() + 'p2', pasta() + 'p3'])
+          // v41 (A5): p0..p3 e a geracao q0..q3. Editar sobe os arquivos
+          // novos para a OUTRA geracao e so troca o documento no sucesso:
+          // se o upload falhar, o jogo aprovado continua no ar com os
+          // arquivos antigos intactos.
+          && d.caminhos.hasOnly([pastaDe(autorUid) + 'p0', pastaDe(autorUid) + 'p1', pastaDe(autorUid) + 'p2', pastaDe(autorUid) + 'p3',
+              pastaDe(autorUid) + 'q0', pastaDe(autorUid) + 'q1', pastaDe(autorUid) + 'q2', pastaDe(autorUid) + 'q3'])
           && d.direitos == true
           && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900));
       }
@@ -764,12 +893,32 @@ service cloud.firestore {
           && request.resource.data.estado == 'rascunho'
           && (request.resource.data.criadoEm == resource.data.criadoEm
             || request.resource.data.criadoEm == request.time))
+        // v41 (A14): o ADM edita jogo de OUTRO autor voltando para rascunho,
+        // sem trocar o autor (validoDe trava autor e pasta do autor).
+        || (criador()
+          && resource.data.autor is string
+          && validoDe(request.resource.data, resource.data.autor)
+          && request.resource.data.estado == 'rascunho'
+          && (request.resource.data.criadoEm == resource.data.criadoEm
+            || request.resource.data.criadoEm == request.time))
+        // v41 (A19): o autor tira o proprio jogo aprovado do ar (e o ADM
+        // tambem): aprovado -> recusado, so estado/motivo/analisadoEm, sem
+        // apagar nada. Para voltar, edita e passa por nova analise.
+        || (((meu() && resource.data.autor == request.auth.uid) || criador())
+          && resource.data.estado == 'aprovado'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['estado', 'motivo', 'analisadoEm'])
+          && request.resource.data.estado == 'recusado'
+          && request.resource.data.motivo is string
+          && request.resource.data.motivo.size() <= 500)
         || ((meu() || criador())
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['precoPromo', 'promoInicio', 'promoFim'])
           && promoValida(request.resource.data))
         // O autor só pode mandar o próprio rascunho para análise.
-        || (meu()
+        // v41 (A14): o ADM tambem manda (editando jogo alheio, ele publica
+        // direto: rascunho -> pendente -> aprovado).
+        || ((meu() || criador())
           && resource.data.estado == 'rascunho'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'enviadoEm'])
           && request.resource.data.estado == 'pendente'
@@ -790,7 +939,9 @@ service cloud.firestore {
               && resource.data.estado in ['pendente', 'aprovado']
               && request.resource.data.motivo is string
               && request.resource.data.motivo.size() <= 500)));
-      allow delete: if criador() || meu();
+      // v41 (A19): jogo aprovado nao pode ser apagado pelo autor (decisao
+      // do Kaique) — ele tira do ar primeiro. O dono do site apaga qualquer um.
+      allow delete: if criador() || (meu() && resource.data.estado != 'aprovado');
 
       // Capturas de tela do envio.
       match /extra/imagens {
@@ -800,7 +951,10 @@ service cloud.firestore {
         allow read: if criador() || meu() || pai().estado == 'aprovado';
         // v39: até 8 capturas (o formulário do app promete "até 8"; a regra
         // antiga só aceitava 4 e recusava o envio de quem escolhia 5 a 8).
-        allow create, update: if meu() && pai().estado == 'rascunho'
+        // v41 (A14): o ADM editando jogo alheio tambem troca as capturas.
+        // v41 (A6): o teto SOMADO das capturas (para nao estourar o doc de
+        // 1 MiB) e conferido no app; as regras nao somam lista de textos.
+        allow create, update: if (meu() || criador()) && pai().estado == 'rascunho'
           && request.resource.data.keys().hasOnly(['lista'])
           && request.resource.data.lista is list
           && request.resource.data.lista.size() <= 8;
@@ -811,10 +965,18 @@ service cloud.firestore {
     // Biblioteca de cada conta (jogos baixados e marcados).
     match /bibliotecas/{conta} {
       allow read: if request.auth != null && request.auth.uid == conta;
+      // v41 (A29): o site grava {baixados, marcas} e o app gravava
+      // {baixados, atualizadoEm} (sempre recusado: a biblioteca na nuvem
+      // nunca salvava). Aceita os dois formatos, campos opcionais e
+      // validados; o app agora tambem manda as marcas junto.
       allow create, update: if request.auth != null && request.auth.uid == conta
-        && request.resource.data.keys().hasOnly(['baixados', 'marcas'])
-        && request.resource.data.baixados is list && request.resource.data.baixados.size() <= 200
-        && request.resource.data.marcas is map && request.resource.data.marcas.size() <= 200;
+        && request.resource.data.keys().hasOnly(['baixados', 'marcas', 'atualizadoEm'])
+        && (!('baixados' in request.resource.data)
+          || (request.resource.data.baixados is list && request.resource.data.baixados.size() <= 200))
+        && (!('marcas' in request.resource.data)
+          || (request.resource.data.marcas is map && request.resource.data.marcas.size() <= 200))
+        && (!('atualizadoEm' in request.resource.data)
+          || request.resource.data.atualizadoEm is timestamp);
     }
 
     // Compras de produtos digitais (criadas só pelo Worker; leitura do comprador).
@@ -830,7 +992,8 @@ service cloud.firestore {
         && id == request.auth.uid + '_' + request.resource.data.jogoId
         && request.resource.data.keys().hasOnly(['uid', 'jogoId', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.jogoId is string;
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120;
       allow update: if false;
     }
 
@@ -841,8 +1004,9 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['tipo', 'alvo', 'uid', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.tipo in ['jogo', 'perfil', 'produto', 'comentario']
-        && request.resource.data.alvo is string && request.resource.data.alvo.size() >= 1
+        // v41 (A37): tipo 'post' aceito (denunciar post sempre era recusado).
+        && request.resource.data.tipo in ['jogo', 'perfil', 'produto', 'comentario', 'post']
+        && request.resource.data.alvo is string && request.resource.data.alvo.size() >= 1 && request.resource.data.alvo.size() <= 500
         && request.resource.data.criadoEm == request.time;
       allow update, delete: if criador();
     }
