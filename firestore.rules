@@ -1,6 +1,9 @@
 rules_version = '2';
 // ============================================================================
-// v39 (2026-12-11) — preparada, NÃO publicada ainda. Base: o arquivo publicado
+// v40 (2026-12-11) — base: regras v39, com 1 acréscimo: o campo 'video'
+// (link do YouTube do gameplay) aceito em /envios. Sem isso, envio com
+// link do YouTube era recusado pelo hasOnly de valido().
+// v39 (2026-12-11) — base: o arquivo publicado
 // em 2026-12-10 23:24 (firestore.missao2.rules, SHA da03d1ef...), com 5
 // correções mínimas, cada uma comentada no trecho: (1) autor editar o próprio
 // envio voltando para 'rascunho' (era impossível editar jogo já enviado pelo
@@ -715,7 +718,7 @@ service cloud.firestore {
         return d.keys().hasOnly([
             'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
             'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm', 'preco',
-            'precoPromo', 'promoInicio', 'promoFim'
+            'precoPromo', 'promoInicio', 'promoFim', 'video'
           ])
           && promoValida(d)
           && d.autor == request.auth.uid
@@ -729,6 +732,9 @@ service cloud.firestore {
           && d.capa.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')
           && d.link is string && d.link.size() <= 500
           && (d.link == '' || d.link.matches('https://.+'))
+          // v40: link do video de gameplay (YouTube); o app so oferece YouTube
+          && (!('video' in d) || (d.video is string && d.video.size() <= 500
+              && d.video.matches('https://.+')))
           && d.arquivos is list && d.arquivos.size() <= 4
           && d.caminhos is list && d.caminhos.size() == d.arquivos.size()
           && d.caminhos.hasOnly([pasta() + 'p0', pasta() + 'p1', pasta() + 'p2', pasta() + 'p3'])
