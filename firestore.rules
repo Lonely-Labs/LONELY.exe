@@ -1,4 +1,32 @@
 rules_version = '2';
+// ============================================================================
+// v39 (2026-12-11) — preparada, NÃO publicada ainda. Base: o arquivo publicado
+// em 2026-12-10 23:24 (firestore.missao2.rules, SHA da03d1ef...), com 5
+// correções mínimas, cada uma comentada no trecho: (1) autor editar o próprio
+// envio voltando para 'rascunho' (era impossível editar jogo já enviado pelo
+// app: permission-denied); (2) promoção de jogo da comunidade; (3) capturas
+// de tela até 8 (o app promete 8, a regra só aceitava 4); (4) /protegidos
+// aceitar preco/precoPromo/promoInicio/promoFim (o app grava preco junto do
+// link); (5) /produtos-digitais aceitar criadoEm (o site grava). Nada foi
+// afrouxado além disso: aprovação continua só do dono do site, e o Worker
+// (conta de serviço) continua passando por cima das regras.
+// ATENÇÃO: a cópia embutida no app (REGRAS_FIRESTORE_APP, botão "copiar
+// regras") fica desatualizada depois de publicar esta versão — sincronizar
+// na próxima versão do app.
+// ----------------------------------------------------------------------------
+// RASCUNHO — MISSÃO 2 (Lonely.exe). NÃO PUBLICADO. Não copiar para o Console
+// sem revisão e sem migrar o código do site que ainda escreve na carteira
+// pelo cliente (ver o comentário em /carteiras/{conta}).
+//
+// O Worker (lonelypagamento) usa conta de serviço do Firebase Admin e PASSA
+// POR CIMA destas regras: ele é quem marca vendas/doações como pagas, calcula
+// comissão/repasse, move saldo entre disponivel/pendente/bloqueado e grava
+// movimentos, afiliado-vendas e notificações de outros usuários. Estas regras
+// são a segunda linha de defesa: impedem que o cliente faça o mesmo direto
+// pelo navegador/app. Nada aqui cria DLC paga (DLC é grátis) nem assinatura
+// nova (só existe a assinatura única de R$5/mês para jogo >10 GB, em
+// /assinaturas, já existente).
+// ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
     // Dono do site. Não apague essa conta no Firebase Authentication.
@@ -12,7 +40,7 @@ service cloud.firestore {
       allow create, update: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly([
-          'uid', 'nome', 'usuario', 'bio', 'avatar', 'capa', 'emailPublico', 'atualizadoEm'
+          'uid', 'nome', 'usuario', 'bio', 'avatar', 'capa', 'emailPublico', 'atualizadoEm', 'cofundador', 'cofundadorEm'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.nome is string
@@ -25,17 +53,350 @@ service cloud.firestore {
         && request.resource.data.avatar.size() <= 2048
         && request.resource.data.capa is string
         && request.resource.data.capa.size() <= 2048
-        && request.resource.data.emailPublico == false;
+        && request.resource.data.emailPublico == false
+        && (!('cofundador' in request.resource.data) || request.resource.data.cofundador is bool);
       allow delete: if false;
     }
 
-    // Avaliações: uma nota de 1 a 5 por conta.
-    match /jogos/{jogo}/notas/{conta} {
+    // Jogos publicados — MISSÃO 2, fluxo de aprovação antes da publicação.
+    // O criador cria o jogo com status 'pendente'; SÓ o dono do site muda para
+    // 'aprovado' ou 'recusado'. Leitura pública SÓ de jogo aprovado — ou sem o
+    // campo status (back-compat: os jogos já publicados não têm o campo e
+    // continuam visíveis). O criador lê os próprios jogos em qualquer status.
+    // O autor edita o próprio jogo só enquanto está 'pendente' e não pode mudar
+    // o status. O dono cria/edita sem validação de campos (caminho do
+    // admin/Worker, ex.: publicar um envio aprovado como jogo).
+    match /jogos/{jogo} {
+      function jogoValido(d) {
+        return d.keys().hasOnly([
+            'autor', 'status', 'nome', 'categoria', 'resumo', 'descricao', 'tags',
+            'versao', 'capa', 'link', 'preco', 'criadoEm'
+          ])
+          && d.autor == request.auth.uid
+          && d.status == 'pendente'
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.categoria is string && d.categoria.size() <= 30
+          && (!('resumo' in d) || (d.resumo is string && d.resumo.size() <= 160))
+          && (!('descricao' in d) || (d.descricao is string && d.descricao.size() <= 3000))
+          && (!('tags' in d) || (d.tags is list && d.tags.size() <= 10))
+          && (!('versao' in d) || (d.versao is string && d.versao.size() <= 30))
+          && (!('capa' in d) || (d.capa is string && d.capa.size() <= 150000))
+          && (!('link' in d) || (d.link is string && d.link.size() <= 500))
+          && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900))
+          && d.criadoEm == request.time;
+      }
+      // Validação só dos campos editáveis (para update do autor: sem exigir
+      // criadoEm == agora nem autor/status de criação).
+      function jogoEditavel(d) {
+        return (!('nome' in d) || (d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80))
+          && (!('categoria' in d) || (d.categoria is string && d.categoria.size() <= 30))
+          && (!('resumo' in d) || (d.resumo is string && d.resumo.size() <= 160))
+          && (!('descricao' in d) || (d.descricao is string && d.descricao.size() <= 3000))
+          && (!('tags' in d) || (d.tags is list && d.tags.size() <= 10))
+          && (!('versao' in d) || (d.versao is string && d.versao.size() <= 30))
+          && (!('capa' in d) || (d.capa is string && d.capa.size() <= 150000))
+          && (!('link' in d) || (d.link is string && d.link.size() <= 500))
+          && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900));
+      }
+      allow read: if criador()
+        || resource.data.get('status', 'aprovado') == 'aprovado'
+        || (request.auth != null && resource.data.get('autor', '') == request.auth.uid);
+      allow create: if criador() || (request.auth != null && jogoValido(request.resource.data));
+      allow update: if criador()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'motivo', 'analisadoEm'])
+          && 'status' in request.resource.data
+          && request.resource.data.status in ['pendente', 'aprovado', 'recusado']
+          && request.resource.data.status != resource.data.get('status', 'pendente')
+          && (!('motivo' in request.resource.data) || (request.resource.data.motivo is string && request.resource.data.motivo.size() <= 500))
+        || (request.auth != null
+          && resource.data.get('autor', '') == request.auth.uid
+          && resource.data.get('status', '') == 'pendente'
+          && request.resource.data.status == 'pendente'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao', 'capa', 'link', 'preco'])
+          && jogoEditavel(request.resource.data));
+      allow delete: if criador() || (request.auth != null
+        && resource.data.get('autor', '') == request.auth.uid
+        && resource.data.get('status', '') == 'pendente');
+    }
+
+    // Comentários na página do jogo (v13, 2026-12-10): qualquer conta logada cria
+    // o próprio comentário; só o dono (ou o criador) apaga. Sem edição.
+    match /comentarios/{comentario} {
       allow read: if true;
-      allow create, update: if request.auth != null && request.auth.uid == conta
-        && request.resource.data.keys().hasOnly(['nota'])
-        && request.resource.data.nota is int
-        && request.resource.data.nota >= 1 && request.resource.data.nota <= 5;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['jogoId', 'uid', 'nome', 'texto', 'criadoEm'])
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 300
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 80;
+      allow update: if false;
+      allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+
+    // Stories do perfil: foto ou vídeo curto, some em 24 h. Qualquer pessoa
+    // logada cria o próprio story; todo mundo lê; só o dono (ou o ADM)
+    // apaga. A expiração é filtrada no cliente (expiraEm no passado some).
+    match /stories/{storyId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'url', 'tipo', 'criadoEm', 'expiraEm'])
+        && request.resource.data.uid is string
+        && request.resource.data.url is string
+        && request.resource.data.url.size() >= 1 && request.resource.data.url.size() <= 2048
+        && request.resource.data.tipo in ['foto', 'video']
+        && request.resource.data.criadoEm is timestamp
+        && request.resource.data.expiraEm is timestamp;
+      allow update: if false;
+      allow delete: if request.auth != null
+        && (request.auth.uid == resource.data.uid || criador());
+    }
+
+    // Avaliação por áudio: cada conta escolhe UM áudio da Loja da Loýse por jogo
+    // (o que resume o jogo para ela). O documento é jogoId_uid. Todo mundo lê
+    // (para contar o destaque); só o próprio usuário cria, troca ou apaga a
+    // sua escolha. O áudio tem que existir em /loja-itens.
+    match /avaliacoes-audio/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && id == request.resource.data.jogoId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'jogoId', 'audioId', 'audioTexto', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120
+        && request.resource.data.audioId is string
+        && request.resource.data.audioId.size() >= 1 && request.resource.data.audioId.size() <= 120
+        && request.resource.data.audioTexto is string
+        && request.resource.data.audioTexto.size() >= 1 && request.resource.data.audioTexto.size() <= 300
+        && request.resource.data.criadoEm == request.time
+        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId));
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.uid
+        && id == request.resource.data.jogoId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'jogoId', 'audioId', 'audioTexto', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId == resource.data.jogoId
+        && request.resource.data.audioId is string
+        && request.resource.data.audioId.size() >= 1 && request.resource.data.audioId.size() <= 120
+        && request.resource.data.audioTexto is string
+        && request.resource.data.audioTexto.size() >= 1 && request.resource.data.audioTexto.size() <= 300
+        && request.resource.data.criadoEm == request.time
+        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.audioId));
+      allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+
+    // Atualizações do jogo: só o criador do jogo (ou o dono do site) posta.
+    // Todo mundo lê. A regra não consegue verificar que quem posta é o criador
+    // do jogo (o autor está no jogos.js, não no Firestore) — a interface só
+    // mostra o formulário para o criador e para o dono, e o dono apaga qualquer uma.
+    match /atualizacoes/{atualizacao} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['jogoId', 'uid', 'nome', 'versao', 'titulo', 'texto', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 40
+        && request.resource.data.versao is string
+        && request.resource.data.versao.size() >= 1 && request.resource.data.versao.size() <= 30
+        && request.resource.data.titulo is string
+        && request.resource.data.titulo.size() >= 1 && request.resource.data.titulo.size() <= 100
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 1000
+        && request.resource.data.criadoEm == request.time;
+      allow update: if false;
+      allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+
+    // DLCs grátis do jogo: só o criador do jogo (ou o dono do site) adiciona.
+    // O link é direto e público porque a DLC é grátis. Todo mundo lê e baixa.
+    match /dlcs/{dlc} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['jogoId', 'uid', 'nome', 'descricao', 'link', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 80
+        && request.resource.data.descricao is string && request.resource.data.descricao.size() <= 300
+        && request.resource.data.link is string
+        && request.resource.data.link.size() <= 500
+        && request.resource.data.link.matches('https://.+')
+        && request.resource.data.criadoEm == request.time;
+      allow update: if false;
+      allow delete: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+    }
+
+    // Contadores: downloads por jogo e visitas do site. Qualquer aparelho pode
+    // somar 1 (o site só soma 1 por aparelho por dia). Ninguém edita à mão.
+    match /estatisticas/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['downloads', 'visitas'])
+        && request.resource.data.get('downloads', 1) == 1
+        && request.resource.data.get('visitas', 1) == 1;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['downloads', 'visitas'])
+        && request.resource.data.get('downloads', resource.data.get('downloads', 0) + 1) == resource.data.get('downloads', 0) + 1
+        && request.resource.data.get('visitas', resource.data.get('visitas', 0) + 1) == resource.data.get('visitas', 0) + 1;
+      allow delete: if false;
+    }
+
+    // Missões e recompensas: progresso, moldura/capa equipada e itens comprados
+    // na Loja da Loýse (molduras/capas). Todo mundo lê (para ver a moldura dos
+    // outros); só o próprio usuário grava o seu. A interface só deixa equipar
+    // o que já foi desbloqueado.
+    match /missoes/{uid} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['concluidas', 'moldura', 'capa', 'molduras', 'capas'])
+        && (!('concluidas' in request.resource.data) || (request.resource.data.concluidas is list && request.resource.data.concluidas.size() <= 50))
+        && (!('moldura' in request.resource.data) || request.resource.data.moldura is string || request.resource.data.moldura == null)
+        && (!('capa' in request.resource.data) || request.resource.data.capa is string || request.resource.data.capa == null)
+        && (!('molduras' in request.resource.data) || (request.resource.data.molduras is list && request.resource.data.molduras.size() <= 50))
+        && (!('capas' in request.resource.data) || (request.resource.data.capas is list && request.resource.data.capas.size() <= 50));
+      allow delete: if false;
+    }
+
+    // Convites: quem entra pelo link de um amigo registra uma única vez
+    // (o documento é o uid do convidado). Todo mundo lê, para contar os convites.
+    match /convites/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == id
+        && request.resource.data.keys().hasOnly(['convidado', 'convidadoPor', 'criadoEm'])
+        && request.resource.data.convidado == request.auth.uid
+        && request.resource.data.convidadoPor is string
+        && request.resource.data.convidadoPor.size() >= 1 && request.resource.data.convidadoPor.size() <= 128
+        && request.resource.data.convidadoPor != request.auth.uid
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if false;
+    }
+
+    // Loja da Loýse: itens à venda (molduras, capas, áudios e figurinhas). Todo mundo lê;
+    // só o dono do site cria, muda o preço ou apaga.
+    match /loja-itens/{item} {
+      function itemValido(d) {
+        return d.keys().hasOnly(['tipo', 'nome', 'preco', 'estilo', 'texto', 'criadoEm', 'ativo'])
+          && d.tipo in ['moldura', 'capa', 'voz', 'figurinha']
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.preco is int && d.preco >= 100 && d.preco <= 999900
+          && d.estilo is string && d.estilo.size() <= 40
+          && d.texto is string && d.texto.size() <= 300
+          && d.ativo is bool;
+      }
+      allow read: if true;
+      allow create: if criador() && itemValido(request.resource.data)
+        && request.resource.data.criadoEm == request.time;
+      allow update: if criador() && itemValido(request.resource.data);
+      allow delete: if criador();
+    }
+
+    // Cupons de desconto — MISSÃO 2. O documento é o próprio código do cupom.
+    // Todo mundo lê os cupons ativos (para validar na hora da compra); só o
+    // dono do site cria, edita ou apaga. O Worker (conta de serviço) atualiza
+    // 'usados' ao confirmar uma compra com cupom. Na consulta em lista, o site
+    // precisa filtrar where('ativo', '==', true), senão a leitura é negada.
+    match /cupons/{codigo} {
+      function cupomValido(d) {
+        return d.keys().hasOnly(['codigo', 'tipo', 'valor', 'validade', 'limiteUsos', 'usados', 'jogoId', 'criadoPor', 'ativo'])
+          && d.codigo == codigo
+          && d.tipo in ['pct', 'fixo']
+          && d.valor is int
+          && ((d.tipo == 'pct' && d.valor >= 1 && d.valor <= 100)
+            || (d.tipo == 'fixo' && d.valor >= 100 && d.valor <= 999900))
+          && d.validade is timestamp
+          && d.limiteUsos is int && d.limiteUsos >= 1
+          && d.usados is int && d.usados >= 0 && d.usados <= d.limiteUsos
+          && (d.jogoId == null || (d.jogoId is string && d.jogoId.size() >= 1 && d.jogoId.size() <= 120))
+          && d.criadoPor is string && d.criadoPor.size() >= 1 && d.criadoPor.size() <= 128
+          && d.ativo is bool;
+      }
+      allow read: if criador() || resource.data.ativo == true;
+      allow create: if criador() && cupomValido(request.resource.data)
+        && request.resource.data.usados == 0;
+      allow update: if criador() && cupomValido(request.resource.data);
+      allow delete: if criador();
+    }
+
+    // Pacotes de jogos (bundles) — MISSÃO 2. Todo mundo lê os ativos; o
+    // criador do pacote (ou o dono do site) cria, edita e apaga. LIMITAÇÃO: a
+    // regra não verifica se os jogos da lista pertencem ao criador do pacote
+    // nem se existem — o site/Worker precisa conferir isso antes de publicar.
+    match /pacotes/{id} {
+      function pacoteValido(d) {
+        return d.keys().hasOnly(['nome', 'jogos', 'preco', 'ativo', 'criador'])
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.jogos is list && d.jogos.size() >= 1 && d.jogos.size() <= 20
+          && d.preco is int && d.preco >= 100 && d.preco <= 999900
+          && d.ativo is bool
+          && d.criador is string && d.criador.size() >= 1 && d.criador.size() <= 128;
+      }
+      allow read: if criador() || resource.data.ativo == true
+        || (request.auth != null && resource.data.criador == request.auth.uid);
+      allow create: if request.auth != null && pacoteValido(request.resource.data)
+        && (criador() || request.resource.data.criador == request.auth.uid);
+      allow update: if pacoteValido(request.resource.data)
+        && (criador() || (request.auth != null
+          && resource.data.criador == request.auth.uid
+          && request.resource.data.criador == resource.data.criador));
+      allow delete: if criador() || (request.auth != null && resource.data.criador == request.auth.uid);
+    }
+
+    // Produtos digitais (ebook, trilha, arte, etc.) — MISSÃO 2. Todo mundo lê
+    // os ativos; o criador do produto (ou o dono do site) cria, edita e apaga.
+    // O arquivo é um link (R2) — nunca base64 aqui.
+    match /produtos-digitais/{id} {
+      // Aceita tanto {criador, arquivo} (regras) quanto {criadorUid, link}
+      // (o que o formulário do site grava).
+      function produtoValido(d) {
+        // v39: 'criadoEm' entrou na lista — o site grava criadoEm ao criar o
+        // produto (criarProduto) e a regra antiga recusava o cadastro inteiro.
+        return d.keys().hasOnly(['criador', 'criadorUid', 'nome', 'preco', 'tipo', 'arquivo', 'link', 'ativo', 'criadoEm'])
+          && (!('criadoEm' in d) || d.criadoEm is timestamp)
+          && (('criador' in d && d.criador is string && d.criador.size() >= 1 && d.criador.size() <= 128)
+            || ('criadorUid' in d && d.criadorUid is string && d.criadorUid.size() >= 1 && d.criadorUid.size() <= 128))
+          && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
+          && d.preco is int && d.preco >= 100 && d.preco <= 999900
+          && d.tipo is string && d.tipo.size() >= 1 && d.tipo.size() <= 30
+          && (('arquivo' in d && d.arquivo is string && d.arquivo.size() <= 500
+              && (d.arquivo == '' || d.arquivo.matches('https://.+')))
+            || ('link' in d && d.link is string && d.link.size() <= 500
+              && (d.link == '' || d.link.matches('https://.+'))))
+          && d.ativo is bool;
+      }
+      function donoProduto(d) {
+        return request.auth != null
+          && ((('criador' in d) && d.criador == request.auth.uid)
+            || (('criadorUid' in d) && d.criadorUid == request.auth.uid));
+      }
+      allow read: if criador() || resource.data.ativo == true || donoProduto(resource.data);
+      allow create: if request.auth != null && produtoValido(request.resource.data)
+        && (!('criadoEm' in request.resource.data) || request.resource.data.criadoEm == request.time)
+        && (criador() || donoProduto(request.resource.data));
+      allow update: if produtoValido(request.resource.data)
+        && (criador() || (donoProduto(resource.data) && donoProduto(request.resource.data)));
+      allow delete: if criador() || donoProduto(resource.data);
+    }
+
+    // Compras da Loja da Loýse. O documento é uid_itemId: um item só é comprado
+    // uma vez por conta. Só o próprio comprador (e o dono) lê; ninguém edita.
+    match /loja-compras/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && id == request.auth.uid + '_' + request.resource.data.itemId
+        && request.resource.data.keys().hasOnly(['uid', 'itemId', 'tipo', 'estilo', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.itemId is string
+        && request.resource.data.tipo in ['moldura', 'capa', 'voz', 'figurinha']
+        && request.resource.data.estilo is string && request.resource.data.estilo.size() <= 40
+        && request.resource.data.criadoEm == request.time
+        && exists(/databases/$(database)/documents/loja-itens/$(request.resource.data.itemId));
+      allow update, delete: if false;
     }
 
     // Configuração pública da loja: divisão, chave Pix para pagar e saque mínimo. Só o dono muda.
@@ -54,16 +415,38 @@ service cloud.firestore {
       allow get: if criador() || (request.auth != null && (
         resource.data.dono == request.auth.uid
         || exists(/databases/$(database)/documents/compras/$(request.auth.uid + '_' + jogo))));
-      allow create, update: if criador() || (minhaVaga()
-        && request.resource.data.keys().hasOnly(['link', 'dono'])
-        && request.resource.data.dono == request.auth.uid
-        && request.resource.data.link is string
-        && request.resource.data.link.size() <= 500
-        && request.resource.data.link.matches('https://.+'));
+      // v39: o app grava {link, dono, preco} ao enviar jogo pago e
+      // {precoPromo, promoInicio, promoFim} ao salvar promoção — a regra
+      // antiga (hasOnly link/dono) recusava os dois. Agora esses campos são
+      // aceitos com validação, e o dono do documento (não só a vaga) pode
+      // atualizar o próprio. O preco tem que ser igual ao preco aprovado no
+      // envio (quando o envio existe), para ninguém cobrar acima do aprovado.
+      function protegidoValido(d) {
+        return d.keys().hasOnly(['link', 'dono', 'preco', 'precoPromo', 'promoInicio', 'promoFim'])
+          && d.dono == request.auth.uid
+          && d.link is string
+          && d.link.size() <= 500
+          && d.link.matches('https://.+')
+          && (!('preco' in d) || (d.preco is int && d.preco >= 100 && d.preco <= 999900
+            && (!exists(/databases/$(database)/documents/envios/$(jogo))
+              || d.preco == get(/databases/$(database)/documents/envios/$(jogo)).data.get('preco', 0))))
+          && (!('precoPromo' in d) || d.precoPromo == null
+            || (d.precoPromo is int && d.precoPromo >= 100 && d.precoPromo <= 999900
+              && (!('preco' in d) || d.precoPromo < d.preco)))
+          && (!('promoInicio' in d) || (d.promoInicio is int && d.promoInicio >= 0))
+          && (!('promoFim' in d) || (d.promoFim is int && d.promoFim >= 0));
+      }
+      allow create, update: if criador()
+        || ((minhaVaga() || (resource != null && resource.data.get('dono', '') == request.auth.uid))
+          && protegidoValido(request.resource.data));
       allow delete: if criador() || minhaVaga();
     }
 
     // Pedidos de compra. O comprador só cria o pedido (aguardando). Só o dono confirma, recusa ou estorna.
+    // MISSÃO 2: os campos novos comissao, repasse, idemKey, cupom e afiliado NÃO
+    // estão no hasOnly do create — o cliente não pode escrevê-los. Só o Worker
+    // (conta de serviço, passa por cima das regras) preenche esses campos ao
+    // confirmar o pagamento. O cliente também não atualiza nem apaga a venda.
     match /vendas/{venda} {
       allow read: if criador() || (request.auth != null
         && (resource.data.comprador == request.auth.uid || resource.data.vendedor == request.auth.uid));
@@ -89,17 +472,199 @@ service cloud.firestore {
       allow write: if criador();
     }
 
-    // Carteira de quem vende: saldo, extrato e pedidos de saque. Só o dono mexe no saldo.
+    // Assinatura R$5/mês de jogo acima de 10 GB. Todo mundo lê (para o site
+    // esconder o jogo pausado); só o dono escreve pelo navegador — o Worker
+    // cria e atualiza pela conta de serviço.
+    match /assinaturas/{id} {
+      allow read: if true;
+      allow write: if criador();
+    }
+
+    // Depósitos de saldo por Pix automático. O usuário só cria o seu, aguardando.
+    // Só o dono marca como pago (o Worker faz isso pela conta de serviço).
+    match /depositos/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'valor', 'estado', 'metodo', 'codigo', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.metodo == 'mercadopago'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z0-9]{4,12}');
+      allow update, delete: if criador();
+    }
+
+    // Pagamentos Pix de áudio da Loja da Loýse. Mesmo padrão do depósito.
+    match /audio-vendas/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'itemId', 'nome', 'valor', 'estado', 'metodo', 'codigo', 'tipo', 'estilo', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.metodo == 'mercadopago'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.itemId is string
+        && request.resource.data.itemId.size() >= 1 && request.resource.data.itemId.size() <= 120
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 80
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.matches('[A-Z0-9]{4,12}')
+        && request.resource.data.tipo in ['moldura', 'capa', 'voz', 'figurinha']
+        && request.resource.data.estilo is string && request.resource.data.estilo.size() <= 40;
+      allow update, delete: if criador();
+    }
+
+    // Doações para criadores. Mesmo padrão de /vendas e /depositos: o usuário só
+    // cria a própria doação, em 'aguardando', por Mercado Pago, valor mínimo de
+    // R$1,00 (100 centavos). Só o dono marca como pago — na prática o Worker
+    // (conta de serviço) faz isso ao confirmar o Pix. O cliente nunca escreve
+    // mpId (nasce vazio; o Worker preenche) nem muda o estado. Não dá para doar
+    // para si mesmo. Taxa da doação: 0% (decisão da Missão 2, a confirmar).
+    match /doacoes/{id} {
+      allow read: if criador() || (request.auth != null
+        && (resource.data.criador == request.auth.uid || resource.data.doador == request.auth.uid));
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['criador', 'doador', 'valor', 'estado', 'metodo', 'criadoEm', 'mpId'])
+        && request.resource.data.doador == request.auth.uid
+        && request.resource.data.criador is string
+        && request.resource.data.criador.size() >= 1 && request.resource.data.criador.size() <= 128
+        && request.resource.data.criador != request.auth.uid
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.metodo == 'mercadopago'
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900
+        && request.resource.data.mpId == '';
+      allow update, delete: if criador();
+    }
+
+    // Afiliados: cada conta tem o seu documento (o uid é o id). O usuário lê e
+    // escreve SÓ o próprio. Ele cria o documento com os contadores zerados e só
+    // pode trocar o próprio código — cliques, vendas e comissão NUNCA são
+    // escritos pelo cliente (senão ele inflava a própria comissão); só o Worker
+    // (conta de serviço) atualiza esses números ao confirmar uma venda afiliada.
+    // Comissão padrão da Missão 2: 5% da parte da plataforma, a confirmar.
+    match /afiliados/{uid} {
+      allow read: if criador() || (request.auth != null && request.auth.uid == uid);
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['codigo', 'cliques', 'vendas', 'comissao'])
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.size() >= 3 && request.resource.data.codigo.size() <= 30
+        && request.resource.data.codigo.matches('[A-Za-z0-9_-]+')
+        && request.resource.data.cliques == 0
+        && request.resource.data.vendas == 0
+        && request.resource.data.comissao == 0;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['codigo'])
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.size() >= 3 && request.resource.data.codigo.size() <= 30
+        && request.resource.data.codigo.matches('[A-Za-z0-9_-]+');
+      allow delete: if criador();
+    }
+
+    // Vendas feitas por afiliado. Só o afiliado dono do registro (e o dono do
+    // site) lê. Criação SÓ pelo Worker (conta de serviço) ao confirmar a venda
+    // — o cliente nunca cria aqui. O dono do site pode corrigir/apagar.
+    match /afiliado-vendas/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.afiliado == request.auth.uid);
+      allow write: if criador();
+    }
+
+    // Patrocínio/destaque de jogo. Todo mundo lê os ativos; o criador do jogo lê
+    // os próprios em qualquer estado. O criador cria o pedido em 'aguardando'
+    // (mesmo padrão de /vendas: só o dono/Worker ativa). Destaque padrão da
+    // Missão 2: R$5 por 7 dias, a confirmar. LIMITAÇÃO: a regra não verifica se
+    // quem cria é dono do jogoId — o site/Worker precisa conferir isso.
+    match /patrocinios/{id} {
+      allow read: if criador() || resource.data.estado == 'ativo'
+        || (request.auth != null && resource.data.criador == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['jogoId', 'criador', 'inicio', 'fim', 'valor', 'estado'])
+        && request.resource.data.criador == request.auth.uid
+        && request.resource.data.jogoId is string
+        && request.resource.data.jogoId.size() >= 1 && request.resource.data.jogoId.size() <= 120
+        && request.resource.data.estado == 'aguardando'
+        && request.resource.data.inicio is timestamp
+        && request.resource.data.fim is timestamp
+        && request.resource.data.fim > request.resource.data.inicio
+        && request.resource.data.valor is int
+        && request.resource.data.valor >= 100 && request.resource.data.valor <= 999900;
+      allow update: if criador()
+        && request.resource.data.estado in ['aguardando', 'ativo', 'encerrado', 'recusado']
+        && request.resource.data.valor is int && request.resource.data.valor >= 100
+        && request.resource.data.inicio is timestamp
+        && request.resource.data.fim is timestamp
+        && request.resource.data.fim > request.resource.data.inicio;
+      allow delete: if criador();
+    }
+
+    // Tentativas suspeitas (fraude/Abuso): o cliente pode registrar a PRÓPRIA
+    // tentativa (ex.: o site detectou muitas tentativas seguidas) e só o dono
+    // do site lê. Ninguém edita nem apaga pelo cliente.
+    match /tentativas-suspeitas/{id} {
+      allow read: if criador();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'tipo', 'detalhe', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.tipo in ['pix-falso', 'forca-bruta', 'saldo', 'saque', 'cupom', 'outro']
+        && request.resource.data.detalhe is string && request.resource.data.detalhe.size() <= 500
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if criador();
+    }
+
+    // Carteira de quem vende: saldo, extrato e pedidos de saque.
+    // MISSÃO 2 — ENDURECIDO: o usuário NUNCA escreve em saldo, disponivel,
+    // pendente, bloqueado, ganho ou sacado — só lê a própria carteira. Só o
+    // dono do site (criador) e o Worker (conta de serviço, passa por cima das
+    // regras) movem dinheiro. A chave Pix do usuário continua em /recebimento,
+    // coleção separada, que o próprio usuário já podia escrever.
+    // ATENÇÃO — QUEBRA DE COMPATIBILIDADE: a regra antiga deixava o próprio
+    // usuário abaixar o próprio saldo (compra na Loja da Loýse com saldo, no
+    // site, linha ~351: t.update(carteira, {saldo: saldo - preco})). Essa regra
+    // foi REMOVIDA de propósito: sem ela, a compra com saldo dá
+    // permission-denied até a compra ser migrada para o Worker. NÃO publique
+    // estas regras antes dessa migração. As funções do painel financeiro do
+    // dono continuam funcionando porque rodam como criador().
     match /carteiras/{conta} {
       allow read: if criador() || (request.auth != null && request.auth.uid == conta);
       allow write: if criador();
     }
+    // Extrato da carteira. MISSÃO 2: tipos novos — compra, venda, comissao,
+    // repasse, saque, reembolso, doacao, afiliado (além do 'saldo' antigo de
+    // depósito). Leitura pelo dono do movimento (e o dono do site). Escrita
+    // SÓ pelo dono do site no cliente — na prática quem grava é o Worker
+    // (conta de serviço). O cliente nunca escreve aqui (o arquivo atual já
+    // era assim; nada foi afrouxado).
     match /movimentos/{movimento} {
       allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
       allow write: if criador();
     }
+    // Notificações de cada conta. O usuário lê SÓ as próprias e só cria na
+    // PRÓPRIA caixa, com campos validados (tipo em lista fechada, lida=false).
+    // LIMITAÇÃO: o cliente não consegue criar notificação na caixa de OUTRO
+    // usuário — avisar o criador de uma venda/comentário, por exemplo, tem que
+    // passar pelo Worker (conta de serviço), que escreve em qualquer caixa.
+    match /notificacoes/{uid}/itens/{id} {
+      allow read: if criador() || (request.auth != null && request.auth.uid == uid);
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['tipo', 'texto', 'lida', 'criadoEm'])
+        && request.resource.data.tipo in ['compra', 'venda', 'comentario', 'aprovacao', 'saque', 'sistema', 'afiliado', 'doacao', 'patrocinio']
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 500
+        && request.resource.data.lida == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lida'])
+        && request.resource.data.lida is bool;
+      allow delete: if criador() || (request.auth != null && request.auth.uid == uid);
+    }
     match /saques/{saque} {
       allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if criador();
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(['uid', 'valor', 'chave', 'nome', 'estado', 'criadoEm'])
         && request.resource.data.uid == request.auth.uid
@@ -137,11 +702,22 @@ service cloud.firestore {
       function pasta() {
         return 'envios/' + request.auth.uid + '/' + envio.split('_')[1] + '/';
       }
+      // v39: promoção do próprio jogo (precoPromo + janela em ms). precoPromo
+      // nulo = sem promoção; se tiver valor, tem que ser menor que o preco.
+      function promoValida(d) {
+        return (!('precoPromo' in d) || d.precoPromo == null
+            || (d.precoPromo is int && d.precoPromo >= 100 && d.precoPromo <= 999900
+              && (!('preco' in d) || d.precoPromo < d.preco)))
+          && (!('promoInicio' in d) || (d.promoInicio is int && d.promoInicio >= 0))
+          && (!('promoFim' in d) || (d.promoFim is int && d.promoFim >= 0));
+      }
       function valido(d) {
         return d.keys().hasOnly([
             'autor', 'estado', 'nome', 'categoria', 'resumo', 'descricao', 'tags', 'versao',
-            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm', 'preco'
+            'capa', 'link', 'arquivos', 'caminhos', 'direitos', 'criadoEm', 'preco',
+            'precoPromo', 'promoInicio', 'promoFim'
           ])
+          && promoValida(d)
           && d.autor == request.auth.uid
           && d.nome is string && d.nome.size() >= 1 && d.nome.size() <= 80
           && d.categoria is string && d.categoria.size() <= 30
@@ -164,8 +740,30 @@ service cloud.firestore {
       allow create: if meu() && valido(request.resource.data)
         && request.resource.data.estado == 'rascunho'
         && request.resource.data.criadoEm == request.time;
-      // O autor só pode mandar o próprio rascunho para análise. Depois disso nada muda.
+      // v39 (correção principal): o autor pode EDITAR o próprio envio em
+      // qualquer estado (aprovado/pendente/recusado/rascunho) voltando ele
+      // para 'rascunho' com o payload completo e válido — é o "ao enviar, o
+      // jogo volta para análise do ADM" do app. Antes, nenhum update do autor
+      // era aceito fora de rascunho->pendente, então editar jogo já enviado
+      // pelo app sempre dava permission-denied. O jogo sai do catálogo
+      // (rascunho não é público) e só volta com nova aprovação do dono do
+      // site: ninguém se auto-aprova, não troca o autor e não passa dos
+      // limites de campo (valido). criadoEm fica o original ou é renovado.
+      // v39 (promoção): o autor (ou o dono do site) mexe SÓ nos campos de
+      // promoção do próprio envio, sem precisar de nova análise — preço em
+      // promoção tem que ser menor que o preco (promoValida).
       allow update: if (meu()
+          && resource.data.autor == request.auth.uid
+          && valido(request.resource.data)
+          && request.resource.data.estado == 'rascunho'
+          && (request.resource.data.criadoEm == resource.data.criadoEm
+            || request.resource.data.criadoEm == request.time))
+        || ((meu() || criador())
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['precoPromo', 'promoInicio', 'promoFim'])
+          && promoValida(request.resource.data))
+        // O autor só pode mandar o próprio rascunho para análise.
+        || (meu()
           && resource.data.estado == 'rascunho'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'enviadoEm'])
           && request.resource.data.estado == 'pendente'
@@ -194,10 +792,12 @@ service cloud.firestore {
           return get(/databases/$(database)/documents/envios/$(envio)).data;
         }
         allow read: if criador() || meu() || pai().estado == 'aprovado';
+        // v39: até 8 capturas (o formulário do app promete "até 8"; a regra
+        // antiga só aceitava 4 e recusava o envio de quem escolhia 5 a 8).
         allow create, update: if meu() && pai().estado == 'rascunho'
           && request.resource.data.keys().hasOnly(['lista'])
           && request.resource.data.lista is list
-          && request.resource.data.lista.size() <= 4;
+          && request.resource.data.lista.size() <= 8;
         allow delete: if criador() || meu();
       }
     }
@@ -209,6 +809,115 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['baixados', 'marcas'])
         && request.resource.data.baixados is list && request.resource.data.baixados.size() <= 200
         && request.resource.data.marcas is map && request.resource.data.marcas.size() <= 200;
+    }
+
+    // Compras de produtos digitais (criadas só pelo Worker; leitura do comprador).
+    match /produtos-compras/{id} {
+      allow read: if criador() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    // Lista de desejos (sincronização na conta; id "uid_jogoId").
+    match /desejos/{id} {
+      allow read, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && id == request.auth.uid + '_' + request.resource.data.jogoId
+        && request.resource.data.keys().hasOnly(['uid', 'jogoId', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.jogoId is string;
+      allow update: if false;
+    }
+
+    // Denúncias: qualquer usuário logado denuncia (tipo, alvo, uid);
+    // só o dono lê e resolve.
+    match /denuncias/{id} {
+      allow read: if criador();
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['tipo', 'alvo', 'uid', 'criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.tipo in ['jogo', 'perfil', 'produto', 'comentario']
+        && request.resource.data.alvo is string && request.resource.data.alvo.size() >= 1
+        && request.resource.data.criadoEm == request.time;
+      allow update, delete: if criador();
+    }
+
+    // ---- Feed social: posts (mesclado da v6; já publicado no arquivo ao vivo) ----
+    // Todo mundo lê. Só quem está logado cria, e o post nasce com o
+    // próprio uid como autor, texto de 1 a 500 letras e contadores em 0.
+    // O autor edita o próprio texto/título ou apaga o post; o dono do
+    // site também apaga. Qualquer pessoa logada pode atualizar SÓ os
+    // contadores (curtidas/comentarios) em +-1 — é assim que o curtir e
+    // o comentar do app atualizam os números sem deixar ninguém reescrever
+    // o post dos outros.
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.autorUid
+        && request.resource.data.keys().hasOnly([
+          'autorUid', 'autorNome', 'autorAvatar', 'autorUsuario', 'tipo',
+          'jogoId', 'jogoNome', 'titulo', 'texto', 'imagem',
+          'curtidas', 'comentarios', 'criadoEm'
+        ])
+        && request.resource.data.autorNome is string
+        && request.resource.data.autorNome.size() >= 1 && request.resource.data.autorNome.size() <= 40
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 500
+        && request.resource.data.tipo in ['texto', 'novidade', 'imagem']
+        && request.resource.data.curtidas == 0
+        && request.resource.data.comentarios == 0;
+      allow update: if request.auth != null && (
+        // o autor edita só o próprio texto/título
+        (request.auth.uid == resource.data.autorUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['titulo', 'texto']))
+        // qualquer pessoa logada mexe só nos contadores, de 1 em 1
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['curtidas', 'comentarios'])
+          && request.resource.data.curtidas is int && request.resource.data.comentarios is int
+          && request.resource.data.curtidas >= 0 && request.resource.data.comentarios >= 0
+          && request.resource.data.curtidas <= resource.data.curtidas + 1
+          && request.resource.data.comentarios <= resource.data.comentarios + 1)
+      );
+      allow delete: if request.auth != null
+        && (request.auth.uid == resource.data.autorUid || criador());
+
+      // Curtidas: uma por conta. Criar/apagar só a própria curtida.
+      match /curtidas/{uid} {
+        allow read: if true;
+        allow create, delete: if request.auth != null && request.auth.uid == uid;
+        allow update: if false;
+      }
+
+      // Comentários do post: qualquer pessoa logada comenta (1 a 300
+      // letras). O autor do comentário apaga o próprio; o autor do post
+      // e o dono do site também podem apagar.
+      match /comentarios/{id} {
+        allow read: if true;
+        allow create: if request.auth != null
+          && request.auth.uid == request.resource.data.uid
+          && request.resource.data.keys().hasOnly(['uid', 'nome', 'texto', 'criadoEm'])
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 300;
+        allow delete: if request.auth != null
+          && (request.auth.uid == resource.data.uid
+            || request.auth.uid == get(/databases/$(database)/documents/posts/$(postId)).data.autorUid
+            || criador());
+        allow update: if false;
+      }
+    }
+
+    // ---- Seguir (mesclado da v6) ----
+    // Documento com id "seguidorUid_seguidoUid". Todo mundo lê (para
+    // contar seguidores). Só o próprio seguidor cria/apaga; ninguém
+    // pode seguir a si mesmo.
+    match /seguindo/{id} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.seguidor
+        && request.resource.data.keys().hasOnly(['seguidor', 'seguido', 'criadoEm'])
+        && id == request.auth.uid + '_' + request.resource.data.seguido
+        && request.resource.data.seguido != request.auth.uid
+        && request.resource.data.seguido is string;
+      allow delete: if request.auth != null && request.auth.uid == resource.data.seguidor;
+      allow update: if false;
     }
   }
 }
