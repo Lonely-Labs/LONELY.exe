@@ -28,10 +28,10 @@ window.LONELY_DADOS = {
     "img/app-lonely-exe-cjwd-gsh6z81ox3.jpg",
     "img/app-lonely-exe-cjwd-vx49rk1up7.jpg"
    ],
-   "link": "arquivos/app-lonely-exe-cjwd-lonely-exe-app.apk",
+   "link": "https://github.com/Lonely-Labs/LONELY.exe/releases/download/app-v36/app-lonely-exe-cjwd-lonely-exe-app.apk",
    "video": "",
    "versao": "2.0",
-   "versaoCodigo": 23,
+   "versaoCodigo": 36,
    "dev": "Kaique Caldeira",
    "destaque": true,
    "requisitos": {
@@ -50,12 +50,12 @@ window.LONELY_DADOS = {
      "notas": ""
     }
    },
-   "tamanho": 76170592,
+   "tamanho": 27413059,
    "arquivo": "lonely-exe-app.apk",
    "capa": "img/app-lonely-exe-cjwd-11umxsk207n.jpg",
    "id": "app-lonely-exe-cjwd",
    "criado": 1796615993127,
-   "atualizado": 1796910734724,
+   "atualizado": 1796986690360,
    "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk",
    "poster": "img/app-lonely-exe-cjwd-1ym962a5vjb.jpg",
    "clipe": "videos/app-lonely-exe-cjwd-mxd0fyfp.mp4"
