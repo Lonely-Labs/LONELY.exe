@@ -239,8 +239,19 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     criar: d => addDoc(collection(db, 'dlcs'), { ...d, criadoEm: serverTimestamp() }),
     apagar: id => deleteDoc(doc(db, 'dlcs', id))
   };
+  // Comentários da página do jogo (igual ao aplicativo): mesma coleção
+  // /comentarios, mesmo formato { jogoId, uid, nome, texto, criadoEm }.
+  window.fbComentarios = {
+    listar: async jogo => {
+      try { return (await getDocs(query(collection(db, 'comentarios'), where('jogoId', '==', jogo), orderBy('criadoEm', 'desc'), limit(100)))).docs.map(lido); }
+      catch { return (await getDocs(query(collection(db, 'comentarios'), where('jogoId', '==', jogo), limit(100)))).docs.map(lido).sort(porData); }
+    },
+    criar: d => addDoc(collection(db, 'comentarios'), { ...d, criadoEm: serverTimestamp() }),
+    apagar: id => deleteDoc(doc(db, 'comentarios', id))
+  };
   dispatchEvent(new Event('atualizacoes-prontas'));
   dispatchEvent(new Event('dlcs-prontas'));
+  dispatchEvent(new Event('comentarios-prontos'));
 </script>
 
 <!-- ESTATÍSTICAS (Firestore). Contadores simples e honestos: downloads por jogo
@@ -1837,6 +1848,185 @@ a.novidade {
 }
 .com-acoes:empty {
   display: none;
+}
+/* comentários estilo YouTube: aba fechada na página + folha sobreposta */
+.com-aba {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border: var(--borda-luz);
+  border-radius: 18px;
+  background: var(--vidro);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.com-aba:hover {
+  border-color: var(--lilas);
+}
+.com-aba-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--disp);
+  font-size: 19px;
+  font-weight: 700;
+}
+.com-aba-topo small {
+  color: var(--mut);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.com-aba-previa {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  color: var(--mut);
+}
+.com-aba-previa .com-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+}
+.com-aba-previa p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.com-folha-veu {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(3, 0, 12, .62);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.com-folha {
+  width: min(760px, 100%);
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--painel);
+  border: var(--borda-luz);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -18px 60px rgba(0, 0, 0, .45);
+  animation: com-sobe .28s ease both;
+}
+@keyframes com-sobe {
+  from { transform: translateY(48px); opacity: .4; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .com-folha { animation: none; }
+}
+.com-folha-alca {
+  width: 44px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--linha);
+  margin: 10px auto 0;
+  flex: none;
+}
+.com-folha-topo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--linha);
+  flex: none;
+}
+.com-folha-topo h2 {
+  margin: 0;
+  font-family: var(--disp);
+  font-size: 21px;
+}
+.com-folha-topo small {
+  color: var(--mut);
+  font-weight: 600;
+}
+.com-folha-x {
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--linha);
+  background: var(--painel2);
+  color: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.com-folha-lista {
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+.com-folha .com-item {
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.com-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+.com-folha-rodape {
+  flex: none;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--linha);
+  background: var(--painel);
+}
+.com-folha-rodape .com-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+.com-folha-rodape input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  background: var(--painel2);
+  color: inherit;
+  font: inherit;
+}
+.com-folha-rodape input:focus {
+  outline: 2px solid var(--lilas);
+  outline-offset: 1px;
+}
+.com-folha-entrar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--mut);
+}
+body.com-aberto {
+  overflow: hidden;
 }
 .ficha h1 {
   font-size: clamp(28px, 4vw, 44px);
@@ -8165,6 +8355,7 @@ function telaJogo(id) {
   if (!j.exemplo) setTimeout(mostrarAvaliacaoAudio); // preenche a avaliação por áudio depois que a página aparece
   setTimeout(mostrarAtualizacoes); // preenche as atualizações depois que a página aparece
   setTimeout(mostrarDlcs); // preenche as DLCs depois que a página aparece
+  setTimeout(mostrarComentariosJogo); // preenche a aba de comentários depois que a página aparece
   setTimeout(mostrarContadorDownloads); // preenche o contador de downloads depois que a página aparece
   setTimeout(ligarTopo);
   const sub = [j.categoria, j.versao && 'v' + j.versao, j.tamanho && mb(j.tamanho)]
@@ -8189,6 +8380,7 @@ function telaJogo(id) {
   ${j.exemplo ? '' : `<div class="grupos"><div role="group" aria-label="Minha biblioteca"><span class="grupo-nome">Minha biblioteca</span>${STATUS.map(([v, n]) => `<button class="pilula opcao" data-acao="status" data-v="${v}" data-jogo="${h(j.id)}" aria-pressed="${biblioteca()[j.id] === v}">${n}</button>`).join('')}</div></div>`}
   ${minimo || recomendado ? `<button class="ver-req" data-acao="ir-requisitos">${ic('mira')}<b>Meu PC roda?</b><span>Ver requisitos ›</span></button>` : ''}
   <div class="acoes">${urlOk(j.video) ? `<a class="btn" href="${h(j.video)}" target="_blank" rel="noopener">${ic('jogar')}Ver vídeo</a>` : ''}${dono() && !j.exemplo && !j.comunidade ? `<button class="btn" data-acao="editar" data-v="${h(j.id)}">Editar</button>` : ''}${usuario && !souAutor(j) && !dono() && !j.exemplo ? `<button class="btn peq" data-acao="denunciar-jogo" data-v="${h(j.id)}">Denunciar</button>` : ''}</div></div></div>
+  ${j.exemplo ? '' : `<section class="secao"><div id="caixa-comentarios" data-jogo="${h(j.id)}" aria-live="polite"><button class="com-aba" type="button" data-acao="com-abrir" data-v="${h(j.id)}"><span class="com-aba-topo">Comentários</span><span class="com-aba-previa"><span>Carregando...</span></span></button></div></section>`}
   ${blocoComercialJogo(j)}
   ${
     fotos.length
@@ -8753,6 +8945,148 @@ setTimeout(() => {
   }
 }, 10000);
 
+/* ===== Comentários da página do jogo, estilo YouTube =====
+   Na página fica só a aba fechada (Comentários · N + prévia do primeiro);
+   clicando, abre a folha sobreposta com a lista e o campo embaixo.
+   Mesma coleção /comentarios e mesmo formato do aplicativo. */
+const perfisComentarios = new Map(); // uid -> perfil público (para @ e avatar)
+let comentariosJogo = null; // { jogo, chave, lista } da página aberta
+let folhaComentarios = null; // { jogo, voltarPara } quando a folha está aberta
+const chaveComentarios = id => {
+  const j = acharJogo(id);
+  return j ? chaveLoja(j) : id;
+};
+async function enriquecerComentarios(lista) {
+  if (!window.fbPerfil) return;
+  const uids = [...new Set(lista.map(c => c.uid).filter(Boolean))].filter(
+    u => !perfisComentarios.has(u)
+  );
+  await Promise.all(
+    uids.map(u =>
+      Promise.resolve(window.fbPerfil.ler(u))
+        .then(p => perfisComentarios.set(u, p || null))
+        .catch(() => perfisComentarios.set(u, null))
+    )
+  );
+}
+const perfilComentario = c => perfisComentarios.get(c.uid) || null;
+const autorComentario = c => {
+  const p = perfilComentario(c);
+  return p?.usuario ? '@' + p.usuario : c.nome || p?.nome || 'Jogador';
+};
+function avatarComentarioHtml(c) {
+  const foto = imgOk(perfilComentario(c)?.avatar);
+  const inicial = h([...(autorComentario(c).replace(/^@/, '') || '?')][0].toUpperCase());
+  return `<span class="com-avatar" aria-hidden="true">${foto ? `<img src="${foto}" alt="" loading="lazy" onerror="this.remove()">` : inicial}</span>`;
+}
+const totalComentariosTxt = n => (n >= 100 ? '100+' : String(n));
+async function mostrarComentariosJogo() {
+  const caixa = $('#caixa-comentarios');
+  if (!caixa || !window.fbComentarios) return;
+  const jogo = caixa.dataset.jogo,
+    pedido = (caixa.pedido = (caixa.pedido || 0) + 1);
+  try {
+    const lista = await window.fbComentarios.listar(chaveComentarios(jogo));
+    await enriquecerComentarios(lista);
+    if (!caixa.isConnected || caixa.pedido !== pedido) return;
+    comentariosJogo = { jogo, chave: chaveComentarios(jogo), lista };
+    const primeiro = lista[0];
+    caixa.innerHTML = `<button class="com-aba" type="button" data-acao="com-abrir" data-v="${h(jogo)}" aria-haspopup="dialog">
+      <span class="com-aba-topo">Comentários <small>${totalComentariosTxt(lista.length)}</small></span>
+      ${
+        primeiro
+          ? `<span class="com-aba-previa">${avatarComentarioHtml(primeiro)}<p>${h(primeiro.texto || '')}</p></span>`
+          : '<span class="com-aba-previa"><span>Nenhum comentário ainda. Seja o primeiro!</span></span>'
+      }</button>`;
+    if (folhaComentarios?.jogo === jogo) desenharFolhaComentarios();
+  } catch (e) {
+    console.warn(e);
+    if (caixa.isConnected && caixa.pedido === pedido)
+      caixa.innerHTML = `<button class="com-aba" type="button" data-acao="com-abrir" data-v="${h(jogo)}" aria-haspopup="dialog"><span class="com-aba-topo">Comentários</span><span class="com-aba-previa"><span>${e?.code === 'permission-denied' ? 'Comentários desativados: publique as regras novas do Firestore.' : 'Não consegui carregar. Toque para tentar de novo.'}</span></span></button>`;
+  }
+}
+addEventListener('comentarios-prontos', mostrarComentariosJogo);
+addEventListener('perfil-pronto', mostrarComentariosJogo);
+setTimeout(() => {
+  const c = $('#caixa-comentarios');
+  if (c && !window.fbComentarios)
+    c.innerHTML = `<button class="com-aba" type="button" data-acao="com-abrir" data-v="${h(c.dataset.jogo)}" aria-haspopup="dialog"><span class="com-aba-topo">Comentários</span><span class="com-aba-previa"><span>Não consegui carregar. Toque para tentar de novo.</span></span></button>`;
+}, 10000);
+
+function itemComentarioHtml(c) {
+  const apagar = dono() || (usuario && c.uid === usuario.uid);
+  return `<article class="com-item">${avatarComentarioHtml(c)}<div class="com-corpo">
+    <div class="com-meta"><b>${h(autorComentario(c))}</b>${c.criadoMs ? `<small>${haQuanto(c.criadoMs)}</small>` : ''}</div>
+    <p class="com-texto">${h(c.texto || '')}</p>
+    ${apagar ? `<div class="com-acoes"><button class="btn peq perigo" type="button" data-acao="com-apagar" data-v="${h(c.id)}">Apagar</button></div>` : ''}
+    </div></article>`;
+}
+function desenharFolhaComentarios() {
+  const veu = $('#com-veu');
+  if (!veu || !folhaComentarios) return;
+  const lista =
+    comentariosJogo?.jogo === folhaComentarios.jogo ? comentariosJogo.lista : null;
+  const meuNome = meuHandle || nomeDe(usuario?.uid) || 'Jogador';
+  const meuPerfil = usuario ? perfisComentarios.get(usuario.uid) : null;
+  const minhaFoto = imgOk(meuPerfil?.avatar);
+  veu.innerHTML = `<div class="com-folha" role="dialog" aria-modal="true" aria-label="Comentários">
+    <span class="com-folha-alca" aria-hidden="true"></span>
+    <div class="com-folha-topo"><h2>Comentários</h2>${lista ? `<small>${totalComentariosTxt(lista.length)}</small>` : ''}
+      <button class="com-folha-x" type="button" data-acao="com-fechar" aria-label="Fechar comentários">×</button></div>
+    <div class="com-folha-lista" id="com-folha-lista">${
+      lista === null
+        ? '<div class="vazio">Carregando...</div>'
+        : lista.length
+          ? lista.map(itemComentarioHtml).join('')
+          : '<div class="vazio">Nenhum comentário ainda. Seja o primeiro!</div>'
+    }</div>
+    <div class="com-folha-rodape">${
+      usuario
+        ? `<span class="com-avatar" aria-hidden="true">${minhaFoto ? `<img src="${minhaFoto}" alt="" onerror="this.remove()">` : h([...meuNome.replace(/^@/, '')][0].toUpperCase())}</span>
+      <input id="com-novo" maxlength="300" placeholder="Adicione um comentário..." aria-label="Adicione um comentário" autocomplete="off" enterkeyhint="send">
+      <button class="btn cheio peq" type="button" data-acao="com-publicar">Comentar</button>`
+        : '<span class="com-folha-entrar"><span>Entre para comentar.</span><a class="btn peq" href="#entrar" data-acao="com-fechar">Entrar ou criar conta</a></span>'
+    }</div></div>`;
+  const campo = $('#com-novo');
+  if (campo)
+    campo.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        acoesFicha['com-publicar']?.(null, campo);
+      }
+    });
+}
+async function abrirFolhaComentarios(jogo, botao) {
+  fecharFolhaComentarios(true);
+  folhaComentarios = { jogo, voltarPara: botao || null };
+  const veu = document.createElement('div');
+  veu.className = 'com-folha-veu';
+  veu.id = 'com-veu';
+  veu.addEventListener('click', e => {
+    if (e.target === veu) fecharFolhaComentarios();
+  });
+  document.body.appendChild(veu);
+  document.body.classList.add('com-aberto');
+  desenharFolhaComentarios();
+  if (usuario && window.fbPerfil && !perfisComentarios.has(usuario.uid)) {
+    try {
+      perfisComentarios.set(usuario.uid, (await window.fbPerfil.ler(usuario.uid)) || null);
+    } catch {
+      perfisComentarios.set(usuario.uid, null);
+    }
+    desenharFolhaComentarios();
+  }
+  await mostrarComentariosJogo(); // recarrega e redesenha a folha com a lista
+  ($('#com-novo') || $('.com-folha-x', veu))?.focus({ preventScroll: true });
+}
+function fecharFolhaComentarios(semVoltarFoco) {
+  $('#com-veu')?.remove();
+  document.body.classList.remove('com-aberto');
+  const voltar = folhaComentarios?.voltarPara;
+  folhaComentarios = null;
+  if (!semVoltarFoco && voltar?.isConnected) voltar.focus({ preventScroll: true });
+}
+
 /* ===== Atualizações: novidades grátis postadas pelo criador do jogo ===== */
 const AT_MAX_TEXTO = 1000;
 async function mostrarAtualizacoes() {
@@ -9048,6 +9382,67 @@ const acoesFicha = {
       console.warn(e);
       b.disabled = false;
       recado('Não consegui tirar sua escolha.', true);
+    }
+  },
+  /* comentários estilo YouTube */
+  'com-abrir': (jogo, b) => abrirFolhaComentarios(jogo, b),
+  'com-fechar': () => fecharFolhaComentarios(),
+  'com-publicar': async (_, b) => {
+    const campo = $('#com-novo');
+    if (!usuario || !window.fbComentarios || !campo || !folhaComentarios) return;
+    const textoBruto = campo.value.trim().slice(0, 300);
+    if (!textoBruto) return recado('Escreva o comentário.', true);
+    const jogo = folhaComentarios.jogo;
+    if (b && b.tagName === 'BUTTON') b.disabled = true;
+    campo.disabled = true;
+    try {
+      let nome = '';
+      try {
+        const p = await window.fbPerfil?.ler(usuario.uid);
+        if (p) perfisComentarios.set(usuario.uid, p);
+        nome = texto(p?.nome, 80) || texto(p?.usuario, 80) || '';
+      } catch {}
+      if (!nome) nome = texto(meuHandle, 80) || 'Jogador';
+      await window.fbComentarios.criar({
+        jogoId: chaveComentarios(jogo),
+        uid: usuario.uid,
+        nome,
+        texto: textoBruto
+      });
+      recado('Comentário publicado!');
+      await mostrarComentariosJogo();
+      const lista = $('#com-folha-lista');
+      if (lista) lista.scrollTop = 0;
+      $('#com-novo')?.focus({ preventScroll: true });
+    } catch (e) {
+      console.warn(e);
+      campo.disabled = false;
+      if (b && b.tagName === 'BUTTON') b.disabled = false;
+      recado(
+        e?.code === 'permission-denied'
+          ? 'O Firebase recusou. O dono precisa publicar as regras novas do Firestore.'
+          : 'Não consegui publicar o comentário.',
+        true
+      );
+    }
+  },
+  'com-apagar': async (id, b) => {
+    if (!usuario || !window.fbComentarios) return;
+    if (confirmar(b, 'Apagar?')) return;
+    b.disabled = true;
+    try {
+      await window.fbComentarios.apagar(id);
+      recado('Comentário apagado');
+      await mostrarComentariosJogo();
+    } catch (e) {
+      console.warn(e);
+      b.disabled = false;
+      recado(
+        e?.code === 'permission-denied'
+          ? 'Só o autor ou o dono apaga este comentário.'
+          : 'Não consegui apagar.',
+        true
+      );
     }
   },
   rolar: v => {
@@ -10189,6 +10584,7 @@ function ligar() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      fecharFolhaComentarios();
       acoes['fechar-luz']();
       acoes['fechar-menu']();
     }
@@ -12705,7 +13101,6 @@ function ligarLogin() {
     }
     if (u && !mesmaConta) {
       tourNovo(u);
-      registrarConviteSeHouver(u);
       presentearCofundador(u);
     } // conta nova: mostra a introdução uma vez e registra o convite
     if (mesmaConta) return; // nada mudou: não redesenha por cima do que está sendo digitado
@@ -13534,7 +13929,6 @@ async function carregarCompras() {
       ['biblioteca', 'meus-downloads', 'carteira'].includes(r))
   )
     desenhar();
-  if (compras.size) completarMissao('comprar-primeiro');
 }
 addEventListener('notas-prontas', () => {
   carregarLoja();
@@ -15838,8 +16232,7 @@ function pintarPerfil() {
   <div id="perfil-criador"></div>
   ${
     meu
-      ? `<section class="bloco" id="caixa-missoes"><h3>Missões</h3><div id="lista-missoes"><p class="dica-vazia">Carregando missões...</p></div></section>
-  <section class="bloco" id="caixa-convite"><h3>Convidar amigos</h3><p class="dica-vazia">Convide amigos e ganhe molduras raras.</p><div class="campo"><input id="link-convite" readonly value="${h(linkConvite())}" aria-label="Seu link de convite" onclick="this.select()"></div><div class="acoes"><button class="btn" data-acao="copiar-convite">Copiar link</button><button class="btn cheio" data-acao="compartilhar-convite">Compartilhar</button></div></section>
+      ? `<section class="bloco" id="caixa-molduras"><h3>Minhas molduras e capas</h3><div id="lista-molduras"><p class="dica-vazia">Carregando...</p></div></section>
   <section class="bloco" id="caixa-afiliado"><h3>Afiliados</h3><div id="afiliado-conteudo"><p class="dica-vazia">Carregando...</p></div></section>
   <section class="bloco" id="caixa-loja-itens"><h3>Meus itens da loja</h3><div id="lista-loja-itens"><p class="dica-vazia">Carregando itens...</p></div></section>`
       : ''
@@ -15855,7 +16248,7 @@ function pintarPerfil() {
     <p class="rasc-estado" id="perfil-msg" role="status"></p></form>`
       : ''
   }`;
-  queueMicrotask(() => carregarMissoes());
+  queueMicrotask(() => carregarMoldurasGanhas());
   queueMicrotask(() => carregarLojaItensPerfil());
   queueMicrotask(() => carregarAfiliado());
   queueMicrotask(() => carregarPerfilCriador(uid));
@@ -16703,7 +17096,6 @@ async function enviarJogo() {
     await etapa('mandar para análise', () => window.fbEnvios.submeter(id));
     envio = envioVazio();
     recado('Enviado! O jogo aparece no site depois que o ADM liberar.');
-    completarMissao('publicar-primeiro');
   } catch (erro) {
     if (agora.cancelado || usuario?.uid !== conta) {
       avisoEnvio = 'Envio cancelado.';
@@ -17465,10 +17857,11 @@ Object.assign(acoes, {
   }
 });
 
-/* ===== MISSÕES E RECOMPENSAS =====
-   Molduras raras para o avatar e capa personalizada. O progresso fica na
-   coleção 'missoes/{uid}' (nunca no perfil). Convites em 'convites/{uid}'. */
-/* ===== 17. MISSÕES, CONVITES E LOJA DA LOÝSE ===== */
+/* ===== MOLDURAS E CAPAS JÁ GANHAS =====
+   As missões foram retiradas (2026-12-11): ninguém ganha recompensa nova.
+   O catálogo abaixo fica só para reconhecer o que a pessoa já ganhou e
+   deixar equipar/tirar. O progresso antigo fica na coleção 'missoes/{uid}'. */
+/* ===== 17. MOLDURAS, CAPAS E LOJA DA LOÝSE ===== */
 
 const MISSOES = [
   {
@@ -17542,11 +17935,7 @@ const RAR_CLASSE = {
 };
 const nomeRecompensa = r =>
   r.tipo === 'moldura' ? MOLDURAS[r.id]?.nome || 'Moldura' : CAPAS[r.id]?.nome || 'Capa';
-const linkConvite = () =>
-  'https://lonely-labs.github.io/LONELY.exe/#convite-' + (usuario?.uid || '');
 const cacheMissoes = new Map();
-let missoesVerificando = false,
-  meusConvites = 0;
 async function lerMissoes(uid) {
   if (cacheMissoes.has(uid)) return cacheMissoes.get(uid);
   const p = window.fbMissoes ? await window.fbMissoes.ler(uid).catch(() => null) : null;
@@ -17568,98 +17957,14 @@ function recompensasDesbloqueadas(prog) {
   }
   return out;
 }
-async function completarMissao(id) {
-  if (!usuario || !window.fbMissoes) return false;
-  const prog = await lerMissoes(usuario.uid);
-  if (prog?.concluidas?.includes(id)) return false;
-  try {
-    await window.fbMissoes.completar(usuario.uid, id);
-  } catch (e) {
-    console.warn(e);
-    return false;
-  }
-  cacheMissoes.set(usuario.uid, {
-    ...(prog || {}),
-    concluidas: [...(prog?.concluidas || []), id],
-    moldura: prog?.moldura ?? null,
-    capa: prog?.capa ?? null
-  });
-  const m = MISSOES.find(x => x.id === id);
-  if (m) {
-    recado(
-      'Missão concluída: ' +
-        m.titulo +
-        ' — você ganhou ' +
-        m.recompensa.map(nomeRecompensa).join(' e ') +
-        '!'
-    );
-    tocarSom('sucesso');
-    if (!semEfeitos()) confeteEm(document.querySelector('#caixa-missoes') || document.body);
-  }
-  if (rotaAtual().startsWith('perfil-')) carregarMissoes();
-  return true;
-}
-async function verificarMissoes() {
-  if (!usuario || missoesVerificando || !window.fbMissoes) return;
-  missoesVerificando = true;
-  try {
-    const uid = usuario.uid,
-      prog = await lerMissoes(uid);
-    const feitas = new Set(prog?.concluidas || []),
-      falta = [];
-    if (
-      !feitas.has('baixar-primeiro') &&
-      (baixadosDaConta(uid).length || lista_('historico').length)
-    )
-      falta.push('baixar-primeiro');
-    if (
-      !feitas.has('publicar-primeiro') &&
-      dados().jogos.some(j => j.comunidade && j.autor === uid)
-    )
-      falta.push('publicar-primeiro');
-    if (!feitas.has('comprar-primeiro') && compras.size) falta.push('comprar-primeiro');
-    if (window.fbConvites) {
-      meusConvites = await window.fbConvites.contar(uid).catch(() => 0);
-      for (const m of MISSOES.filter(x => x.alvo))
-        if (!feitas.has(m.id) && meusConvites >= m.alvo) falta.push(m.id);
-    }
-    for (const id of falta) await completarMissao(id);
-  } catch (e) {
-    console.warn(e);
-  }
-  missoesVerificando = false;
-}
-// registra o convite uma única vez, no primeiro login da conta recém-criada
-async function registrarConviteSeHouver(u) {
-  try {
-    const codigo = guardado('convite');
-    if (!codigo || !window.fbConvites || !u?.metadata) return;
-    const criacao = new Date(u.metadata.creationTime).getTime(),
-      ultimoLogin = new Date(u.metadata.lastSignInTime).getTime();
-    if (isNaN(criacao) || isNaN(ultimoLogin)) return;
-    if (Date.now() - criacao > 24 * 3600e3 || Math.abs(ultimoLogin - criacao) > 5 * 60e3) return;
-    if (codigo === u.uid) {
-      guardar('convite', '');
-      return;
-    }
-    if (await window.fbConvites.ler(u.uid).catch(() => null)) {
-      guardar('convite', '');
-      return;
-    }
-    await window.fbConvites.registrar(u.uid, codigo);
-    guardar('convite', '');
-  } catch (e) {
-    console.warn(e);
-  }
-}
-async function carregarMissoes() {
-  const caixa = $('#lista-missoes');
-  if (!caixa || !perfilAberto) return;
-  const uid = perfilAberto.uid,
+async function carregarMoldurasGanhas() {
+  if (!perfilAberto) return;
+  const secao = $('#caixa-molduras'),
+    caixa = $('#lista-molduras'),
+    uid = perfilAberto.uid,
     meu = usuario?.uid === uid;
   try {
     const prog = await lerMissoes(uid);
-    if (!caixa.isConnected) return;
     const av = document.querySelector('.avatar3d>div'),
       capa = document.querySelector('.perfil-capa');
     if (av) {
@@ -17670,38 +17975,36 @@ async function carregarMissoes() {
       capa.classList.remove('capa-rara', 'capa-lendaria');
       if (prog?.capa) capa.classList.add('capa-' + prog.capa);
     }
-    if (!meu) return;
-    if (window.fbConvites)
-      meusConvites = await window.fbConvites.contar(uid).catch(() => meusConvites);
+    if (!meu || !caixa) return;
     if (!caixa.isConnected) return;
-    const feitas = new Set(prog?.concluidas || []);
-    caixa.innerHTML = MISSOES.map(m => {
-      const feito = feitas.has(m.id);
-      const progTxt = feito
-        ? 'Concluída'
-        : m.alvo
-          ? `${Math.min(meusConvites, m.alvo)}/${m.alvo} amigos`
-          : m.dica;
-      const botoes = feito
-        ? m.recompensa
-            .map(r => {
-              const equipado = r.tipo === 'moldura' ? prog?.moldura === r.id : prog?.capa === r.id;
-              return `<button class="btn peq${equipado ? '' : ' cheio'}" data-acao="equipar-${r.tipo}" data-v="${h(r.id)}">${equipado ? 'Tirar' : 'Equipar'}</button>`;
-            })
-            .join('')
-        : '';
-      const rec = m.recompensa
-        .map(
-          r =>
-            `<span class="m-rec ${RAR_CLASSE[(r.tipo === 'moldura' ? MOLDURAS[r.id] : CAPAS[r.id])?.raridade]}">${h(nomeRecompensa(r))}</span>`
-        )
-        .join(' ');
-      return `<div class="missao-item"><div class="m-nome"><b>${feito ? '✓ ' : ''}${h(m.titulo)}</b><small>${h(progTxt)} · ${rec}</small></div><div class="acoes">${botoes}</div></div>`;
-    }).join('');
+    // só o que a pessoa já ganhou (missões antigas) — sem missão nova para fazer
+    const ganhas = [],
+      vistas = new Set();
+    const juntar = (tipo, id) => {
+      const chave = tipo + ':' + id;
+      if (vistas.has(chave)) return;
+      vistas.add(chave);
+      ganhas.push({ tipo, id });
+    };
+    for (const id of prog?.molduras || []) if (MOLDURAS[id]) juntar('moldura', id);
+    for (const id of prog?.capas || []) if (CAPAS[id]) juntar('capa', id);
+    for (const m of MISSOES)
+      if (prog?.concluidas?.includes(m.id)) for (const r of m.recompensa) juntar(r.tipo, r.id);
+    if (!ganhas.length) {
+      secao?.remove(); // nada ganho: a seção some, sem caixa vazia
+      return;
+    }
+    caixa.innerHTML = ganhas
+      .map(r => {
+        const equipado = r.tipo === 'moldura' ? prog?.moldura === r.id : prog?.capa === r.id;
+        const raridade = (r.tipo === 'moldura' ? MOLDURAS[r.id] : CAPAS[r.id])?.raridade;
+        return `<div class="missao-item"><div class="m-nome"><b>${h(nomeRecompensa(r))}</b><small><span class="m-rec ${RAR_CLASSE[raridade]}">${h(raridade || '')}</span></small></div><div class="acoes"><button class="btn peq${equipado ? '' : ' cheio'}" data-acao="equipar-${r.tipo}" data-v="${h(r.id)}">${equipado ? 'Tirar' : 'Equipar'}</button></div></div>`;
+      })
+      .join('');
   } catch (e) {
     console.warn(e);
-    if (caixa.isConnected)
-      caixa.innerHTML = '<p class="dica-vazia">Não consegui carregar as missões.</p>';
+    if (caixa?.isConnected)
+      caixa.innerHTML = '<p class="dica-vazia">Não consegui carregar suas molduras.</p>';
   }
 }
 Object.assign(acoes, {
@@ -17728,13 +18031,13 @@ Object.assign(acoes, {
       const novo = prog?.moldura === v ? null : v;
       await window.fbMissoes.equipar(usuario.uid, 'moldura', novo);
       cacheMissoes.set(usuario.uid, { ...(prog || { concluidas: [] }), moldura: novo });
-      carregarMissoes();
+      carregarMoldurasGanhas();
       recado(novo ? nomeMoldura(v) + ' equipada!' : 'Moldura retirada.');
     } catch (e) {
       console.warn(e);
       recado(
         e?.code === 'permission-denied'
-          ? 'As missões ainda não foram ativadas. Publique as regras novas do Firestore.'
+          ? 'O Firebase recusou. O dono precisa publicar as regras novas do Firestore.'
           : 'Não consegui trocar a moldura.',
         true
       );
@@ -17753,13 +18056,13 @@ Object.assign(acoes, {
       const novo = prog?.capa === v ? null : v;
       await window.fbMissoes.equipar(usuario.uid, 'capa', novo);
       cacheMissoes.set(usuario.uid, { ...(prog || { concluidas: [] }), capa: novo });
-      carregarMissoes();
+      carregarMoldurasGanhas();
       recado(novo ? nomeCapa(v) + ' equipada!' : 'Capa retirada.');
     } catch (e) {
       console.warn(e);
       recado(
         e?.code === 'permission-denied'
-          ? 'As missões ainda não foram ativadas. Publique as regras novas do Firestore.'
+          ? 'O Firebase recusou. O dono precisa publicar as regras novas do Firestore.'
           : 'Não consegui trocar a capa.',
         true
       );
@@ -17767,32 +18070,6 @@ Object.assign(acoes, {
       b.disabled = false;
     }
   },
-  'copiar-convite': async () => {
-    const link = linkConvite();
-    try {
-      await navigator.clipboard.writeText(link);
-      recado('Link copiado!');
-    } catch {
-      const c = $('#link-convite');
-      if (c) {
-        c.focus();
-        c.select();
-      }
-      recado('Selecione o link e copie.');
-    }
-  },
-  'compartilhar-convite': async () => {
-    const link = linkConvite();
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'Lonely.exe',
-          text: 'Entra no Lonely.exe, a loja de jogos para Windows!',
-          url: link
-        });
-      } catch {}
-    } else acoes['copiar-convite']();
-  }
 });
 
 /* ===== Loja da Loýse: voz, loja, compras e painel do admin ===== */
@@ -20792,7 +21069,6 @@ function contaMudou() {
   sincronizarBiblioteca();
   if (dono()) contarPendentes();
   else marcarPendentes(0);
-  verificarMissoes();
 }
 // se o Firebase não responder, a página do jogo para de mostrar "Carregando"
 setTimeout(() => {
@@ -20820,7 +21096,6 @@ Object.assign(acoes, {
         JSON.stringify([v, ...baixadosDaConta(usuario.uid).filter(x => x !== v)].slice(0, 200))
       );
       marcarBiblioteca();
-      completarMissao('baixar-primeiro');
     }
   },
   status: (v, b) => {
