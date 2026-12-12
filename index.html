@@ -78,6 +78,19 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, query, where, limit, orderBy, addDoc, serverTimestamp, Timestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
   const db = getFirestore(getApp());
+  // Cache de leituras (cota gratis do Firestore): memoria + aparelho com validade.
+  window.__cacheLeitura = window.__cacheLeitura || {};
+  window.__comCache = async (chave, ttl, buscarFn, local) => {
+    const agora = Date.now(), c = window.__cacheLeitura[chave];
+    if (c && agora - c.em < ttl) return c.dados;
+    if (local) { try { const l = JSON.parse(localStorage.getItem('lx:cache:' + chave) || 'null'); if (l && agora - l.em < ttl) { window.__cacheLeitura[chave] = l; return l.dados; } } catch {} }
+    const dados = await buscarFn();
+    window.__cacheLeitura[chave] = { em: agora, dados };
+    if (local) { try { localStorage.setItem('lx:cache:' + chave, JSON.stringify({ em: agora, dados })); } catch {} }
+    return dados;
+  };
+  window.__limparCache = chave => { delete window.__cacheLeitura[chave]; try { localStorage.removeItem('lx:cache:' + chave); } catch {} };
+  const comCache = window.__comCache, limparCache = window.__limparCache;
   window.fbAvaliacoesAudio = {
     // todas as escolhas de um jogo (para contar o destaque)
     listar: async jogo => (await getDocs(query(collection(db, 'avaliacoes-audio'), where('jogoId', '==', jogo), limit(500)))).docs.map(d => { const x = d.data(); return { ...x, id: d.id, criadoMs: x.criadoEm?.toMillis?.() || 0 }; }),
@@ -102,15 +115,15 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   const falta = codigo => Object.assign(new Error(codigo), { code: codigo });
   const col = (n, id) => doc(db, n, id);
   window.fbLoja = {
-    config: async () => (await getDoc(col('config', 'loja'))).data() || null,
-    salvarConfig: c => setDoc(col('config', 'loja'), c, { merge: true }),
+    config: () => comCache('config', 600000, async () => (await getDoc(col('config', 'loja'))).data() || null, true),
+    salvarConfig: async c => { await setDoc(col('config', 'loja'), c, { merge: true }); limparCache('config'); },
     link: async jogo => (await getDoc(col('protegidos', jogo))).data()?.link || '',
     guardarLink: (jogo, link, dono, preco) => setDoc(col('protegidos', jogo), { link, dono, ...(preco ? { preco } : {}) }),
     guardarPreco: (jogo, preco) => updateDoc(col('protegidos', jogo), { preco }),
     apagarLink: jogo => deleteDoc(col('protegidos', jogo)),
     // comprador
-    minhasCompras: uid => buscar('compras', where('uid', '==', uid)),
-    meusPedidos: uid => buscarOrd('vendas', 'criadoEm', 200, where('comprador', '==', uid)),
+    minhasCompras: uid => comCache('compras:' + uid, 120000, () => buscar('compras', where('uid', '==', uid))),
+    meusPedidos: uid => comCache('pedidos:' + uid, 120000, () => buscarOrd('vendas', 'criadoEm', 200, where('comprador', '==', uid))),
     pedir: async d => { const r = doc(collection(db, 'vendas')); await setDoc(r, { ...d, estado: 'aguardando', criadoEm: serverTimestamp() }); return r.id; },
     // quem vende
     minhasVendas: uid => buscarOrd('vendas', 'criadoEm', 500, where('vendedor', '==', uid)),
@@ -122,20 +135,20 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     salvarRecebimento: (uid, d) => setDoc(col('recebimento', uid), { chave: d.chave, nome: d.nome }),
     // produtos digitais, afiliados, patrocínios e cupons (Fase 2/3).
     // A cobrança e a liberação são do servidor (Worker); o site só lê e cadastra.
-    produtos: () => buscar('produtos-digitais', where('ativo', '==', true), limit(100)),
+    produtos: () => comCache('produtos', 300000, () => buscar('produtos-digitais', where('ativo', '==', true), limit(100))),
     criarProduto: d => addDoc(collection(db, 'produtos-digitais'), { ...d, ativo: true, criadoEm: serverTimestamp() }),
     afiliado: async uid => (await getDoc(col('afiliados', uid))).data() || null,
     salvarAfiliado: (uid, codigo) => setDoc(col('afiliados', uid), { codigo, criadoEm: serverTimestamp() }, { merge: true }),
     afiliadoVendas: uid => buscar('afiliado-vendas', where('afiliadoUid', '==', uid), limit(100)),
     afiliadoCliques: async uid => (await getDocs(query(collection(db, 'afiliado-cliques'), where('afiliadoUid', '==', uid), limit(500)))).docs.length,
-    patrociniosAtivos: () => buscar('patrocinios', where('estado', '==', 'ativo'), limit(100)),
+    patrociniosAtivos: () => comCache('patrocinios', 300000, () => buscar('patrocinios', where('estado', '==', 'ativo'), limit(100))),
     guardarPromo: (chave, promo, comunidade) => updateDoc(col(comunidade ? 'envios' : 'protegidos', chave), promo),
     // criarCupom sem criadoEm: as regras de /cupons não aceitam esse campo (hasOnly).
     criarCupom: (codigo, d) => setDoc(col('cupons', codigo), { codigo, ...d, usados: 0 }),
     cupons: () => buscar('cupons', limit(100)),
     cupomAtivo: (codigo, ativo) => updateDoc(col('cupons', codigo), { ativo }),
-    notificacoes: uid => buscarOrd('notificacoes/' + uid + '/itens', 'criadoEm', 100),
-    notificacaoLida: (uid, id) => updateDoc(doc(db, 'notificacoes', uid, 'itens', id), { lida: true }),
+    notificacoes: uid => comCache('notifs:' + uid, 120000, () => buscarOrd('notificacoes/' + uid + '/itens', 'criadoEm', 100)),
+    notificacaoLida: async (uid, id) => { await updateDoc(doc(db, 'notificacoes', uid, 'itens', id), { lida: true }); limparCache('notifs:' + uid); },
     denunciar: d => addDoc(collection(db, 'denuncias'), { ...d, criadoEm: serverTimestamp() }),
     denuncias: () => buscarOrd('denuncias', 'criadoEm', 100),
     denunciaApagar: id => deleteDoc(col('denuncias', id)),
@@ -224,10 +237,10 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
       catch { return (await getDocs(query(collection(db, 'atualizacoes'), where('jogoId', '==', jogo), limit(100)))).docs.map(lido).sort(porData); }
     },
     // as mais recentes de todos os jogos (para a seção Novidades e os selos)
-    recentes: async (n = 20) => {
+    recentes: (n = 20) => comCache('novidades:' + n, 300000, async () => {
       try { return (await getDocs(query(collection(db, 'atualizacoes'), orderBy('criadoEm', 'desc'), limit(n)))).docs.map(lido); }
       catch { return (await getDocs(query(collection(db, 'atualizacoes'), limit(n)))).docs.map(lido).sort(porData); }
-    },
+    }),
     criar: d => addDoc(collection(db, 'atualizacoes'), { ...d, criadoEm: serverTimestamp() }),
     apagar: id => deleteDoc(doc(db, 'atualizacoes', id))
   };
@@ -267,7 +280,7 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     downloads: async jogo => (await getDoc(doc(db, 'estatisticas', jogo))).data()?.downloads || 0,
     contarDownload: jogo => setDoc(doc(db, 'estatisticas', jogo), { downloads: increment(1) }, { merge: true }),
     // visitas do site (0 quando não há dado)
-    visitas: async () => (await getDoc(doc(db, 'estatisticas', 'site'))).data()?.visitas || 0,
+    visitas: () => comCache('visitas', 1800000, async () => (await getDoc(doc(db, 'estatisticas', 'site'))).data()?.visitas || 0, true),
     contarVisita: () => setDoc(doc(db, 'estatisticas', 'site'), { visitas: increment(1) }, { merge: true })
   };
   dispatchEvent(new Event('estatisticas-prontas'));
@@ -314,13 +327,13 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   const ordemItens = (a, b) => ({ capa: 0, moldura: 1, voz: 2, figurinha: 3 }[a.tipo] ?? 4) - ({ capa: 0, moldura: 1, voz: 2, figurinha: 3 }[b.tipo] ?? 4) || (a.preco || 0) - (b.preco || 0) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
   window.fbLojaLoyse = {
     // só os ativos, para a loja (sem índice composto: ordena na memória)
-    listar: async () => {
+    listar: () => comCache('loja-itens', 600000, async () => {
       try { return (await getDocs(query(collection(db, 'loja-itens'), where('ativo', '==', true), limit(500)))).docs.map(lido).sort(ordemItens); }
       catch { return (await getDocs(query(collection(db, 'loja-itens'), limit(500)))).docs.map(lido).filter(x => x.ativo !== false).sort(ordemItens); }
-    },
+    }, true),
     // todos, para o painel do admin
     listarTodas: async () => (await getDocs(query(collection(db, 'loja-itens'), limit(500)))).docs.map(lido).sort(ordemItens),
-    minhas: async uid => (await getDocs(query(collection(db, 'loja-compras'), where('uid', '==', uid), limit(200)))).docs.map(lido),
+    minhas: uid => comCache('meus-audios:' + uid, 120000, async () => (await getDocs(query(collection(db, 'loja-compras'), where('uid', '==', uid), limit(200)))).docs.map(lido)),
     criar: d => addDoc(collection(db, 'loja-itens'), { ...d, criadoEm: serverTimestamp() }),
     atualizar: (id, d) => updateDoc(doc(db, 'loja-itens', id), d),
     apagar: id => deleteDoc(doc(db, 'loja-itens', id)),
@@ -368,11 +381,11 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     // selo de co-fundador: marca a conta nova (merge: não apaga o perfil)
     cofundador: uid => setDoc(doc(db, 'usuarios', uid), { cofundador: true, cofundadorEm: serverTimestamp() }, { merge: true }),
     // contas novas (co-fundadoras), mais recentes primeiro
-    cofundadores: async () => {
+    cofundadores: () => window.__comCache('cofundadores', 1800000, async () => {
       const ler = d => { const x = d.data(); return { ...x, id: d.id, cofundadorMs: x.cofundadorEm?.toMillis?.() || x.atualizadoEm?.toMillis?.() || 0 }; };
       try { return (await getDocs(query(collection(db, 'usuarios'), where('cofundador', '==', true), orderBy('cofundadorEm', 'desc'), limit(50)))).docs.map(ler); }
       catch { return (await getDocs(query(collection(db, 'usuarios'), where('cofundador', '==', true), limit(50)))).docs.map(ler).sort((a, b) => b.cofundadorMs - a.cofundadorMs); }
-    },
+    }, true),
     enviar: async (uid, tipo, arquivo) => {
       const alvo = ref(arquivos, `usuarios/${uid}/${tipo}-${Date.now()}`);
       arquivos.maxUploadRetryTime = 20000; // sem Storage ativado, desiste logo em vez de ficar tentando
@@ -505,14 +518,14 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   };
 
   window.fbEnvios = {
-    publicados: () => buscar(where('estado', '==', 'aprovado'), limit(200)),
+    publicados: () => window.__comCache('comunidade', 300000, () => buscar(where('estado', '==', 'aprovado'), limit(200)), true),
     meus: uid => buscar(where('autor', '==', uid)),
     porEstado: estado => buscar(where('estado', '==', estado), limit(100)),
     criar: (id, d) => setDoc(registro(id), { ...d, criadoEm: serverTimestamp() }),
     guardarImagens: (id, lista) => setDoc(telas(id), { lista }),
     imagens: async id => (await getDoc(telas(id))).data()?.lista || [],
     submeter: id => updateDoc(registro(id), { estado: 'pendente', enviadoEm: serverTimestamp() }),
-    aprovar: (id, versao, selos) => updateDoc(registro(id), { estado: 'aprovado', motivo: '', versaoAprovada: versao, selos, analisadoEm: serverTimestamp() }),
+    aprovar: async (id, versao, selos) => { await updateDoc(registro(id), { estado: 'aprovado', motivo: '', versaoAprovada: versao, selos, analisadoEm: serverTimestamp() }); window.__limparCache('comunidade'); },
     recusar: (id, motivo) => updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }),
     apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); },
     
