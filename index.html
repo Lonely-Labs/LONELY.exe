@@ -526,8 +526,8 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
     imagens: async id => (await getDoc(telas(id))).data()?.lista || [],
     submeter: id => updateDoc(registro(id), { estado: 'pendente', enviadoEm: serverTimestamp() }),
     aprovar: async (id, versao, selos) => { await updateDoc(registro(id), { estado: 'aprovado', motivo: '', versaoAprovada: versao, selos, analisadoEm: serverTimestamp() }); window.__limparCache('comunidade'); },
-    recusar: (id, motivo) => updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }),
-    apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); },
+    recusar: async (id, motivo) => { await updateDoc(registro(id), { estado: 'recusado', motivo, analisadoEm: serverTimestamp() }); window.__limparCache('comunidade'); },
+    apagar: async id => { await deleteDoc(telas(id)); await deleteDoc(registro(id)); window.__limparCache('comunidade'); },
     
     // ENVIO DIRETO PRO BACKBLAZE: PUT único até 100 MB; acima disso, em partes de 100 MB
     // (multipart do B2), com pausa de verdade, retomada e até 3 tentativas por parte.
@@ -17163,7 +17163,7 @@ function analiseHtml() {
       : '';
   return `<div class="acoes"><button class="btn peq" data-acao="ap-atualizar">Atualizar lista</button></div>
   ${analise.pendente.length ? analise.pendente.map(cartaAnalise).join('') : '<div class="vazio">Nenhum jogo esperando aprovação.</div>'}
-  ${resto(analise.aprovado, 'No ar', m => `<button class="btn peq" data-acao="ap-retirar" data-v="${h(m.id)}">Tirar do ar</button>`)}
+  ${analise.aprovado.length ? resto(analise.aprovado, 'No ar', m => `<button class="btn peq" data-acao="ap-retirar" data-v="${h(m.id)}">Tirar do ar</button>`) : '<h3 class="sub-analise">No ar</h3><div class="vazio">Nenhum jogo publicado no momento.</div>'}
   ${analise.aprovado.length ? '<small class="dica-analise">Tirar do ar bloqueia novos downloads. Para apagar o arquivo, exclua aqui e no painel do Backblaze.</small>' : ''}
   ${resto(analise.recusado, 'Recusados', () => '')}`;
 }
