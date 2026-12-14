@@ -7826,7 +7826,7 @@ function menu(rota) {
     ...(dono() ? [] : [['enviar', 'enviar', 'Enviar jogo']]),
     ['carteira', 'carteira', 'Carteira'],
     ['favoritos', 'estrela', 'Favoritos'],
-    ['biblioteca', 'baixar', 'Biblioteca'],
+    ['biblioteca', 'baixar', 'Biblioteca'], ['lancador', 'foguete', 'Lançador'],
     ['loja', 'sacola', 'Loja da Loýse'],
     ['produtos', 'sacola', 'Produtos'],
     ['ajustes', 'engrenagem', 'Configurações'],
@@ -10508,7 +10508,7 @@ function ligar() {
     { passive: true }
   );
   pintarTopo();
-  addEventListener('hashchange', () => {
+  addEventListener('hashchange', () => { if (location.hash === '#lancador') { location.href = 'lancador.html'; return; }
     const voltou = !!history.state?.visto;
     clearTimeout(esperaPosicao);
     clearTimeout(esperaBusca);
@@ -13544,7 +13544,7 @@ function ligarEtapaB() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) rearmarCarrosselB();
   });
-  addEventListener('hashchange', () => {
+  addEventListener('hashchange', () => { if (location.hash === '#lancador') { location.href = 'lancador.html'; return; }
     requestAnimationFrame(fadeTrocaRotaB);
   });
 }
