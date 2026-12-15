@@ -30,7 +30,7 @@ window.LONELY_DADOS = {
    ],
    "link": "https://github.com/Lonely-Labs/LONELY.exe/releases/download/app-v140/lonely-exe-v140-release.apk",
    "video": "",
-   "versao": "2.0",
+   "versao": "140",
    "versaoCodigo": 140,
    "dev": "Kaique Caldeira",
    "destaque": true,
