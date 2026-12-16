@@ -6,4 +6,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://lonely-labs.github.io/LONELY.exe/sitemap.xml
+Sitemap: https://lonelyexe.com.br/sitemap.xml
