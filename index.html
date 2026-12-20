@@ -124,6 +124,21 @@ sob os termos da GNU General Public License versão 3, como publicada pela FSF.
   window.fbLoja = {
     config: () => comCache('config', 600000, async () => (await getDoc(col('config', 'loja'))).data() || null, true),
     salvarConfig: async c => { await setDoc(col('config', 'loja'), c, { merge: true }); limparCache('config'); },
+    liberarTeste: async (uid, jogo) => {
+      const r = col('compras', uid + '_' + jogo), atual = await getDoc(r);
+      if (atual.exists()) return atual.data();
+      const compra = { uid, jogo, origem: 'adm-teste', em: serverTimestamp() };
+      await setDoc(r, compra);
+      limparCache('compras:' + uid);
+      return compra;
+    },
+    tirarLiberacaoTeste: async (uid, jogo) => {
+      const r = col('compras', uid + '_' + jogo), atual = await getDoc(r);
+      if (!atual.exists() || atual.data().origem !== 'adm-teste') return false;
+      await deleteDoc(r);
+      limparCache('compras:' + uid);
+      return true;
+    },
     link: async jogo => (await getDoc(col('protegidos', jogo))).data()?.link || '',
     guardarLink: (jogo, link, dono, preco) => setDoc(col('protegidos', jogo), { link, dono, ...(preco ? { preco } : {}) }),
     guardarPreco: (jogo, preco) => updateDoc(col('protegidos', jogo), { preco }),
@@ -2132,6 +2147,7 @@ body.com-aberto {
   container-type: size;
 }
 .topo-yt iframe {
+  pointer-events: auto;
   position: absolute;
   left: 50%;
   top: 50%;
@@ -6582,7 +6598,7 @@ body.lo-topo-some .topo {
   </header>
   <main id="tela" tabindex="-1"><div class="esqueleto" role="status" aria-label="Carregando jogos..."><span class="sr-only">Carregando jogos...</span><div class="esq-banner" aria-hidden="true"></div><div class="esq-linha" aria-hidden="true"></div><div class="esq-grade" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div></main>
   <noscript><div class="vazio">O Lonely.exe precisa de JavaScript ativado para carregar os jogos.</div></noscript>
-  <footer class="pe"><span><b>Lonely.exe</b> é um projeto da Lønely Labs.</span><a href="#carteira">Carteira</a><a href="#ajustes">Configurações</a><a href="#privacidade">Privacidade</a></footer>
+  <footer class="pe"><span><b>Lonely.exe</b> é um projeto da Lønely Labs.</span><a href="https://lonelyexe.com.br/lancador.html">Lançador PC</a><a href="#carteira">Carteira</a><a href="#ajustes">Configurações</a><a href="#privacidade">Privacidade</a></footer>
 </div>
 <nav class="abas-baixo" id="abas-baixo" aria-label="Atalhos"></nav>
 <div id="recado" class="recado" role="status" hidden></div>
@@ -7360,7 +7376,7 @@ function topoFundo(j) {
     imgOk(j.capa);
   const camada =
     v?.tipo === 'arquivo'
-      ? `<video class="topo-video" muted loop playsinline preload="metadata"${poster ? ` poster="${poster}"` : ''} src="${h(v.src)}"></video>`
+      ? `<video class="topo-video" playsinline preload="auto"${poster ? ` poster="${poster}"` : ''} src="${h(v.src)}"></video>`
       : v?.tipo === 'yt'
         ? `<div class="topo-yt" data-yt="${v.id}"></div>`
         : '';
@@ -7374,7 +7390,7 @@ function topoFundo(j) {
 let topoObs = null,
   topoVisibilidade = false;
 function ligarTopo() {
-  // liga o vídeo do topo: toca mudo e em loop, pausa fora da tela e respeita "menos efeitos" e economia de dados
+  // liga a gameplay completa do topo: tenta com áudio, pausa fora da tela e respeita "menos efeitos" e economia de dados
   topoObs?.disconnect();
   topoObs = null;
   const topo = $('.topo-jogo.com-video');
@@ -7386,7 +7402,7 @@ function ligarTopo() {
   const ctl = (topo._ctl = {
     quer: !semEfeitos() && navigator.connection?.saveData !== true,
     visivel: true,
-    mudo: true
+    mudo: false
   });
   const botoes = () => {
     bp.innerHTML = ic(ctl.quer ? 'pausa' : 'tocar');
@@ -7405,7 +7421,7 @@ function ligarTopo() {
     if (yt.firstChild) return;
     const id = yt.dataset.yt,
       f = document.createElement('iframe');
-    f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}&playsinline=1&modestbranding=1&rel=0&disablekb=1&iv_load_policy=3&fs=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=0&controls=1&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&fs=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     f.allow = 'autoplay; encrypted-media';
     f.tabIndex = -1;
     f.title = 'Vídeo do jogo';
@@ -7423,7 +7439,16 @@ function ligarTopo() {
       video.muted = ctl.mudo;
       if (tocar && video.getAttribute('src'))
         video.play().catch(() => {
-          ctl.quer = false;
+          if (!ctl.mudo) {
+            ctl.mudo = true;
+            video.muted = true;
+            video.play().catch(() => {
+              ctl.quer = false;
+              botoes();
+            });
+          } else {
+            ctl.quer = false;
+          }
           botoes();
         });
       else video.pause();
@@ -7655,10 +7680,9 @@ const cenaSvg = (
 ) => `<div class="palco3d" data-orbita><svg viewBox="0 0 600 370" aria-hidden="true">
 <ellipse cx="300" cy="330" rx="210" ry="28" fill="#7c3aed" opacity=".35"/>
 <path d="M72 222A228 60 0 0 1 528 222" fill="none" stroke="#b673ff" stroke-width="3" opacity=".5"/>
-</svg>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
+</svg><div class="siteapp-coroa" aria-hidden="true"><div class="siteapp-coroa-giro"><i></i><i></i><i></i><i></i></div></div>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
 <path d="M528 222A228 60 0 0 1 72 222" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" opacity=".85"/>
-<path d="M264 62 256 22l24 18 20-30 20 30 24-18-8 40z" fill="#c084fc" stroke="#e9d5ff" stroke-width="3" stroke-linejoin="round" transform="rotate(8 300 40)"/>
-<g class="cubinho" data-p="1.3">${cubo(140, 92, 1.3)}</g><g class="cubinho" data-p="1">${cubo(505, 330, 1)}</g><g class="cubinho" data-p=".8">${cubo(430, 66, 0.8)}</g>${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
+${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
 ${lista.map(g => `<a class="satelite" draggable="false" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt="" draggable="false" decoding="async"></a>`).join('')}</div>`;
 
 /* ===== Dados: publicados (jogos.js) + alterações deste navegador ===== */
@@ -7853,7 +7877,7 @@ function menu(rota) {
     lado.innerHTML = `<a class="logo" href="#inicio"><span class="logo-leite">${leite()}</span><span class="marca">Lonely<b>.exe</b></span><small>Lønely Labs</small></a><div style="display:contents"></div>`;
   trocarHtml(
     lado.lastElementChild,
-    `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}${r === 'painel' && pendentes ? `<span class="conta" aria-label="${pendentes} esperando aprovação">${pendentes}</span>` : ''}</a>`).join('')}</nav>
+    `<nav class="nav">${itens.map(([r, i, t]) => `<a href="#${r}" ${atual(r)}>${ic(i)}${t}${r === 'painel' && pendentes ? `<span class="conta" aria-label="${pendentes} esperando aprovação">${pendentes}</span>` : ''}</a>`).join('')}<a href="https://lonelyexe.com.br/lancador.html">${ic('baixar')}Lançador PC</a></nav>
   ${urlOk(configSite?.apoio || cfg.apoio) ? `<div class="caixa apoio">${ic('coroa')}<strong>Apoie o criador</strong><small>Ajude a fazer o próximo jogo</small><a class="btn cheio peq" href="${h(configSite?.apoio || cfg.apoio)}" target="_blank" rel="noopener">Apoiar</a></div>` : ''}
   <div class="rodape-lado">${usuario ? `<div class="quem"><small>${dono() ? 'Conectado como criador' : 'Conectado como'}</small><b id="quem-eu">${h(arrobaEu())}</b><a class="btn peq" href="#perfil-${h(usuario.uid)}">Meu perfil</a><button class="btn peq" data-acao="sair">Sair da conta</button></div>` : ''}<div class="temas"><button data-acao="tema" data-v="light" aria-pressed="${tema === 'light'}" aria-label="Tema claro">${ic('sol')}</button><button data-acao="tema" data-v="dark" aria-pressed="${tema === 'dark'}" aria-label="Tema escuro">${ic('lua')}</button></div>
   <div class="caixa status"><span>${n ? `${n} ${n === 1 ? 'jogo publicado' : 'jogos publicados'}` : 'Em construção'}</span></div></div>`
@@ -8414,52 +8438,20 @@ async function carregarCupons() {
 function abaAdmin() {
   queueMicrotask(carregarAdmin);
   return `<div class="bloco"><h3>Visão geral</h3><p class="dica-vazia">Números do servidor (Mercado Pago + Firebase). O resumo vem do Worker.</p><div class="acoes"><button class="btn peq" data-acao="fin-resumo">Ver resumo do servidor</button><button class="btn peq" data-acao="admin-atualizar">Atualizar</button></div><div id="resumo-servidor"></div></div>
-  <div class="bloco"><h3>Vendas por dia (últimos 14 dias)</h3><div id="grafico-vendas"><p class="dica-vazia">Carregando vendas...</p></div></div>
   <div class="bloco"><h3>Banner da home</h3><p class="dica-vazia">Título e chamada do topo da home. Vazio = texto padrão do site.</p><div class="campos"><div class="campo"><label for="bn-titulo">Título</label><input id="bn-titulo" maxlength="80" autocomplete="off"></div><div class="campo todo"><label for="bn-texto">Chamada</label><input id="bn-texto" maxlength="160" autocomplete="off"></div></div><div class="acoes"><button class="btn cheio peq" data-acao="banner-salvar">Salvar banner</button></div></div>`;
 }
 async function carregarAdmin() {
-  const g = $('#grafico-vendas');
-  if (!g) return;
-  if (!fin || fin.estado !== 'ok') {
-    try {
-      await carregarFinanceiro();
-    } catch {}
-  }
-  if (!fin || fin.estado !== 'ok') {
-    g.innerHTML = '<p class="dica-vazia">Não consegui carregar as vendas.</p>';
-    return;
-  }
-  const dias = [];
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - i);
-    dias.push({ ini: d.getTime(), fim: d.getTime() + 864e5, total: 0, n: 0 });
-  }
-  for (const v of fin.vendas) {
-    if (v.estado !== 'pago' && v.estado !== 'repassado') continue;
-    const t = v.pagoMs || v.criadoMs;
-    const d = dias.find(x => t >= x.ini && t < x.fim);
-    if (d) {
-      d.total += +v.valor || 0;
-      d.n++;
-    }
-  }
-  const max = Math.max(...dias.map(d => d.total), 1),
-    tot = dias.reduce((n, d) => n + d.n, 0);
-  g.innerHTML = tot
-    ? `<div class="grafico">${dias.map(d => `<i style="height:${Math.max(2, Math.round((d.total / max) * 100))}%" title="${new Date(d.ini).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}: ${d.n} ${d.n === 1 ? 'venda' : 'vendas'} · ${reais(d.total)}"></i>`).join('')}</div><div class="grafico-legenda"><span>${new Date(dias[0].ini).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span><span>hoje</span></div><p class="dica-vazia">${tot} ${tot === 1 ? 'venda' : 'vendas'} nos últimos 14 dias.</p>`
-    : '<p class="dica-vazia">Nenhuma venda paga nos últimos 14 dias.</p>';
   const bt = $('#bn-titulo'),
     bx = $('#bn-texto');
-  if (bt) {
-    try {
-      const c = await window.fbLoja.config();
-      bt.value = c?.bannerTitulo || '';
-      bx.value = c?.bannerTexto || '';
-    } catch (e) {
-      console.warn(e);
-    }
+  if (!bt || !bx) return;
+  try {
+    const c = await window.fbLoja.config();
+    bt.value = c?.bannerTitulo || '';
+    bx.value = c?.bannerTexto || '';
+    const aviso = $('#siteapp-aviso-texto');
+    if (aviso && !aviso.value) aviso.value = c?.avisoFeed || '';
+  } catch (e) {
+    console.warn(e);
   }
 }
 /* --- Fase 5: central de denúncias (sem regra /denuncias, só as deste aparelho) --- */
@@ -11787,7 +11779,7 @@ function editor() {
   <div class="campo todo"><span class="rot">Requisitos recomendados (opcional)</span></div>
   ${campo('rec-so', 'Sistema', r.rec?.so)}${campo('rec-espaco', 'Espaço em disco', r.rec?.espaco)}${campo('rec-cpu', 'Processador', r.rec?.cpu)}${campo('rec-ram', 'Memória RAM', r.rec?.ram)}${campo('rec-gpu', 'Placa de vídeo', r.rec?.gpu)}${campo('rec-notas', 'Notas', r.rec?.notas)}
   <div class="campo todo"><span class="rot">Capturas de tela (até 8) e vídeo do jogo</span>
-  ${rascunho.clipe || videoOk(j.clipe) ? `<div class="clipe-card">${imgOk(j.poster) ? `<img src="${imgOk(j.poster)}" alt="">` : ''}<div><b>Vídeo do jogo</b><small>${rascunho.clipe ? `${h(rascunho.clipe.name || 'vídeo')} · ${mb(rascunho.clipe.size)}` : 'já publicado'}. Sem som, no topo da página.</small></div><button type="button" class="btn peq" data-acao="tirar-clipe">Remover vídeo</button></div>` : ''}
+  ${rascunho.clipe || videoOk(j.clipe) ? `<div class="clipe-card">${imgOk(j.poster) ? `<img src="${imgOk(j.poster)}" alt="">` : ''}<div><b>Vídeo do jogo</b><small>${rascunho.clipe ? `${h(rascunho.clipe.name || 'vídeo')} · ${mb(rascunho.clipe.size)}` : 'já publicado'}. Gameplay completa com áudio no topo da página.</small></div><button type="button" class="btn peq" data-acao="tirar-clipe">Remover vídeo</button></div>` : ''}
   <div class="minis">${j.imagens.map((u, i) => `<div class="mini"><img src="${imgOk(u)}" alt="Captura ${i + 1}"><button type="button" data-acao="tirar" data-v="${i}" aria-label="Remover captura ${i + 1}">${ic('x')}</button></div>`).join('')}</div>
   <label class="btn" for="f-prints">Adicionar imagens ou vídeo</label><input type="file" id="f-prints" multiple accept="image/*,video/*" hidden></div>
   <div class="campo todo"><label class="marca-op"><input type="checkbox" id="e-destaque" ${j.destaque ? 'checked' : ''}>Mostrar em destaque</label></div>
@@ -21941,6 +21933,584 @@ partida();
     },
     { passive: true }
   );
+})();
+</script>
+
+<style>
+/* Prévia site + aplicativo: acabamento shadcn/ui nas cores da Lonely,
+   mantendo a interface atual do site. */
+:root{
+  --siteapp-radius:12px;
+  --siteapp-border:rgba(196,181,253,.24);
+  --siteapp-ring:rgba(168,85,247,.55);
+}
+*{-webkit-tap-highlight-color:transparent}
+.btn{min-height:44px;border-radius:calc(var(--siteapp-radius) - 2px);font-weight:600;letter-spacing:-.01em}
+.btn.peq{min-height:38px}
+.bloco,.caixa,.carta{border:1px solid var(--siteapp-border);border-radius:var(--siteapp-radius)}
+.campo input,.campo textarea,.campo select{border-radius:calc(var(--siteapp-radius) - 2px);font-size:16px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+  outline:none;box-shadow:0 0 0 3px var(--siteapp-ring)
+}
+.abas{border:1px solid var(--siteapp-border);border-radius:var(--siteapp-radius);padding:4px}
+.abas button{border-radius:calc(var(--siteapp-radius) - 4px);min-height:40px}
+.selo{border:1px solid var(--siteapp-border);border-radius:999px}
+.carta .capa img,.carta img.capa{width:100%;height:100%;object-fit:cover;display:block}
+.siteapp-aviso{margin:22px 0;padding:18px;border:1px solid rgba(196,141,255,.45);
+  border-radius:var(--siteapp-radius);background:linear-gradient(135deg,rgba(124,58,237,.22),rgba(76,29,149,.16));
+  box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.siteapp-aviso b{display:block;font-size:16px;margin-bottom:6px}
+.siteapp-aviso p{margin:0;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.siteapp-gratis{margin:26px 0 8px}
+.siteapp-gratis small{display:block;opacity:.78;margin:-4px 0 12px}
+.siteapp-fila{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+.siteapp-fila::-webkit-scrollbar{display:none}
+.siteapp-card{flex:0 0 220px;text-align:left;padding:0;overflow:hidden;border-radius:16px;
+  border:1px solid var(--siteapp-border);background:rgba(30,16,54,.88);color:inherit;cursor:pointer}
+.siteapp-card img{width:100%;aspect-ratio:365/206;object-fit:cover;display:block;background:#1b0f33}
+.siteapp-card span{display:block;padding:10px 12px 12px}
+.siteapp-card b{display:block;font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.siteapp-card i{font-style:normal;font-size:12px;opacity:.78}
+.siteapp-selo{display:inline-block;margin-top:7px;padding:2px 8px;border-radius:999px;
+  background:#14532d;color:#bbf7d0;font-size:11px;font-weight:700}
+.siteapp-fonte{font-size:12px;opacity:.72}
+.siteapp-fonte a{color:inherit}
+.siteapp-status{display:block;font-size:13px;margin:5px 0 8px;min-height:1em}
+.siteapp-status.ruim{color:#fca5a5}.siteapp-status.bom{color:#86efac}
+.siteapp-folha{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-end;background:rgba(5,2,12,.72)}
+.siteapp-folha-caixa{width:min(720px,100%);max-height:90vh;overflow:auto;margin:0 auto;
+  border-radius:22px 22px 0 0;background:#170b2e;color:#f5f0ff;padding:18px;box-sizing:border-box;
+  border:1px solid var(--siteapp-border)}
+.siteapp-folha-caixa img.capa-siteapp{width:100%;border-radius:14px;display:block}
+.siteapp-folha-caixa h3{margin:14px 0 6px;font-size:22px}
+.siteapp-folha-caixa p{line-height:1.55;opacity:.94}
+.siteapp-acoes{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.siteapp-avatar-prev{width:56px;height:56px;border-radius:50%;vertical-align:middle;margin-left:10px;background:#2a1650}
+.siteapp-admin textarea{width:100%;box-sizing:border-box;min-height:96px;resize:vertical}
+.siteapp-liberar-lista{display:grid;gap:10px;margin-top:12px}
+.siteapp-liberar-item{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;
+  padding:12px;border:1px solid var(--siteapp-border);border-radius:var(--siteapp-radius)}
+.siteapp-liberar-item small{display:block;opacity:.78;margin-top:3px}
+.siteapp-coroa{position:absolute;left:50%;top:4%;width:118px;height:64px;z-index:3;pointer-events:none;
+  transform:translateX(-50%);transform-style:preserve-3d;animation:siteapp-coroa-flutua 3.6s ease-in-out infinite}
+.siteapp-coroa-giro{position:absolute;inset:0;transform-style:preserve-3d;animation:siteapp-coroa-giro 12s linear infinite}
+.siteapp-coroa i{position:absolute;left:50%;top:50%;width:104px;height:52px;margin:-26px 0 0 -52px;
+  clip-path:polygon(4% 88%,10% 28%,30% 58%,50% 8%,70% 58%,90% 28%,96% 88%);
+  background:linear-gradient(180deg,#fff3b0 0%,#f6c453 38%,#b7791f 78%,#7c4a03 100%);
+  border-bottom:8px solid #8a5a12;backface-visibility:hidden}
+.siteapp-coroa i:nth-child(2){transform:rotateY(90deg)}
+.siteapp-coroa i:nth-child(3){transform:rotateY(180deg)}
+.siteapp-coroa i:nth-child(4){transform:rotateY(270deg)}
+.siteapp-coroa::after{content:"";position:absolute;left:18%;right:18%;bottom:2px;height:10px;border-radius:999px;
+  background:radial-gradient(circle at 18% 50%,#c084fc 0 5px,transparent 6px),
+             radial-gradient(circle at 50% 50%,#f472b6 0 5px,transparent 6px),
+             radial-gradient(circle at 82% 50%,#60a5fa 0 5px,transparent 6px)}
+@keyframes siteapp-coroa-giro{from{transform:rotateY(0)}to{transform:rotateY(-360deg)}}
+@keyframes siteapp-coroa-flutua{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-8px)}}
+.palco3d .leite-eixo{transform:rotateX(-14deg) rotateZ(23.4deg)}
+@media (prefers-reduced-motion:reduce){
+  .siteapp-coroa,.siteapp-coroa-giro{animation:none}
+}
+</style>
+<script>
+/* Prévia: recursos do aplicativo no site, sem trocar a interface.
+   Aviso fácil, Grátis para jogar, CEP, avatar gerado, senha vazada
+   e Liberar jogos do ADM. Sem chave dentro do site. */
+(function () {
+'use strict';
+var jogosGratisSiteApp = [];
+var avisoSiteApp = '';
+var avisoBuscadoSiteApp = false;
+var comprasTesteSiteApp = null;
+
+function escSiteApp(t) {
+  return (typeof h === 'function') ? h(t)
+    : String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+}
+function httpsSiteApp(u) {
+  u = String(u || '');
+  return /^https:\/\//i.test(u) ? u : '';
+}
+function fetchSiteApp(url, ms) {
+  var ctl = ('AbortController' in window) ? new AbortController() : null;
+  var t = ctl ? setTimeout(function () { ctl.abort(); }, ms || 8000) : null;
+  return fetch(url, ctl ? { signal: ctl.signal } : undefined)
+    .then(function (r) { if (t) clearTimeout(t); return r; })
+    .catch(function (e) { if (t) clearTimeout(t); throw e; });
+}
+function recadoSiteApp(texto, erro) {
+  if (typeof recado === 'function') recado(texto, erro);
+}
+function statusSiteApp(input, texto, classe) {
+  var id = 'siteapp-st-' + (input.id || 'campo');
+  var el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement('small');
+    el.id = id;
+    el.className = 'siteapp-status';
+    var ancora = input.closest ? (input.closest('.senha') || input) : input;
+    ancora.insertAdjacentElement('afterend', el);
+  }
+  el.textContent = texto || '';
+  el.className = 'siteapp-status' + (classe ? ' ' + classe : '');
+}
+
+/* ---------- Aviso fácil + Grátis para jogar na página inicial ---------- */
+function pintarAvisoSiteApp() {
+  var el = document.getElementById('siteapp-aviso');
+  if (!el) return;
+  el.innerHTML = avisoSiteApp
+    ? '<div class="siteapp-aviso"><b>Aviso</b><p>' + escSiteApp(avisoSiteApp) + '</p></div>'
+    : '';
+}
+function buscarAvisoSiteApp(tentativa) {
+  if (avisoBuscadoSiteApp) { pintarAvisoSiteApp(); return; }
+  if (!window.fbLoja || !window.fbLoja.config) {
+    if ((tentativa || 0) < 20) setTimeout(function () { buscarAvisoSiteApp((tentativa || 0) + 1); }, 500);
+    return;
+  }
+  avisoBuscadoSiteApp = true;
+  if (window.__limparCache) window.__limparCache('config');
+  window.fbLoja.config().then(function (c) {
+    avisoSiteApp = String((c && c.avisoFeed) || '').trim().slice(0, 500);
+    pintarAvisoSiteApp();
+    var campo = document.getElementById('siteapp-aviso-texto');
+    if (campo && !campo.value) campo.value = avisoSiteApp;
+  }).catch(function () { avisoBuscadoSiteApp = false; });
+}
+function cardGratisSiteApp(j, i) {
+  return '<button type="button" class="siteapp-card" data-siteapp-acao="abrir-gratis" data-v="' + i + '">' +
+    '<img loading="lazy" decoding="async" src="' + escSiteApp(j.thumbnail) + '" alt="" onerror="this.remove()">' +
+    '<span><b>' + escSiteApp(j.title) + '</b><i>' + escSiteApp(j.genre || 'PC') + '</i><br>' +
+    '<em class="siteapp-selo">Grátis</em></span></button>';
+}
+function pintarGratisSiteApp(sec) {
+  if (!sec || !jogosGratisSiteApp.length) return;
+  sec.innerHTML = '<h2>Grátis para jogar</h2>' +
+    '<small>Descoberta de jogos grátis de fora da Lonely. Toque para ver.</small>' +
+    '<div class="siteapp-fila">' + jogosGratisSiteApp.map(cardGratisSiteApp).join('') + '</div>' +
+    '<span class="siteapp-fonte">Dados: <a href="https://www.freetogame.com" target="_blank" rel="noopener">FreeToGame.com</a></span>';
+}
+function buscarGratisSiteApp(sec) {
+  if (!sec || sec.dataset.siteappBuscou) return;
+  sec.dataset.siteappBuscou = '1';
+  try {
+    var cache = JSON.parse(localStorage.getItem('siteapp-ftg') || 'null');
+    if (cache && Date.now() - cache.t < 12 * 3600 * 1000 && cache.jogos && cache.jogos.length) {
+      jogosGratisSiteApp = cache.jogos;
+      pintarGratisSiteApp(sec);
+      return;
+    }
+  } catch (e) {}
+  fetchSiteApp('https://www.freetogame.com/api/games?platform=pc&sort-by=popularity', 10000)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (lista) {
+      if (!Array.isArray(lista)) throw new Error('lista');
+      jogosGratisSiteApp = lista.filter(function (j) {
+        return j && j.title && httpsSiteApp(j.thumbnail) && httpsSiteApp(j.game_url);
+      }).slice(0, 12).map(function (j) {
+        return {
+          title: String(j.title).slice(0, 80),
+          genre: String(j.genre || '').slice(0, 40),
+          platform: String(j.platform || '').slice(0, 40),
+          release_date: String(j.release_date || '').slice(0, 20),
+          short_description: String(j.short_description || '').slice(0, 400),
+          thumbnail: httpsSiteApp(j.thumbnail),
+          game_url: httpsSiteApp(j.game_url)
+        };
+      });
+      try { localStorage.setItem('siteapp-ftg', JSON.stringify({ t: Date.now(), jogos: jogosGratisSiteApp })); } catch (e) {}
+      pintarGratisSiteApp(sec);
+    })
+    .catch(function () { sec.remove(); });
+}
+function garantirHomeSiteApp() {
+  if (typeof rotaAtual === 'function' && rotaAtual() !== 'inicio') return;
+  var caixa = document.getElementById('caixa-novidades');
+  if (!caixa || document.getElementById('siteapp-home-extra')) return;
+  var extra = document.createElement('div');
+  extra.id = 'siteapp-home-extra';
+  extra.innerHTML = '<div id="siteapp-aviso"></div>' +
+    '<section class="siteapp-gratis" id="siteapp-gratis"><h2>Grátis para jogar</h2><small>Carregando...</small></section>';
+  caixa.insertAdjacentElement('afterend', extra);
+  pintarAvisoSiteApp();
+  buscarAvisoSiteApp(0);
+  var sec = document.getElementById('siteapp-gratis');
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (ents) {
+      if (ents.some(function (e) { return e.isIntersecting; })) {
+        obs.disconnect();
+        buscarGratisSiteApp(sec);
+      }
+    }, { rootMargin: '400px' });
+    obs.observe(sec);
+  } else buscarGratisSiteApp(sec);
+}
+function fecharFolhaSiteApp() {
+  var f = document.querySelector('.siteapp-folha');
+  if (f) f.remove();
+}
+function abrirGratisSiteApp(j) {
+  fecharFolhaSiteApp();
+  var f = document.createElement('div');
+  f.className = 'siteapp-folha';
+  f.innerHTML = '<div class="siteapp-folha-caixa" role="dialog" aria-modal="true" aria-label="' + escSiteApp(j.title) + '">' +
+    '<img class="capa-siteapp" src="' + escSiteApp(j.thumbnail) + '" alt="" onerror="this.remove()">' +
+    '<h3>' + escSiteApp(j.title) + '</h3>' +
+    '<p>' + escSiteApp(j.genre) + (j.platform ? ' · ' + escSiteApp(j.platform) : '') +
+    (j.release_date ? ' · ' + escSiteApp(j.release_date) : '') + '</p>' +
+    (j.short_description ? '<p>' + escSiteApp(j.short_description) + '</p>' : '') +
+    '<p><small>Jogo grátis de fora da Lonely. O botão abre a página oficial dele.</small></p>' +
+    '<div class="siteapp-acoes">' +
+    '<button type="button" class="btn cheio" data-siteapp-acao="jogar-gratis">Jogar grátis</button>' +
+    '<button type="button" class="btn" data-siteapp-acao="fechar-folha">Voltar</button>' +
+    '</div></div>';
+  f.querySelector('[data-siteapp-acao="jogar-gratis"]').addEventListener('click', function () {
+    window.open(j.game_url, '_blank', 'noopener');
+  });
+  f.querySelector('[data-siteapp-acao="fechar-folha"]').addEventListener('click', fecharFolhaSiteApp);
+  f.addEventListener('click', function (ev) { if (ev.target === f) fecharFolhaSiteApp(); });
+  document.body.appendChild(f);
+}
+
+/* ---------- Painel ADM: aviso fácil + Liberar jogos ---------- */
+function listaLiberarSiteApp() {
+  var caixa = document.getElementById('siteapp-liberar-lista');
+  if (!caixa || typeof jogos !== 'function') return;
+  var lista = jogos().slice().sort(function (a, b) {
+    return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+  });
+  if (!lista.length) {
+    caixa.innerHTML = '<div class="vazio">Nenhum jogo na plataforma ainda.</div>';
+    return;
+  }
+  caixa.innerHTML = lista.map(function (j) {
+    var chave = (typeof chaveLoja === 'function') ? chaveLoja(j) : j.id;
+    var compra = comprasTesteSiteApp ? comprasTesteSiteApp[chave] : null;
+    var liberado = !!compra || (typeof compras !== 'undefined' && compras && compras.has && compras.has(chave));
+    var teste = compra && compra.origem === 'adm-teste';
+    var precoTxt = (typeof preco === 'function' && preco(j) && typeof reais === 'function')
+      ? reais(preco(j)) : 'Grátis';
+    var botoes = '';
+    if (!liberado) {
+      botoes += '<button type="button" class="btn peq" data-siteapp-acao="liberar" data-v="' +
+        escSiteApp(chave) + '">Liberar para mim</button>';
+    } else if (teste) {
+      botoes += '<button type="button" class="btn peq" data-siteapp-acao="tirar-liberacao" data-v="' +
+        escSiteApp(chave) + '">Tirar liberação</button>';
+    }
+    botoes += '<a class="btn peq" href="#jogo-' + escSiteApp(j.id) + '">Baixar para testar</a>';
+    return '<div class="siteapp-liberar-item"><div><b>' + escSiteApp(j.nome || 'Jogo') + '</b>' +
+      '<small>' + escSiteApp(j.dev || 'Lonely Labs') + ' · ' + escSiteApp(precoTxt) +
+      (liberado ? ' · ' + (teste ? 'Liberado para você' : 'Já é seu') : '') + '</small></div>' +
+      '<div class="acoes">' + botoes + '</div></div>';
+  }).join('');
+}
+function carregarLiberarSiteApp() {
+  if (!window.fbLoja || typeof usuario === 'undefined' || !usuario) return;
+  window.fbLoja.minhasCompras(usuario.uid).then(function (lista) {
+    comprasTesteSiteApp = {};
+    (lista || []).forEach(function (c) {
+      if (c && c.jogo) comprasTesteSiteApp[String(c.jogo)] = c;
+    });
+    listaLiberarSiteApp();
+  }).catch(function () {
+    comprasTesteSiteApp = {};
+    listaLiberarSiteApp();
+  });
+}
+function garantirAdminSiteApp() {
+  var titulo = document.getElementById('bn-titulo');
+  if (!titulo || document.getElementById('siteapp-admin')) return;
+  if (typeof dono !== 'function' || !dono()) return;
+  var blocoBanner = titulo.closest ? titulo.closest('.bloco') : null;
+  if (!blocoBanner) return;
+  var caixa = document.createElement('div');
+  caixa.id = 'siteapp-admin';
+  caixa.innerHTML =
+    '<div class="bloco siteapp-admin"><h3>Aviso</h3>' +
+    '<p class="dica-vazia">Escreva e publique. O aviso aparece no final da página inicial e no aplicativo.</p>' +
+    '<div class="campo todo"><label for="siteapp-aviso-texto">Aviso</label>' +
+    '<textarea id="siteapp-aviso-texto" maxlength="500" placeholder="Escreva o aviso para os usuários"></textarea></div>' +
+    '<div class="acoes"><button type="button" class="btn cheio peq" data-siteapp-acao="publicar-aviso">Publicar</button>' +
+    '<button type="button" class="btn peq" data-siteapp-acao="apagar-aviso">Apagar aviso</button></div></div>' +
+    '<div class="bloco siteapp-admin"><h3>Liberar jogos</h3>' +
+    '<p class="dica-vazia">Só para você baixar e testar. O preço para o público não muda.</p>' +
+    '<div class="acoes"><button type="button" class="btn peq" data-siteapp-acao="liberar-todos">Liberar todos</button></div>' +
+    '<div class="siteapp-liberar-lista" id="siteapp-liberar-lista"><p class="dica-vazia">Carregando jogos...</p></div></div>';
+  blocoBanner.insertAdjacentElement('beforebegin', caixa);
+  var campo = document.getElementById('siteapp-aviso-texto');
+  if (campo) campo.value = avisoSiteApp || '';
+  buscarAvisoSiteApp(0);
+  carregarLiberarSiteApp();
+}
+function salvarAvisoSiteApp(texto, botao) {
+  if (!window.fbLoja || typeof dono !== 'function' || !dono()) return;
+  if (botao) botao.disabled = true;
+  window.fbLoja.salvarConfig({ avisoFeed: texto }).then(function () {
+    avisoSiteApp = texto;
+    avisoBuscadoSiteApp = true;
+    pintarAvisoSiteApp();
+    recadoSiteApp(texto ? 'Aviso publicado.' : 'Aviso apagado.');
+  }).catch(function () {
+    recadoSiteApp('Não consegui salvar o aviso.', true);
+  }).finally(function () {
+    if (botao) botao.disabled = false;
+  });
+}
+function liberarSiteApp(chave, botao) {
+  if (!window.fbLoja || !window.fbLoja.liberarTeste || typeof usuario === 'undefined' || !usuario) return;
+  if (botao) botao.disabled = true;
+  window.fbLoja.liberarTeste(usuario.uid, chave).then(function (compra) {
+    if (!comprasTesteSiteApp) comprasTesteSiteApp = {};
+    comprasTesteSiteApp[chave] = compra || { jogo: chave, origem: 'adm-teste' };
+    if (typeof compras !== 'undefined' && compras && compras.add) compras.add(chave);
+    recadoSiteApp('Liberado para você. O preço para o público não mudou.');
+    listaLiberarSiteApp();
+  }).catch(function () {
+    recadoSiteApp('Não consegui liberar agora.', true);
+    if (botao) botao.disabled = false;
+  });
+}
+function tirarLiberacaoSiteApp(chave, botao) {
+  if (!window.fbLoja || !window.fbLoja.tirarLiberacaoTeste || typeof usuario === 'undefined' || !usuario) return;
+  if (botao) botao.disabled = true;
+  window.fbLoja.tirarLiberacaoTeste(usuario.uid, chave).then(function (tirou) {
+    if (tirou) {
+      if (comprasTesteSiteApp) delete comprasTesteSiteApp[chave];
+      if (typeof compras !== 'undefined' && compras && compras.delete) compras.delete(chave);
+      recadoSiteApp('Liberação tirada. Compra de verdade não é mexida.');
+    } else {
+      recadoSiteApp('Este jogo já era seu de verdade, não mexi.');
+    }
+    listaLiberarSiteApp();
+  }).catch(function () {
+    recadoSiteApp('Não consegui tirar a liberação agora.', true);
+    if (botao) botao.disabled = false;
+  });
+}
+function liberarTodosSiteApp(botao) {
+  if (typeof jogos !== 'function') return;
+  var faltam = jogos().map(function (j) {
+    return (typeof chaveLoja === 'function') ? chaveLoja(j) : j.id;
+  }).filter(function (chave) {
+    return !(comprasTesteSiteApp && comprasTesteSiteApp[chave]) &&
+      !(typeof compras !== 'undefined' && compras && compras.has && compras.has(chave));
+  });
+  if (!faltam.length) { recadoSiteApp('Todos já estão liberados para você.'); return; }
+  if (botao) botao.disabled = true;
+  var fila = Promise.resolve();
+  faltam.forEach(function (chave) {
+    fila = fila.then(function () {
+      return window.fbLoja.liberarTeste(usuario.uid, chave).then(function (compra) {
+        if (!comprasTesteSiteApp) comprasTesteSiteApp = {};
+        comprasTesteSiteApp[chave] = compra || { jogo: chave, origem: 'adm-teste' };
+        if (typeof compras !== 'undefined' && compras && compras.add) compras.add(chave);
+      });
+    });
+  });
+  fila.then(function () {
+    recadoSiteApp(faltam.length === 1 ? '1 jogo liberado para você.' : faltam.length + ' jogos liberados para você.');
+    listaLiberarSiteApp();
+  }).catch(function () {
+    recadoSiteApp('Não consegui liberar todos agora.', true);
+    listaLiberarSiteApp();
+  }).finally(function () {
+    if (botao) botao.disabled = false;
+  });
+}
+
+/* ---------- Avatar gerado ---------- */
+function seedSiteApp(nome) {
+  var s = String(nome || 'jogador'), h = 2166136261;
+  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return 'lonely-' + (h >>> 0).toString(36);
+}
+function avatarDiceSiteApp(seed) {
+  return 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=' +
+    encodeURIComponent(seed) + '&backgroundColor=c0aede';
+}
+function garantirAvatarSiteApp() {
+  var caixa = document.querySelector('.avatar3d > div');
+  if (caixa && !caixa.querySelector('img') && !caixa.dataset.siteappAvatar) {
+    var nome = (document.querySelector('.perfil-nome h1') || {}).textContent || 'jogador';
+    var ini = caixa.textContent.trim().charAt(0) || '?';
+    caixa.dataset.siteappAvatar = '1';
+    caixa.innerHTML = '<img loading="lazy" decoding="async" src="' +
+      escSiteApp(avatarDiceSiteApp(seedSiteApp(nome))) + '" alt="" ' +
+      'onerror="this.outerHTML=\'<span>' + escSiteApp(ini) + '</span>\'">';
+  }
+  var campo = document.getElementById('p-avatar-url') || document.getElementById('p-avatar');
+  if (!campo || document.getElementById('siteapp-gerar-avatar')) return;
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'siteapp-gerar-avatar';
+  btn.className = 'btn peq';
+  btn.textContent = 'Gerar avatar';
+  var prev = document.createElement('img');
+  prev.id = 'siteapp-avatar-prev';
+  prev.className = 'siteapp-avatar-prev';
+  prev.alt = '';
+  prev.style.display = 'none';
+  campo.insertAdjacentElement('afterend', prev);
+  campo.insertAdjacentElement('afterend', btn);
+  btn.addEventListener('click', function () {
+    var url = avatarDiceSiteApp('lonely-' + Math.random().toString(36).slice(2, 10));
+    prev.src = url;
+    prev.style.display = 'inline-block';
+    var urlCampo = document.getElementById('p-avatar-url');
+    if (urlCampo) {
+      urlCampo.value = url;
+      urlCampo.dispatchEvent(new Event('input', { bubbles: true }));
+      urlCampo.dispatchEvent(new Event('change', { bubbles: true }));
+      recadoSiteApp('Avatar gerado. Toque em Salvar perfil para guardar.');
+    } else {
+      recadoSiteApp('Avatar gerado para ver. Para guardar, use o campo de link da foto.', true);
+    }
+  });
+}
+
+/* ---------- CEP preenche cidade ---------- */
+function garantirCepSiteApp() {
+  var cidade = document.getElementById('f-cidade');
+  if (!cidade || document.getElementById('siteapp-cep')) return;
+  var campoCidade = cidade.closest ? cidade.closest('.campo') : null;
+  if (!campoCidade) return;
+  var campo = document.createElement('div');
+  campo.className = 'campo';
+  campo.innerHTML = '<label for="siteapp-cep">CEP (opcional)</label>' +
+    '<input id="siteapp-cep" autocomplete="postal-code" inputmode="numeric" maxlength="9" placeholder="00000-000">';
+  campoCidade.insertAdjacentElement('beforebegin', campo);
+}
+function preencherCepSiteApp(input, d) {
+  var cidadeUf = [d.cidade, d.uf].filter(Boolean).join('/');
+  var rua = [d.logradouro, d.bairro].filter(Boolean).join(', ');
+  var cidade = document.getElementById('f-cidade');
+  if (cidade && d.cidade && (!cidade.value.trim() || cidade.dataset.siteappAuto)) {
+    cidade.value = String(d.cidade).normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 15);
+    cidade.dataset.siteappAuto = '1';
+    cidade.dispatchEvent(new Event('input', { bubbles: true }));
+    cidade.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  statusSiteApp(input, cidadeUf ? ('CEP de ' + cidadeUf + (rua ? ' · ' + rua : '')) : 'CEP encontrado.', 'bom');
+}
+function buscarCepSiteApp(input, cep) {
+  if (input.dataset.siteappCep === cep) return;
+  input.dataset.siteappCep = cep;
+  statusSiteApp(input, 'Procurando o CEP...');
+  fetchSiteApp('https://viacep.com.br/ws/' + cep + '/json/', 7000)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (d) {
+      if (!d || d.erro) throw new Error('nao achou');
+      preencherCepSiteApp(input, { logradouro: d.logradouro, bairro: d.bairro, cidade: d.localidade, uf: d.uf });
+    })
+    .catch(function () {
+      return fetchSiteApp('https://brasilapi.com.br/api/cep/v2/' + cep, 7000)
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) {
+          preencherCepSiteApp(input, { logradouro: d.street, bairro: d.neighborhood, cidade: d.city, uf: d.state });
+        })
+        .catch(function () {
+          input.dataset.siteappCep = '';
+          statusSiteApp(input, 'Não achei esse CEP. Confira os números.', 'ruim');
+        });
+    });
+}
+
+/* ---------- Senha vazada, sem a senha sair do aparelho ---------- */
+var cacheSenhaSiteApp = {};
+function sha1SiteApp(texto) {
+  return crypto.subtle.digest('SHA-1', new TextEncoder().encode(texto)).then(function (buf) {
+    return Array.from(new Uint8Array(buf)).map(function (b) {
+      return b.toString(16).padStart(2, '0');
+    }).join('').toUpperCase();
+  });
+}
+function conferirSenhaSiteApp(input) {
+  var senha = String(input.value || '');
+  if (senha.length < 6 || !window.crypto || !crypto.subtle) { statusSiteApp(input, ''); return; }
+  sha1SiteApp(senha).then(function (hash) {
+    var prefixo = hash.slice(0, 5), resto = hash.slice(5);
+    var aplicar = function (corpo) {
+      if (String(input.value || '') !== senha) return;
+      var achou = 0;
+      String(corpo).split('\n').forEach(function (linha) {
+        var p = linha.trim().split(':');
+        if (p[0] === resto) achou = Number(p[1]) || 1;
+      });
+      if (achou) {
+        statusSiteApp(input, 'Essa senha já vazou ' + achou.toLocaleString('pt-BR') +
+          ' vezes. Use outra senha.', 'ruim');
+      } else {
+        statusSiteApp(input, 'Senha não encontrada em vazamentos conhecidos.', 'bom');
+      }
+    };
+    if (cacheSenhaSiteApp[prefixo]) { aplicar(cacheSenhaSiteApp[prefixo]); return; }
+    fetchSiteApp('https://api.pwnedpasswords.com/range/' + prefixo, 7000)
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (corpo) { cacheSenhaSiteApp[prefixo] = corpo; aplicar(corpo); })
+      .catch(function () { statusSiteApp(input, ''); });
+  }).catch(function () {});
+}
+var timerSenhaSiteApp = null;
+
+document.addEventListener('click', function (ev) {
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-siteapp-acao]') : null;
+  if (!t) return;
+  var acao = t.getAttribute('data-siteapp-acao');
+  var v = t.getAttribute('data-v') || '';
+  if (acao === 'abrir-gratis') {
+    var j = jogosGratisSiteApp[Number(v)];
+    if (j) { ev.preventDefault(); abrirGratisSiteApp(j); }
+  } else if (acao === 'publicar-aviso') {
+    var campo = document.getElementById('siteapp-aviso-texto');
+    salvarAvisoSiteApp(String((campo && campo.value) || '').trim().slice(0, 500), t);
+  } else if (acao === 'apagar-aviso') {
+    var campoApagar = document.getElementById('siteapp-aviso-texto');
+    if (campoApagar) campoApagar.value = '';
+    salvarAvisoSiteApp('', t);
+  } else if (acao === 'liberar') {
+    liberarSiteApp(v, t);
+  } else if (acao === 'tirar-liberacao') {
+    tirarLiberacaoSiteApp(v, t);
+  } else if (acao === 'liberar-todos') {
+    liberarTodosSiteApp(t);
+  }
+}, true);
+
+document.addEventListener('input', function (ev) {
+  var input = ev.target;
+  if (!input || input.tagName !== 'INPUT') return;
+  if (input.id === 'siteapp-cep' || input.getAttribute('autocomplete') === 'postal-code') {
+    var dig = String(input.value || '').replace(/\D/g, '').slice(0, 8);
+    var formatado = dig.length > 5 ? dig.slice(0, 5) + '-' + dig.slice(5) : dig;
+    if (input.value !== formatado) input.value = formatado;
+    if (dig.length === 8) buscarCepSiteApp(input, dig);
+    else { input.dataset.siteappCep = ''; statusSiteApp(input, ''); }
+  }
+  if (input.type === 'password') {
+    clearTimeout(timerSenhaSiteApp);
+    timerSenhaSiteApp = setTimeout(function () { conferirSenhaSiteApp(input); }, 900);
+  }
+}, true);
+document.addEventListener('focusout', function (ev) {
+  var input = ev.target;
+  if (input && input.tagName === 'INPUT' && input.type === 'password') conferirSenhaSiteApp(input);
+}, true);
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape') fecharFolhaSiteApp();
+});
+
+function ligarSiteApp() {
+  garantirHomeSiteApp();
+  garantirAdminSiteApp();
+  garantirAvatarSiteApp();
+  garantirCepSiteApp();
+}
+new MutationObserver(ligarSiteApp).observe(document.documentElement, { childList: true, subtree: true });
+ligarSiteApp();
 })();
 </script>
 
