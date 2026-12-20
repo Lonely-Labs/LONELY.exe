@@ -7680,7 +7680,7 @@ const cenaSvg = (
 ) => `<div class="palco3d" data-orbita><svg viewBox="0 0 600 370" aria-hidden="true">
 <ellipse cx="300" cy="330" rx="210" ry="28" fill="#7c3aed" opacity=".35"/>
 <path d="M72 222A228 60 0 0 1 528 222" fill="none" stroke="#b673ff" stroke-width="3" opacity=".5"/>
-</svg><div class="siteapp-coroa" aria-hidden="true"><div class="siteapp-coroa-giro"><i></i><i></i><i></i><i></i></div></div>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
+</svg>${leite()}<svg class="frente" viewBox="0 0 600 370" aria-hidden="true">
 <path d="M528 222A228 60 0 0 1 72 222" fill="none" stroke="#d8b4fe" stroke-width="3" stroke-linecap="round" opacity=".85"/>
 ${estrelinha(210, 40, 14)}${estrelinha(520, 130, 18)}${estrelinha(80, 150, 8)}${estrelinha(390, 22, 8)}</svg>
 ${lista.map(g => `<a class="satelite" draggable="false" href="#jogo-${h(g.id)}" aria-label="${h(g.nome)}"><img src="${imgOk(g.capa)}" alt="" draggable="false" decoding="async"></a>`).join('')}</div>`;
@@ -21991,26 +21991,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .siteapp-liberar-item{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;
   padding:12px;border:1px solid var(--siteapp-border);border-radius:var(--siteapp-radius)}
 .siteapp-liberar-item small{display:block;opacity:.78;margin-top:3px}
-.siteapp-coroa{position:absolute;left:50%;top:4%;width:118px;height:64px;z-index:3;pointer-events:none;
-  transform:translateX(-50%);transform-style:preserve-3d;animation:siteapp-coroa-flutua 3.6s ease-in-out infinite}
-.siteapp-coroa-giro{position:absolute;inset:0;transform-style:preserve-3d;animation:siteapp-coroa-giro 12s linear infinite}
-.siteapp-coroa i{position:absolute;left:50%;top:50%;width:104px;height:52px;margin:-26px 0 0 -52px;
-  clip-path:polygon(4% 88%,10% 28%,30% 58%,50% 8%,70% 58%,90% 28%,96% 88%);
-  background:linear-gradient(180deg,#fff3b0 0%,#f6c453 38%,#b7791f 78%,#7c4a03 100%);
-  border-bottom:8px solid #8a5a12;backface-visibility:hidden}
-.siteapp-coroa i:nth-child(2){transform:rotateY(90deg)}
-.siteapp-coroa i:nth-child(3){transform:rotateY(180deg)}
-.siteapp-coroa i:nth-child(4){transform:rotateY(270deg)}
-.siteapp-coroa::after{content:"";position:absolute;left:18%;right:18%;bottom:2px;height:10px;border-radius:999px;
-  background:radial-gradient(circle at 18% 50%,#c084fc 0 5px,transparent 6px),
-             radial-gradient(circle at 50% 50%,#f472b6 0 5px,transparent 6px),
-             radial-gradient(circle at 82% 50%,#60a5fa 0 5px,transparent 6px)}
-@keyframes siteapp-coroa-giro{from{transform:rotateY(0)}to{transform:rotateY(-360deg)}}
-@keyframes siteapp-coroa-flutua{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-8px)}}
-.palco3d .leite-eixo{transform:rotateX(-14deg) rotateZ(23.4deg)}
-@media (prefers-reduced-motion:reduce){
-  .siteapp-coroa,.siteapp-coroa-giro{animation:none}
-}
 </style>
 <script>
 /* Prévia: recursos do aplicativo no site, sem trocar a interface.
