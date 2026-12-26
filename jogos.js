@@ -30,8 +30,8 @@ window.LONELY_DADOS = {
    ],
    "link": "https://github.com/Lonely-Labs/LONELY.exe/releases/download/app-v160/lonely-exe-v160-release.apk",
    "video": "",
-   "versao": "48",
-   "versaoCodigo": 160,
+   "versao": "60",
+   "versaoCodigo": 226,
    "dev": "Kaique Caldeira",
    "destaque": true,
    "requisitos": {
@@ -58,7 +58,7 @@ window.LONELY_DADOS = {
    "atualizado": 1797732185776,
    "envio": "app-lonely-exe-cjwd-lonely-exe-app.apk",
    "poster": "img/app-lonely-exe-cjwd-1ym962a5vjb.jpg",
-   "clipe": "videos/app-lonely-exe-cjwd-mxd0fyfp.mp4"
+   "clipe": "videos/app-lonely-exe-cjwd-mxd0fyfp-h264.mp4"
   }
  ]
 };
